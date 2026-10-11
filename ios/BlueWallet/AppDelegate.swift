@@ -109,6 +109,11 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
         // E2e launches pass -e2eHideSecrets: JS then draws seeds in transparent ink, failure videos are uploaded.
         self.initialProps = ["hideSecretsOnScreen": ProcessInfo.processInfo.arguments.contains("-e2eHideSecrets")]
 
+        // Native UIKit chrome (navigation bar, alerts, pickers) follows the bundle localization,
+        // RN content follows I18nManager. Keep both on the same side.
+        let isRTL = RCTI18nUtil.sharedInstance().isRTL()
+        UIView.appearance().semanticContentAttribute = isRTL ? .forceRightToLeft : .forceLeftToRight
+
         RNNotifications.startMonitorNotifications()
         RNNotifications.addNativeDelegate(self)
 
