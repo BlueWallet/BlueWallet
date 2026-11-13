@@ -1,11 +1,17 @@
 import assert from 'assert';
 import { ArkAddress, CreateContractParams, VHTLCContractHandler } from '@arkade-os/sdk';
-import { BoltzRealmSchemas } from '@arkade-os/boltz-swap/repositories/realm';
 
-import { BoltzSwapRow, refundStrandedSends, strandedSendContracts } from '../../blue_modules/arkade-stranded-sends';
+import {
+  BoltzSwapRow,
+  isSettledBoltzRow,
+  processStrandedBoltzSwaps,
+  pruneSettledBoltzRows,
+  refundStrandedSends,
+  strandedSendContracts,
+} from '../../blue_modules/arkade-stranded-sends';
 import { BoltzSwapSchema } from '../../blue_modules/arkade-adapters/realm/boltzSwapSchema';
 import { hexToUint8Array, uint8ArrayToHex } from '../../blue_modules/uint8array-extras/index';
-import { LOCKUP, PAYMENT_HASH, SENDER, storedSend } from '../helpers/strandedSend';
+import { LOCKUP, PAYMENT_HASH, SENDER, storedChainSwap, storedReceive, storedSend } from '../helpers/strandedSend';
 
 const row = (swap: { id: string; type: string }): BoltzSwapRow => ({ id: swap.id, type: swap.type, data: JSON.stringify(swap) });
 
@@ -63,7 +69,7 @@ describe('arkade-stranded-sends — strandedSendContracts', () => {
     const rows = [
       { id: 'corrupted', type: 'submarine', data: '{not json' },
       row(storedSend({ id: 'incomplete', response: { ...storedSend().response, claimPublicKey: undefined } })),
-      row(storedSend({ id: 'receive', type: 'reverse' })),
+      row(storedReceive({ id: 'receive' })),
       row(storedSend({ id: 'good' })),
     ];
 
@@ -82,43 +88,58 @@ describe('arkade-stranded-sends — strandedSendContracts', () => {
     log.mockRestore();
   });
 
-  it('keeps the BoltzSwap table identical to boltz-swap, so existing Realms open without a migration', () => {
-    assert.deepStrictEqual(BoltzSwapSchema, BoltzRealmSchemas[0]);
+  it('keeps the BoltzSwap table identical to boltz-swap, so existing Realms keep their rows', () => {
+    // @arkade-os/boltz-swap 0.3.40 dist/repositories/realm/index.js:94-104.
+    assert.deepStrictEqual(BoltzSwapSchema, {
+      name: 'BoltzSwap',
+      primaryKey: 'id',
+      properties: { id: 'string', type: 'string', status: 'string', createdAt: 'int', data: 'string' },
+    });
   });
 });
 
-describe('arkade-stranded-sends — refundStrandedSends', () => {
-  const scriptOf = (address: string) => uint8ArrayToHex(ArkAddress.decode(address).pkScript);
-  // Lockups holding an unspent coin before and after the recovery. Like the
-  // SDK's, the contract manager reports only lockups registered with it.
-  const fakeWallet = (recoverable: bigint, fundedBefore: string[] = [], fundedAfter: string[] = [], unregistrable: string[] = []) => {
-    const registered = new Set<string>();
-    const createContract = jest.fn(async (contract: CreateContractParams) => {
-      if (unregistrable.includes(contract.address!)) throw new Error('indexer unreachable');
-      registered.add(contract.script);
-    });
-    let funded = fundedBefore;
-    const recoverVtxos = jest.fn(async () => {
-      funded = fundedAfter;
-      return 'commitment-txid';
-    });
-    const getContractsWithVtxos = jest.fn(async () =>
-      funded.map(scriptOf).flatMap(script => (registered.has(script) ? [{ contract: { script }, vtxos: [{}] }] : [])),
-    );
-    const wallet = {
-      identity: { xOnlyPublicKey: async () => hexToUint8Array(SENDER) },
-      getContractManager: async () => ({ createContract, getContractsWithVtxos }),
-      getVtxoManager: async () => ({ getRecoverableBalance: async () => ({ recoverable }), recoverVtxos }),
-    };
-    return { wallet: wallet as unknown as Parameters<typeof refundStrandedSends>[1], createContract, recoverVtxos };
-  };
-  const fakeRealm = (...swaps: { id: string; type: string }[]) => {
-    const rows = swaps.map(row);
-    const realm = { objects: () => rows, write: (fn: () => void) => fn() } as unknown as Parameters<typeof refundStrandedSends>[0];
-    const refunded = () => rows.filter(r => JSON.parse(r.data).refunded).map(r => r.id);
-    return { realm, refunded };
-  };
+const scriptOf = (address: string) => uint8ArrayToHex(ArkAddress.decode(address).pkScript);
 
+// Like the SDK's, this manager reports only lockups registered with it.
+const fakeWallet = (recoverable: bigint, fundedBefore: string[] = [], fundedAfter: string[] = [], unregistrable: string[] = []) => {
+  const registered = new Set<string>();
+  const createContract = jest.fn(async (contract: CreateContractParams) => {
+    if (unregistrable.includes(contract.address!)) throw new Error('indexer unreachable');
+    registered.add(contract.script);
+  });
+  let funded = fundedBefore;
+  const recoverVtxos = jest.fn(async () => {
+    funded = fundedAfter;
+    return 'commitment-txid';
+  });
+  const getContractsWithVtxos = jest.fn(async () =>
+    funded.map(scriptOf).flatMap(script => (registered.has(script) ? [{ contract: { script }, vtxos: [{}] }] : [])),
+  );
+  const wallet = {
+    identity: { xOnlyPublicKey: async () => hexToUint8Array(SENDER) },
+    getContractManager: async () => ({ createContract, getContractsWithVtxos }),
+    getVtxoManager: async () => ({ getRecoverableBalance: async () => ({ recoverable }), recoverVtxos }),
+  };
+  return { wallet: wallet as unknown as Parameters<typeof refundStrandedSends>[1], createContract, recoverVtxos };
+};
+
+const fakeRealm = (...swaps: { id: string; type: string }[]) => {
+  let rows = swaps.map(row);
+  const realm = {
+    objects: () => rows,
+    write: (fn: () => void) => fn(),
+    delete: (target: BoltzSwapRow) => {
+      rows = rows.filter(r => r !== target);
+    },
+  } as unknown as Parameters<typeof refundStrandedSends>[0];
+  return {
+    realm,
+    refunded: () => rows.filter(r => JSON.parse(r.data).refunded).map(r => r.id),
+    ids: () => rows.map(r => r.id),
+  };
+};
+
+describe('arkade-stranded-sends — refundStrandedSends', () => {
   it('registers each stranded send and settles what has matured', async () => {
     const { wallet, createContract, recoverVtxos } = fakeWallet(19_000n);
 
@@ -173,8 +194,7 @@ describe('arkade-stranded-sends — refundStrandedSends', () => {
 
   it('marks on a later launch a refund it settled but could not confirm', async () => {
     const { realm, refunded } = fakeRealm(storedSend());
-    // The read after the settle still shows the coin, as the SDK's stored
-    // vtxos do while the indexer is unreachable.
+    // The post-settle read still shows the coin, as stored vtxos do offline.
     await refundStrandedSends(realm, fakeWallet(19_000n, [LOCKUP.currentSigner], [LOCKUP.currentSigner]).wallet);
     assert.deepStrictEqual(refunded(), []);
 
@@ -206,5 +226,83 @@ describe('arkade-stranded-sends — refundStrandedSends', () => {
     assert.strictEqual(await refundStrandedSends(fakeRealm(storedSend({ status: 'transaction.claimed' })).realm, wallet), false);
     assert.strictEqual(createContract.mock.calls.length, 0);
     assert.strictEqual(recoverVtxos.mock.calls.length, 0);
+  });
+});
+
+describe('arkade-stranded-sends — isSettledBoltzRow', () => {
+  it('settles a send whose lockup came back or Boltz emptied', () => {
+    assert.strictEqual(isSettledBoltzRow(row(storedSend({ refunded: true }))), true, 'refunded by us');
+    for (const status of ['transaction.claimed', 'transaction.refunded']) {
+      assert.strictEqual(isSettledBoltzRow(row(storedSend({ status }))), true, status);
+    }
+  });
+
+  it('keeps a send whose sats may still be in its lockup', () => {
+    for (const status of ['swap.created', 'invoice.set', 'invoice.pending', 'transaction.mempool', 'transaction.confirmed']) {
+      assert.strictEqual(isSettledBoltzRow(row(storedSend({ status }))), false, status);
+    }
+    for (const status of ['invoice.paid', 'transaction.claim.pending', 'invoice.failedToPay', 'transaction.lockupFailed', 'swap.expired']) {
+      assert.strictEqual(isSettledBoltzRow(row(storedSend({ status }))), false, status);
+    }
+  });
+
+  it('settles a receive that paid out or was never funded', () => {
+    for (const status of [
+      'invoice.settled',
+      'invoice.expired',
+      'invoice.failedToPay',
+      'transaction.lockupFailed',
+      'transaction.refunded',
+    ]) {
+      assert.strictEqual(isSettledBoltzRow(row(storedReceive({ status }))), true, status);
+    }
+  });
+
+  it('keeps a receive Boltz funded but we never claimed, or one whose status may be stale', () => {
+    for (const status of ['swap.created', 'transaction.mempool', 'transaction.confirmed']) {
+      assert.strictEqual(isSettledBoltzRow(row(storedReceive({ status }))), false, status);
+    }
+  });
+
+  it('keeps every chain swap and every row it cannot read', () => {
+    for (const status of ['transaction.claimed', 'swap.expired', 'transaction.server.confirmed']) {
+      assert.strictEqual(isSettledBoltzRow(row(storedChainSwap({ status }))), false, `chain ${status}`);
+    }
+    assert.strictEqual(isSettledBoltzRow({ id: 'corrupted', type: 'submarine', data: '{not json' }), false);
+    assert.strictEqual(isSettledBoltzRow(row({ id: 'future', type: 'something-new' })), false);
+  });
+});
+
+describe('arkade-stranded-sends — processStrandedBoltzSwaps', () => {
+  it('deletes the rows it finished with and keeps the rest', async () => {
+    const { realm, ids } = fakeRealm(
+      storedSend({ id: 'refundable' }),
+      storedSend({ id: 'claimed-by-boltz', status: 'transaction.claimed' }),
+      storedSend({ id: 'paid-not-swept', status: 'invoice.paid' }),
+      storedReceive({ id: 'funded-receive' }),
+      storedReceive({ id: 'dead-receive', status: 'invoice.expired' }),
+      storedChainSwap({ id: 'chain' }),
+    );
+    const { wallet } = fakeWallet(19_000n, [LOCKUP.currentSigner], []);
+
+    assert.strictEqual(await processStrandedBoltzSwaps(realm, wallet), true);
+    assert.deepStrictEqual(ids(), ['paid-not-swept', 'funded-receive', 'chain']);
+  });
+
+  it('keeps a send the recovery could not get back', async () => {
+    const { realm, ids } = fakeRealm(storedSend());
+    const { wallet } = fakeWallet(19_000n, [LOCKUP.currentSigner], [LOCKUP.currentSigner]);
+
+    await processStrandedBoltzSwaps(realm, wallet);
+
+    assert.deepStrictEqual(ids(), ['send-1'], 'its lockup still holds the coin');
+  });
+
+  it('prunes without a recovery to run, and is a no-op the second time', () => {
+    const { realm, ids } = fakeRealm(storedReceive({ status: 'invoice.settled' }), storedReceive({ id: 'keep' }));
+
+    assert.strictEqual(pruneSettledBoltzRows(realm), 1);
+    assert.deepStrictEqual(ids(), ['keep']);
+    assert.strictEqual(pruneSettledBoltzRows(realm), 0);
   });
 });
