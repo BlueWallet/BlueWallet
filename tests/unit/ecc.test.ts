@@ -1,5 +1,7 @@
 import assert from 'assert';
 import { ECPairFactory } from 'ecpair';
+import * as necc from '@noble/secp256k1';
+import { SingleKey } from '@arkade-os/sdk';
 
 import ecc from '../../blue_modules/noble_ecc';
 
@@ -85,5 +87,25 @@ describe('ecc', () => {
       const dPlusOne = ecc.privateAdd(d, one)!;
       eq(ecc.pointAddScalar(P, one, true), ecc.pointFromScalar(dPlusOne, true)!);
     });
+  });
+
+  it('lets the Arkade SDK sign messages without crypto.subtle, which Hermes lacks', async () => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'crypto')!;
+    const { getRandomValues } = globalThis.crypto;
+    Object.defineProperty(globalThis, 'crypto', {
+      value: { getRandomValues: getRandomValues.bind(globalThis.crypto) },
+      configurable: true,
+    });
+    try {
+      const key = SingleKey.fromHex('11'.repeat(32));
+      const message = new Uint8Array(32).fill(7);
+      const pub = await key.compressedPublicKey();
+      assert.ok(necc.verify(await key.signMessage(message, 'ecdsa'), message, pub, { prehash: false }), 'ecdsa');
+      assert.ok(necc.schnorr.verify(await key.signMessage(message, 'schnorr'), message, await key.xOnlyPublicKey()), 'schnorr');
+      const deterministic = await key.signSchnorrDeterministic(message);
+      assert.deepStrictEqual(await key.signSchnorrDeterministic(message), deterministic, 'deterministic');
+    } finally {
+      Object.defineProperty(globalThis, 'crypto', original);
+    }
   });
 });
