@@ -645,6 +645,33 @@ export class BlueApp {
     try {
       const walletsToSave: string[] = []; // serialized wallets
       let realm;
+      let buckets: string[] = [];
+      if (this.cachedPassword) {
+        const password = this.cachedPassword;
+        const raw = await this.getItemWithFallbackToRealm('data');
+
+        if (raw === null) {
+          throw new Error(loc.settings.encrypt_storage_empty);
+        }
+
+        buckets = JSON.parse(raw);
+
+        if (typeof usedBucketNum === 'number') {
+          const bucket = buckets[usedBucketNum];
+
+          const decrypted = bucket ? encryption.decrypt(bucket, password) : false;
+
+          if (!decrypted) {
+            throw new Error(loc.settings.encrypt_storage_bucket_invalid);
+          }
+        } else {
+          const matchingBucketExists = buckets.some(bucket => encryption.decrypt(bucket, password));
+
+          if (!matchingBucketExists) {
+            throw new Error(loc.settings.encrypt_storage_bucket_invalid);
+          }
+        }
+      }
       try {
         realm = await this.getRealmForTransactions();
       } catch (error) {
@@ -684,9 +711,6 @@ export class BlueApp {
 
       if (this.cachedPassword) {
         // should find the correct bucket, encrypt and then save
-        const raw = await this.getItemWithFallbackToRealm('data');
-        if (raw === null) throw new Error(loc.settings.encrypt_storage_empty);
-        const buckets: string[] = JSON.parse(raw);
         const newData: string[] = []; // serialized buckets
         let num = 0;
         for (const bucket of buckets) {
@@ -695,10 +719,7 @@ export class BlueApp {
           // need, we just to find bucket with the same index
           if (usedBucketNum !== false) {
             if (num === usedBucketNum) {
-              decrypted = encryption.decrypt(bucket, this.cachedPassword);
-              if (!decrypted) {
-                throw new Error('Unable to verify the encrypted storage bucket. Save aborted to prevent data loss.');
-              }
+              decrypted = true;
             }
             num++;
           } else {
