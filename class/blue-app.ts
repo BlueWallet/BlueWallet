@@ -228,6 +228,7 @@ export class BlueApp {
       this.tx_metadata = {};
       this.counterparty_metadata = {};
       this.address_metadata = {};
+      usedBucketNum = false;
       return this.loadFromDisk();
     } else {
       throw new Error('Incorrect password. Please, try again.');
@@ -245,6 +246,7 @@ export class BlueApp {
     this.cachedPassword = password;
     await this.setItem('data', JSON.stringify([encrypted])); // array as we might have many buckets with storages
     await this.setItem(BlueApp.FLAG_ENCRYPTED, '1');
+    usedBucketNum = 0;
   };
 
   /**
@@ -641,13 +643,13 @@ export class BlueApp {
     }
     savingInProgress = 1;
     let primaryStorageCommitted = false;
-
+    const password = this.cachedPassword;
+    let bucketIndex: number | boolean = usedBucketNum;
     try {
       const walletsToSave: string[] = []; // serialized wallets
       let realm;
       let buckets: string[] = [];
-      if (this.cachedPassword) {
-        const password = this.cachedPassword;
+      if (password) {
         const raw = await this.getItemWithFallbackToRealm('data');
 
         if (raw === null) {
@@ -656,21 +658,25 @@ export class BlueApp {
 
         buckets = JSON.parse(raw);
 
-        if (typeof usedBucketNum === 'number') {
-          const bucket = buckets[usedBucketNum];
+        let matchingBucketIndex = -1;
 
-          const decrypted = bucket ? encryption.decrypt(bucket, password) : false;
+        if (typeof bucketIndex === 'number') {
+          const bucket = buckets[bucketIndex];
 
-          if (!decrypted) {
-            throw new Error(loc.settings.encrypt_storage_bucket_invalid);
-          }
-        } else {
-          const matchingBucketExists = buckets.some(bucket => encryption.decrypt(bucket, password));
-
-          if (!matchingBucketExists) {
-            throw new Error(loc.settings.encrypt_storage_bucket_invalid);
+          if (bucket && encryption.decrypt(bucket, password)) {
+            matchingBucketIndex = bucketIndex;
           }
         }
+
+        if (matchingBucketIndex === -1) {
+          matchingBucketIndex = buckets.findIndex(bucket => encryption.decrypt(bucket, password));
+        }
+
+        if (matchingBucketIndex === -1) {
+          throw new Error(loc.settings.encrypt_storage_bucket_invalid);
+        }
+        bucketIndex = matchingBucketIndex;
+        usedBucketNum = matchingBucketIndex;
       }
       try {
         realm = await this.getRealmForTransactions();
@@ -709,32 +715,14 @@ export class BlueApp {
         address_metadata: this.address_metadata,
       };
 
-      if (this.cachedPassword) {
-        // should find the correct bucket, encrypt and then save
-        const newData: string[] = []; // serialized buckets
-        let num = 0;
-        for (const bucket of buckets) {
-          let decrypted;
-          // if we had `usedBucketNum` during loadFromDisk(), no point to try to decode each bucket to find the one we
-          // need, we just to find bucket with the same index
-          if (usedBucketNum !== false) {
-            if (num === usedBucketNum) {
-              decrypted = true;
-            }
-            num++;
-          } else {
-            // we dont have `usedBucketNum` for whatever reason, so lets try to decrypt each bucket after bucket
-            // till we find the right one
-            decrypted = encryption.decrypt(bucket, this.cachedPassword);
-          }
+      if (password) {
+        const newData: string[] = [];
 
-          if (!decrypted) {
-            // no luck decrypting, its not our bucket
-            newData.push(bucket);
+        for (let i = 0; i < buckets.length; i++) {
+          if (i === bucketIndex) {
+            newData.push(encryption.encrypt(JSON.stringify(data), password));
           } else {
-            // decrypted ok, this is our bucket
-            // we serialize our object's data, encrypt it, and add it to buckets
-            newData.push(encryption.encrypt(JSON.stringify(data), this.cachedPassword));
+            newData.push(buckets[i]);
           }
         }
 
