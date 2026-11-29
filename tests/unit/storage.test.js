@@ -543,6 +543,66 @@ it('can decrypt storage that is second in a list of buckets; and isPasswordInUse
   assert.strictEqual(Storage7.wallets[0].getLabel(), 'updated-fakewallet');
 });
 
+it('aborts save when the active encrypted bucket cannot be verified', async () => {
+  /** @type {BlueApp} */
+  const Storage = new BlueApp();
+
+  // Create the real storage.
+  const realWallet = new SegwitP2SHWallet();
+  realWallet.setLabel('testlabel');
+  await realWallet.generate();
+
+  Storage.wallets.push(realWallet);
+  await Storage.saveToDisk();
+  await Storage.encryptStorage('password');
+
+  // Create the fake storage.
+  const createFakeStorageResult = await Storage.createFakeStorage('fakePassword');
+  assert.ok(createFakeStorageResult);
+
+  const fakeWallet = new SegwitP2SHWallet();
+  fakeWallet.setLabel('fakewallet');
+  await fakeWallet.generate();
+
+  Storage.wallets.push(fakeWallet);
+  await Storage.saveToDisk();
+
+  // Load the fake storage. It is the second bucket.
+  const FakeStorage = new BlueApp();
+  const loadResult = await FakeStorage.loadFromDisk('fakePassword');
+  assert.ok(loadResult);
+
+  // Corrupt the active bucket's ciphertext.
+  const raw = await FakeStorage.getItem('data');
+  assert.ok(raw);
+
+  const buckets = JSON.parse(raw);
+  assert.strictEqual(buckets.length, 2);
+
+  buckets[1] = 'corrupted-ciphertext';
+
+  await FakeStorage.setItem('data', JSON.stringify(buckets));
+
+  // Keep a snapshot of every bucket before attempting the save.
+  const bucketsBeforeSave = JSON.parse(await FakeStorage.getItem('data'));
+
+  // Saving must fail because the active bucket cannot be decrypted.
+  await assert.rejects(FakeStorage.saveToDisk());
+
+  // Neither bucket should have been overwritten.
+  const bucketsAfterSave = JSON.parse(await FakeStorage.getItem('data'));
+
+  assert.deepStrictEqual(bucketsAfterSave, bucketsBeforeSave);
+
+  // The original real bucket must still be accessible.
+  const RealStorage = new BlueApp();
+  const realLoadResult = await RealStorage.loadFromDisk('password');
+
+  assert.ok(realLoadResult);
+  assert.strictEqual(RealStorage.wallets.length, 1);
+  assert.strictEqual(RealStorage.wallets[0].getLabel(), 'testlabel');
+});
+
 it('Appstorage - address_metadata labels: set, persist', async () => {
   const addr = 'bc1qaxxc4gwx6rd6rymq08qwpxhesd4jqu93lvjsyt';
 
