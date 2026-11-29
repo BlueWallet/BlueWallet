@@ -527,14 +527,23 @@ export function formatBalanceWithoutSuffix(balance = 0, toUnit: string, withForm
  */
 export function formatBalancePlain(balance = 0, toUnit: string, withFormatting = false) {
   console.debug('[UnitSwitch/Fiat] formatBalancePlain', { balance, unit: toUnit, withFormatting });
+  if (toUnit !== undefined && toUnit !== BitcoinUnit.BTC && toUnit !== BitcoinUnit.SATS) {
+    // fiat: the amount is taken before it is formatted for the locale. A formatted amount cannot be read back for every currency:
+    // the symbol may have dots of its own (AED), thousands may be grouped with a dot (BRL), digits may be not ASCII (SAR)
+    const amount = satoshiToLocalCurrency(balance, false);
+    const value = new BigNumber(amount);
+    // not a number (no exchange rate yet): goes on as before
+    if (!value.isNaN()) {
+      if (amount.endsWith('.00')) return amount.substring(0, amount.length - 3);
+      return value.abs().isLessThan(0.005) ? value.toFixed() : amount;
+    }
+  }
   const newInputValue = formatBalanceWithoutSuffix(balance, toUnit, withFormatting);
   // eslint-disable-next-line @typescript-eslint/no-use-before-define
   return _leaveNumbersAndDots(newInputValue.toString());
 }
 
 export function _leaveNumbersAndDots(newInputValue: string) {
-  // the symbol of a currency may have dots of its own (for example the one of AED): whats around the number is dropped first
-  newInputValue = newInputValue.replace(/[^\d-]+$/, '').replace(/^[^\d-]+/, '');
   newInputValue = newInputValue.replace(/[^\d.,-]/g, ''); // filtering, leaving only numbers, dots & commas
   if (newInputValue.endsWith('.00') || newInputValue.endsWith(',00')) newInputValue = newInputValue.substring(0, newInputValue.length - 3);
 
