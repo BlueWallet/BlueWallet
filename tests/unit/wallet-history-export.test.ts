@@ -361,8 +361,8 @@ describe('wallet history exports', () => {
       createHistoryExportMenuActions(Chain.ONCHAIN, 1, 'Export History', 'Import Notes', false, false, 'android'),
       'android',
     );
-    expect(items[0].actions?.map(item => item.title)).toEqual(['CSV', 'Save CSV']);
-    expect(items[1].actions?.map(item => item.title)).toEqual(['BIP-329 JSONL', 'Save BIP-329 JSONL']);
+    expect(items[0].actions?.map(item => item.title)).toEqual(['Share CSV', 'Save CSV']);
+    expect(items[1].actions?.map(item => item.title)).toEqual(['Share BIP-329 JSONL', 'Save BIP-329 JSONL']);
     expect(lookupId(ids, [0, 0])).toBe(SHARE_ACCOUNTING_ACTION_ID);
     expect(lookupId(ids, [0, 1])).toBe(SAVE_ACCOUNTING_ACTION_ID);
     expect(lookupId(ids, [1, 0])).toBe(SHARE_BACKUP_ACTION_ID);
