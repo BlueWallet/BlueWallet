@@ -18,7 +18,7 @@ jest.mock('@react-navigation/native', () => ({
   useRoute: () => ({ params: mockRouteParams }),
   useFocusEffect: () => {},
 }));
-jest.mock('../../NavigationService', () => ({ navigationRef: { navigate: jest.fn() } }));
+jest.mock('../../NavigationService', () => ({ navigationRef: { navigate: jest.fn() }, getCurrentWalletID: jest.fn() }));
 jest.mock('../../class/deeplink-schema-match', () => ({
   __esModule: true,
   default: { navigationRouteFor: jest.fn((_input, callback) => callback(['SendDetailsRoot', { address: 'test-address' }])) },

@@ -55,6 +55,10 @@ jobs:
           node-version: 24
           cache: npm
 
+      - name: Set npm version
+        working-directory: ${{ runner.temp }}
+        run: npm install --global npm@12.2.2
+
       - name: Setup Xcode
         uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
@@ -85,6 +89,14 @@ jobs:
           SKIP_APP_STORE_CONNECT_AUTH: '1'
           RCT_USE_RN_DEP: '1'
           RCT_USE_PREBUILT_RNCORE: '1'
+
+      - name: Test Mac Catalyst share extension
+        run: >-
+          xcodebuild test
+          -project ios/BlueWallet.xcodeproj
+          -scheme ShareExtensionTests
+          -destination 'platform=macOS,variant=Mac Catalyst'
+          CODE_SIGNING_ALLOWED=NO
 
       - name: Create temporary signing keychain
         run: |
