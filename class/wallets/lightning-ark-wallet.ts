@@ -87,7 +87,8 @@ const EXECUTOR_PARAMS: DelegationOptions = { renewalWindow: 30 * 60, maxFee: 1_0
 // to our Arkade address, so funds land as plain VTXOs even with the app closed.
 const LNURL_SERVER = 'https://lnurl.arkade.sh';
 
-// Pinned for cold start and offline; the swap client merges it with the solver registry and caches what it reads.
+// Pinned for cold start and offline; the swap client merges it with the solver registry, refreshes it from the
+// solver's live card over Nostr (current limits and fees), and caches what it reads.
 const BUNDLED_CARDS: LocalCardInput[] = [{ card: bundledCard as LocalCardInput['card'], network: 'bitcoin' }];
 
 // How long a screen waits on a send before handing its outcome to the history.
@@ -363,7 +364,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
         staticWalletCache[namespace] = wallet;
         mm.end();
 
-        const swapClient = createSwapClient({ wallet, repository, discovery: { localCards: BUNDLED_CARDS, transportCards: null } });
+        const swapClient = createSwapClient({ wallet, repository, discovery: { localCards: BUNDLED_CARDS } });
         staticSwapClientCache[namespace] = swapClient;
         staticSwapRepositoryCache[namespace] = repository;
 

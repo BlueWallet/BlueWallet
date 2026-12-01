@@ -68,6 +68,12 @@ beforeEach(() => {
   resetArkadeTestState();
   readLockupFateMock.mockReset();
   jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+  // The swap client also reads the solver's live card from a Nostr relay.
+  jest.spyOn(globalThis, 'WebSocket', 'get').mockReturnValue(
+    jest.fn(() => {
+      throw new Error('offline');
+    }) as unknown as typeof WebSocket,
+  );
 });
 
 afterEach(() => {
