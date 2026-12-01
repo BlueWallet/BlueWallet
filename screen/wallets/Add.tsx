@@ -312,11 +312,7 @@ const WalletsAdd: React.FC = () => {
 
       assert(w!, 'Internal error: could not decide which wallet to create');
 
-      let passphraseSet = false;
-      if (askPassphraseMenuState && passphrase) {
-        w.setPassphrase(passphrase);
-        passphraseSet = true;
-      }
+      if (passphrase) w.setPassphrase(passphrase);
 
       if (selectedWalletType === ButtonSelected.ONCHAIN) {
         if (entropy) {
@@ -336,7 +332,7 @@ const WalletsAdd: React.FC = () => {
 
         triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
         if (w.type === HDLegacyP2PKHWallet.type || w.type === HDSegwitBech32Wallet.type || w.type === HDTaprootWallet.type) {
-          if (passphraseSet) await acknowledgePassphraseUsage();
+          if (passphrase) await acknowledgePassphraseUsage();
           navigate('PleaseBackup', {
             walletID: w.getID(),
           });

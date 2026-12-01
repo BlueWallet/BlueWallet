@@ -70,7 +70,6 @@ const PleaseBackup: React.FC = () => {
   });
 
   const passphrase = wallet instanceof AbstractHDWallet ? wallet.getPassphrase() : undefined;
-  const secretWords = wallet.getSecret().split(/\s/);
 
   const openPassphrase = useCallback(async () => {
     await enableScreenProtect();
@@ -118,9 +117,9 @@ const PleaseBackup: React.FC = () => {
         </Text>
       </View>
       <View style={styles.list}>
-        {passphrase ? (
+        <SeedWords seed={wallet.getSecret()} />
+        {!!passphrase && (
           <>
-            <SeedWords seed={secretWords.join(' ')} />
             <View testID="PassphraseWarning" style={[styles.warningBanner, stylesHook.warningBanner]}>
               <Icon name="warning" color={colors.warningBannerText} size={20} />
               <Text style={[styles.warningBannerText, stylesHook.warningBannerText]}>{loc.pleasebackup.passphrase_warning}</Text>
@@ -149,7 +148,7 @@ const PleaseBackup: React.FC = () => {
                   <Button
                     testID="ClosePassphraseButton"
                     onPress={closePassphrase}
-                    title={loc.pleasebackup.passphrase_close}
+                    title={loc._.close}
                     backgroundColor={colors.lightButton}
                     buttonTextColor={colors.foregroundColor}
                   />
@@ -157,8 +156,6 @@ const PleaseBackup: React.FC = () => {
               </View>
             </Modal>
           </>
-        ) : (
-          <SeedWords seed={wallet.getSecret()} />
         )}
       </View>
       <View style={styles.bottom}>
@@ -190,6 +187,7 @@ const styles = StyleSheet.create({
     flexGrow: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 16,
   },
   pleaseText: {
     marginVertical: 16,

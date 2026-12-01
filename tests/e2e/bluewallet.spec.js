@@ -1125,7 +1125,8 @@ describe('BlueWallet UI Tests - no wallets', () => {
   it('can create HD wallet with BIP39 passphrase and reveal it on the backup screen', async () => {
     const lockFile = '/tmp/travislock.' + hashIt('t-passphrase-backup');
     if (process.env.CI) {
-      if (require('fs').existsSync(lockFile)) return console.warn('skipping', JSON.stringify('t-passphrase-backup'), 'as it previously passed on Travis');
+      if (require('fs').existsSync(lockFile))
+        return console.warn('skipping', JSON.stringify('t-passphrase-backup'), 'as it previously passed on Travis');
     }
     await device.clearKeychain();
     await device.launchApp({ delete: true }); // reinstalling the app just for any case to clean up app's storage
