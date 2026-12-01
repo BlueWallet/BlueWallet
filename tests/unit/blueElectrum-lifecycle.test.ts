@@ -11,6 +11,8 @@ import { Transaction } from 'bitcoinjs-lib';
 import * as BlueElectrum from '../../blue_modules/BlueElectrum';
 import { Alert } from 'react-native';
 import { runAfterAlertDismissed } from '../../components/Alert';
+import { ServerIdentityError, validationModes, verifyServerIdentity } from '../../blue_modules/electrumServerIdentity';
+import { navigationRef } from '../../NavigationService';
 
 // Jest hoists these above the import above. The factories close over `globalThis`
 // so the test body can swap implementations per-test without re-mocking.
@@ -29,6 +31,13 @@ jest.mock('../../components/Alert', () => {
     },
   };
 });
+
+// Fake clients have no TLS peer, so everyone passes unless a test says otherwise.
+jest.mock('../../blue_modules/electrumServerIdentity', () => ({
+  ...jest.requireActual('../../blue_modules/electrumServerIdentity'),
+  validationModes: jest.fn(),
+  verifyServerIdentity: jest.fn(async () => {}),
+}));
 
 type FakeClient = {
   initElectrumDeferred: Deferred<[string, string]>;
@@ -124,6 +133,10 @@ function resolveLastConnect(serverName = 'Fulcrum 1.10.0') {
   c.headersDeferred.resolve({ height: 1000 });
 }
 
+beforeEach(() => {
+  jest.mocked(validationModes).mockImplementation(jest.requireActual('../../blue_modules/electrumServerIdentity').validationModes);
+});
+
 describe('BlueElectrum lifecycle', () => {
   beforeEach(async () => {
     BlueElectrum.forceDisconnect();
@@ -184,6 +197,136 @@ describe('BlueElectrum lifecycle', () => {
       await alertSpy.mock.calls[0][2]?.[2].onPress?.();
       await jest.advanceTimersByTimeAsync(500);
       expect(afterDismiss).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('server identity check', () => {
+    it('drops the impostor, tells the user and moves on to the next server', async () => {
+      jest.mocked(verifyServerIdentity).mockRejectedValueOnce(new ServerIdentityError('this is not the server'));
+      const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+      const connection = BlueElectrum.ensureConnected();
+      await flush();
+      resolveLastConnect(); // impostor completes the handshake just fine
+      await new Promise(resolve => setTimeout(resolve, 600)); // backoff before the next attempt
+
+      expect(created.length).toBe(2);
+      expect(created[0].close).toHaveBeenCalled();
+      expect(BlueElectrum.getConnectionState()).toBe('connecting');
+      expect(alertSpy).toHaveBeenCalledTimes(1);
+      expect(alertSpy.mock.calls[0][1]).toBe('this is not the server');
+
+      resolveLastConnect();
+      await expect(connection).resolves.toBe(true);
+    });
+
+    it('nothing can be requested from a server until it is verified', async () => {
+      const verification = deferred<void>();
+      jest.mocked(verifyServerIdentity).mockReturnValueOnce(verification.promise);
+
+      const connection = BlueElectrum.ensureConnected();
+      await flush();
+      resolveLastConnect(); // handshake is over, server is who knows who
+      await flush();
+
+      await expect(BlueElectrum.getTransactionsByAddress('bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq')).rejects.toThrow();
+      expect(created[0].blockchainScripthash_getHistory).not.toHaveBeenCalled();
+
+      verification.resolve();
+      await expect(connection).resolves.toBe(true);
+      await BlueElectrum.getTransactionsByAddress('bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq');
+      expect(created[0].blockchainScripthash_getHistory).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not fall back to the unvalidated mode after the certificate was accepted', async () => {
+      jest.mocked(validationModes).mockResolvedValueOnce([true, false]);
+      jest.mocked(verifyServerIdentity).mockClear();
+
+      const connection = BlueElectrum.ensureConnected();
+      await flush();
+      created[0].initElectrumDeferred.resolve(['Fulcrum 1.10.0', '1.4']);
+      created[0].headersDeferred.reject(new Error('socket died')); // after the server was verified
+      await flush();
+
+      expect(created.length).toBe(1);
+      expect(jest.mocked(verifyServerIdentity).mock.calls.map(call => call[3])).toEqual([true]);
+
+      await new Promise(resolve => setTimeout(resolve, 600)); // backoff before the next attempt
+      resolveLastConnect();
+      await expect(connection).resolves.toBe(true);
+    });
+
+    it('does not go on to the unvalidated mode after the connection was aborted', async () => {
+      jest.mocked(validationModes).mockResolvedValueOnce([true, false]);
+      const connection = BlueElectrum.ensureConnected();
+      await flush();
+      BlueElectrum.forceDisconnect();
+      created[0].initElectrumDeferred.reject(new Error('connect timeout'));
+
+      await expect(connection).resolves.toBe(false);
+      expect(created.length).toBe(1);
+    });
+
+    it('asks the user when a server trusted on first use shows another key', async () => {
+      const change = { host: 'my.server', port: 50002, savedPubkey: 'aa', newPubkey: 'bb' };
+      jest.mocked(verifyServerIdentity).mockRejectedValue(new ServerIdentityError('key changed', change));
+      const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+      jest.spyOn(navigationRef, 'isReady').mockReturnValue(true);
+      const dispatchSpy = jest.spyOn(navigationRef, 'dispatch').mockImplementation(() => {});
+
+      const connection = BlueElectrum.ensureConnected({ showAlertOnFailure: true });
+      await flush();
+      resolveLastConnect();
+
+      // no more attempts: nothing changes until user decides, and then reconnect must not find this one in flight
+      await expect(connection).resolves.toBe(false);
+      jest.mocked(verifyServerIdentity).mockResolvedValue(undefined);
+      expect(created.length).toBe(1);
+      expect(created[0].close).toHaveBeenCalled();
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+      expect(dispatchSpy.mock.calls[0][0]).toMatchObject({ payload: { name: 'ElectrumServerWarning', params: change } });
+      // the sheet says it all, no "network error" on top of it
+      expect(alertSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not replace the question user is answering in settings with a key change of the current server', async () => {
+      const change = { host: 'my.server', port: 50002, savedPubkey: 'aa', newPubkey: 'bb' };
+      jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+      jest.spyOn(navigationRef, 'isReady').mockReturnValue(true);
+      const dispatchSpy = jest.spyOn(navigationRef, 'dispatch').mockImplementation(() => {});
+
+      // asked twice, the way two taps on "Save" do
+      const staleAnswer = BlueElectrum.confirmElectrumServer({ host: 'new.server', port: 50002, newPubkey: 'dd' });
+      const question = { host: 'new.server', port: 50002, newPubkey: 'cc' };
+      const answer = BlueElectrum.confirmElectrumServer(question);
+      await expect(staleAnswer).resolves.toBe(false);
+      const [staleId, id] = dispatchSpy.mock.calls.map(([action]) => (action as any).payload.params.confirm);
+      expect(dispatchSpy.mock.calls[1][0]).toMatchObject({ payload: { params: question } });
+      dispatchSpy.mockClear();
+
+      const failing = async () => {
+        jest.mocked(verifyServerIdentity).mockRejectedValueOnce(new ServerIdentityError('key changed', change));
+        const connection = BlueElectrum.ensureConnected();
+        await flush();
+        resolveLastConnect();
+        await expect(connection).resolves.toBe(false);
+      };
+      await failing();
+      expect(dispatchSpy).not.toHaveBeenCalled(); // the screen still asks about the new server
+
+      // "trust" pressed on what was on the screen before is not an answer about this key
+      let answered = false;
+      answer.then(() => (answered = true));
+      BlueElectrum.answerServerConfirmation(staleId, true);
+      await flush();
+      expect(answered).toBe(false);
+      BlueElectrum.answerServerConfirmation(id, true);
+      await expect(answer).resolves.toBe(true);
+
+      // and the change is not lost: its shown once the question is answered
+      await failing();
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+      expect(dispatchSpy.mock.calls[0][0]).toMatchObject({ payload: { name: 'ElectrumServerWarning', params: change } });
     });
   });
 
@@ -515,26 +658,6 @@ describe('BlueElectrum batch limit recovery', () => {
     client.blockchainScripthash_getBalanceBatch.mockResolvedValue([]);
     await BlueElectrum.multiGetBalanceByAddress(addresses);
     expect(client.blockchainScripthash_getBalanceBatch).toHaveBeenCalledTimes(2);
-  });
-
-  it('preserves retry capacity for batches started during the handshake', async () => {
-    BlueElectrum.forceDisconnect();
-    const connection = BlueElectrum.ensureConnected();
-    await flush();
-    const nextClient = created[created.length - 1];
-    const pendingBatch = deferred<never[]>();
-    nextClient.blockchainScripthash_getHistoryBatch.mockReturnValueOnce(pendingBatch.promise);
-    const duringHandshake = BlueElectrum.multiGetHistoryByAddress(addresses);
-    resolveLastConnect();
-    await connection;
-    pendingBatch.resolve([]);
-    await duringHandshake;
-
-    const limit = new Error('Batch limit exceeded');
-    nextClient.blockchainScripthash_getHistoryBatch.mockRejectedValue(limit);
-    nextClient.blockchainScripthash_getHistory.mockRejectedValueOnce(limit).mockResolvedValue([]);
-    await expect(BlueElectrum.multiGetHistoryByAddress([addresses[0]])).resolves.toEqual({ [addresses[0]]: [] });
-    expect(nextClient.blockchainScripthash_getHistory).toHaveBeenCalledTimes(2);
   });
 
   it('tries batching again on a new connection', async () => {
