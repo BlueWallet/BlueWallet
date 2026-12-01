@@ -100,7 +100,6 @@
     "text_passphrase": "Please take a moment to write down this mnemonic phrase on a piece of paper.\nThen open the passphrase view below to see your passphrase and write it down separately.\nBoth are required to recover the wallet.",
     "passphrase_warning": "WARNING: Do not save or back up the mnemonic phrase and the passphrase in the same place or on the same piece of paper! Keep them completely separate for security.",
     "view_passphrase": "View passphrase",
-    "passphrase_close": "Close",
     "passphrase_modal_message": "This is the passphrase you added:",
     "text_lnd": "Please save this wallet backup. It allows you to restore the wallet in case of loss.",
     "title": "Your wallet has been created."
