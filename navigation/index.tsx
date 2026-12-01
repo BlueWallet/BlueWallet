@@ -17,6 +17,7 @@ import ViewEditMultisigCosignerViewSheet from '../screen/wallets/ViewEditMultisi
 import ViewEditMultisigProvideMnemonicsSheet from '../screen/wallets/ViewEditMultisigProvideMnemonicsSheet';
 import ViewEditMultisigShareCosignerSheet from '../screen/wallets/ViewEditMultisigShareCosignerSheet';
 import ClipboardDetected from '../screen/ClipboardDetected';
+import ElectrumServerWarning from '../screen/settings/ElectrumServerWarning';
 import { navigationGuardRouter } from './navigationGuard';
 import { ROOT_NAVIGATOR_ID } from './rootNavigatorId';
 import AppShortcut from '../screen/AppShortcut';
@@ -256,6 +257,15 @@ const MainRoot = () => {
               closeButtonPosition: CloseButtonPosition.Right,
               title: loc.wallets.detect_on_clipboard,
               headerShown: Platform.OS === 'ios',
+            })(theme)}
+          />
+          <DetailViewStack.Screen
+            name="ElectrumServerWarning"
+            component={ElectrumServerWarning}
+            options={navigationStyle({
+              presentation: 'modal',
+              closeButtonPosition: CloseButtonPosition.Left,
+              headerShown: true,
             })(theme)}
           />
           <DetailViewStack.Screen

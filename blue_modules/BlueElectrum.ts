@@ -18,6 +18,9 @@ import { triggerWarningHapticFeedback } from './hapticFeedback';
 import { AlertButton } from 'react-native';
 import { uint8ArrayToHex, stringToUint8Array, hexToUint8Array } from './uint8array-extras/index';
 import { errorMessage } from '../helpers/errorMessage';
+import { ServerIdentityError, ServerKeyChange, validationModes, verifyServerIdentity } from './electrumServerIdentity';
+import { navigationRef } from '../NavigationService';
+import { CommonActions } from '@react-navigation/native';
 
 const ElectrumClient = require('electrum-client');
 const net = require('net');
@@ -63,12 +66,12 @@ export const ELECTRUM_SSL_PORT = 'electrum_ssl_port';
 export const ELECTRUM_SERVER_HISTORY = 'electrum_server_history';
 const ELECTRUM_CONNECTION_DISABLED = 'electrum_disabled';
 const storageKey = 'ELECTRUM_PEERS';
-const defaultPeer = { host: 'electrum1.bluewallet.io', ssl: 443 };
+const defaultPeer = { host: 'electrum2.bluewallet.io', ssl: 443 };
 export const hardcodedPeers: Peer[] = [
-  { host: 'mainnet.foundationdevices.com', ssl: 50002 },
+  { host: 'mainnet-0.foundation.xyz', ssl: 50002 },
   { host: 'bitcoin.lu.ke', ssl: 50002 },
   // { host: 'electrum.jochen-hoenicke.de', ssl: '50006' },
-  { host: 'electrum1.bluewallet.io', ssl: 443 },
+  { host: 'electrum2.bluewallet.io', ssl: 443 },
   { host: 'electrum.acinq.co', ssl: 50002 },
 ];
 
@@ -77,6 +80,20 @@ export const suggestedServers: Peer[] = hardcodedPeers.map(peer => ({
 }));
 
 let mainClient: typeof ElectrumClient | undefined;
+/** Still connecting and server is not verified yet, so its not for requests. Becomes `mainClient` once it is. */
+let connectingClient: typeof ElectrumClient | undefined;
+
+/** Ends the wait for the client that is connecting: once closed, it never answers, and would hold its attempt till the timeout */
+let abortConnecting: (() => void) | undefined;
+function closeClients(): void {
+  for (const client of [mainClient, connectingClient]) {
+    try {
+      client?.close();
+    } catch {}
+  }
+  mainClient = connectingClient = undefined;
+  abortConnecting?.();
+}
 let serverName: string | false = false;
 let disableBatching: boolean = false;
 
@@ -306,12 +323,7 @@ export async function setDisabled(disabled: boolean) {
   // 'connected' after the user toggled Electrum off.
   if (disabled) {
     disconnectGeneration += 1;
-    if (mainClient) {
-      try {
-        mainClient.close();
-      } catch {}
-      mainClient = undefined;
-    }
+    closeClients();
     setConnectionState('disabled');
   }
   return result;
@@ -331,12 +343,25 @@ function getNextPeer() {
   return peer;
 }
 
+// used to be among default / suggested servers. Same servers, but their certificates are issued for the new names only
+// TODO: remove this migration (the map and its use in `getSavedPeer()`) in 2027
+const renamedHosts: Record<string, string> = {
+  'mainnet.foundationdevices.com': 'mainnet-0.foundation.xyz',
+  'electrum1.bluewallet.io': 'electrum2.bluewallet.io',
+  'electrum3.bluewallet.io': 'electrum2.bluewallet.io',
+};
+
 async function getSavedPeer(): Promise<Peer | null> {
   try {
     await DefaultPreference.setName(GROUP_IO_BLUEWALLET);
-    const host = (await DefaultPreference.get(ELECTRUM_HOST)) as string;
+    let host = (await DefaultPreference.get(ELECTRUM_HOST)) as string;
     const tcpPort = await DefaultPreference.get(ELECTRUM_TCP_PORT);
     const sslPort = await DefaultPreference.get(ELECTRUM_SSL_PORT);
+    const renamed = renamedHosts[host?.toLowerCase()];
+    if (renamed) {
+      host = renamed;
+      await DefaultPreference.set(ELECTRUM_HOST, host);
+    }
 
     console.log('[electrum] Getting saved peer:', { host, tcpPort, sslPort });
 
@@ -391,12 +416,57 @@ function scheduleReconnectFromClient(client: typeof ElectrumClient, usingPeer: P
   }, delay);
 }
 
+let lastServerKeyChangeShown: string | undefined;
+
+/** @returns whether user was told. Same key change is shown once, to not pop up again on every reconnect after user dismissed it */
+function presentServerIdentityError(e: ServerIdentityError): boolean {
+  if (!e.change || !navigationRef.isReady()) {
+    presentAlert({ title: loc.errors.error, message: e.message, allowRepeat: false });
+    return true;
+  }
+  if (resolveServerConfirmation) return false; // the screen is busy with the server user is saving, this one waits for the next attempt
+  const change = JSON.stringify(e.change);
+  if (change === lastServerKeyChangeShown) return false;
+  lastServerKeyChangeShown = change;
+  navigationRef.dispatch(CommonActions.navigate('ElectrumServerWarning', e.change));
+  return true;
+}
+
+/** What `ElectrumServerWarning` screen is about. No `newPubkey` means connection is not encrypted at all. */
+export type ElectrumServerWarningParams = Omit<ServerKeyChange, 'newPubkey'> & {
+  newPubkey?: string;
+  /** id of the question: screen only reports what user decided, see `confirmElectrumServer()` */
+  confirm?: number;
+};
+
+let serverConfirmationId = 0;
+let resolveServerConfirmation: ((confirmed: boolean) => void) | undefined;
+
+/** Shows the warning about the server user is saving. @returns whether they want to go on with it */
+export function confirmElectrumServer(params: Omit<ElectrumServerWarningParams, 'confirm'>): Promise<boolean> {
+  resolveServerConfirmation?.(false);
+  if (!navigationRef.isReady()) return Promise.resolve(false);
+  lastServerKeyChangeShown = undefined; // if key change was on the screen, its replaced now. To be shown again
+  return new Promise(resolve => {
+    resolveServerConfirmation = resolve;
+    navigationRef.dispatch(CommonActions.navigate('ElectrumServerWarning', { ...params, confirm: ++serverConfirmationId }));
+  });
+}
+
+/** For `ElectrumServerWarning` screen. Answer to a question that is not the last one asked is ignored: its not what user is looking at */
+export function answerServerConfirmation(id: number, confirmed: boolean): void {
+  if (id !== serverConfirmationId) return;
+  resolveServerConfirmation?.(confirmed);
+  resolveServerConfirmation = undefined;
+}
+
 /**
  * One connect attempt: build a fresh `ElectrumClient`, run the version handshake,
  * subscribe to headers. No retries, no UI side effects. Returns the peer used
  * (for caller-side telemetry/alerts) and whether the attempt succeeded.
  */
-async function attemptConnectOnce(): Promise<{ ok: boolean; peer: Peer }> {
+async function attemptConnectOnce(): Promise<{ ok: boolean; peer: Peer; refused?: boolean; keyChanged?: boolean }> {
+  const generation = disconnectGeneration;
   const usingPeer = await pickPeer();
   console.log('[electrum] Using peer:', JSON.stringify(usingPeer));
 
@@ -409,83 +479,97 @@ async function attemptConnectOnce(): Promise<{ ok: boolean; peer: Peer }> {
     mainClient = undefined;
   }
 
-  try {
-    console.log('[electrum] begin connection:', JSON.stringify(usingPeer));
-    const client = new ElectrumClient(net, tls, usingPeer.ssl || usingPeer.tcp, usingPeer.host, usingPeer.ssl ? 'tls' : 'tcp');
-    pendingBatchRequests = 0;
-    batchLimitRetryBudget = 0;
-    mainClient = client;
+  // regular certificate validation first, then the one for self-signed certificates
+  for (const validated of usingPeer.ssl ? await validationModes(usingPeer.host, usingPeer.ssl) : [false]) {
+    let verified = false;
+    try {
+      console.log('[electrum] begin connection:', JSON.stringify(usingPeer));
+      const client = new ElectrumClient(net, tls, usingPeer.ssl || usingPeer.tcp, usingPeer.host, usingPeer.ssl ? 'tls' : 'tcp', {
+        rejectUnauthorized: validated,
+      });
+      connectingClient = client;
 
-    // Live-socket errors after a successful handshake: schedule a single
-    // `ensureConnected()` (deduped). Errors during this attempt's own handshake
-    // are caught below — we must not double-handle them here.
-    client.onError = function (e: { message: string }) {
-      console.log('[electrum] electrum mainClient.onError():', e.message);
-      scheduleReconnectFromClient(client, usingPeer, 'socket error');
-    };
+      // Live-socket errors after a successful handshake: schedule a single
+      // `ensureConnected()` (deduped). Errors during this attempt's own handshake
+      // are caught below — we must not double-handle them here.
+      client.onError = function (e: { message: string }) {
+        console.log('[electrum] electrum mainClient.onError():', e.message);
+        scheduleReconnectFromClient(client, usingPeer, 'socket error');
+      };
 
-    const ver = await Promise.race([
-      client.initElectrum(
-        { client: 'bluewallet', version: '1.4' },
-        {
-          maxRetry: 0,
-          callback: () => scheduleReconnectFromClient(client, usingPeer, 'socket close'),
-        },
-      ),
-      new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error('connect timeout')), CONNECT_ATTEMPT_TIMEOUT_MS)),
-    ]);
+      const closed = new Promise<never>((_resolve, reject) => {
+        abortConnecting = () => reject(new Error('connection closed'));
+      });
+      const ver = await Promise.race([
+        client.initElectrum(
+          { client: 'bluewallet', version: '1.4' },
+          {
+            maxRetry: 0,
+            callback: () => scheduleReconnectFromClient(client, usingPeer, 'socket close'),
+          },
+        ),
+        new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error('connect timeout')), CONNECT_ATTEMPT_TIMEOUT_MS)),
+        closed,
+      ]);
+      if (usingPeer.ssl) await verifyServerIdentity(client, usingPeer.host, usingPeer.ssl, validated);
+      verified = true;
 
-    if (mainClient !== client) {
-      // Caller raced `forceDisconnect()` while we were awaiting. Bail.
-      try {
-        client.close();
-      } catch {}
-      return { ok: false, peer: usingPeer };
-    }
+      if (connectingClient !== client) {
+        // Caller raced `forceDisconnect()` while we were awaiting. Bail.
+        try {
+          client.close();
+        } catch {}
+        return { ok: false, peer: usingPeer };
+      }
+      connectingClient = undefined;
+      pendingBatchRequests = 0;
+      batchLimitRetryBudget = 0;
+      mainClient = client;
 
-    if (ver && ver[0]) {
-      console.log('[electrum] connected to ', ver);
-      serverName = ver[0];
-      disableBatching = false;
-      batchingDisabledByLimit = false;
-      if (ver[0].startsWith('ElectrumPersonalServer') || ver[0].startsWith('electrs') || ver[0].startsWith('Fulcrum')) {
-        disableBatching = true;
-        const [electrumImplementation, electrumVersion] = ver[0].split(' ');
-        switch (electrumImplementation) {
-          case 'electrs':
-            if (semVerToInt(electrumVersion) >= semVerToInt('0.9.0')) {
-              disableBatching = false;
-            }
-            break;
-          case 'electrs-esplora':
-            break;
-          case 'Fulcrum':
-            if (semVerToInt(electrumVersion) >= semVerToInt('1.9.0')) {
-              disableBatching = false;
-            }
-            break;
+      if (ver && ver[0]) {
+        console.log('[electrum] connected to ', ver);
+        serverName = ver[0];
+        disableBatching = false;
+        batchingDisabledByLimit = false;
+        if (ver[0].startsWith('ElectrumPersonalServer') || ver[0].startsWith('electrs') || ver[0].startsWith('Fulcrum')) {
+          disableBatching = true;
+          const [electrumImplementation, electrumVersion] = ver[0].split(' ');
+          switch (electrumImplementation) {
+            case 'electrs':
+              if (semVerToInt(electrumVersion) >= semVerToInt('0.9.0')) {
+                disableBatching = false;
+              }
+              break;
+            case 'electrs-esplora':
+              break;
+            case 'Fulcrum':
+              if (semVerToInt(electrumVersion) >= semVerToInt('1.9.0')) {
+                disableBatching = false;
+              }
+              break;
+          }
         }
+        const header = await Promise.race([client.blockchainHeaders_subscribe(), closed]);
+        if (header && header.height) {
+          latestBlock = {
+            height: header.height,
+            time: Math.floor(+new Date() / 1000),
+          };
+        }
+        return { ok: true, peer: usingPeer };
       }
-      const header = await client.blockchainHeaders_subscribe();
-      if (header && header.height) {
-        latestBlock = {
-          height: header.height,
-          time: Math.floor(+new Date() / 1000),
-        };
+      return { ok: false, peer: usingPeer };
+    } catch (e) {
+      console.log('[electrum] bad connection:', JSON.stringify(usingPeer), e);
+      closeClients();
+      if (e instanceof ServerIdentityError) {
+        return { ok: false, peer: usingPeer, refused: presentServerIdentityError(e), keyChanged: !!e.change };
       }
-      return { ok: true, peer: usingPeer };
+      if (verified) break; // whatever failed, it was not the certificate: nothing for the other mode to try
+      if (generation !== disconnectGeneration) break; // aborted, the other mode must not remember anyone
     }
-    return { ok: false, peer: usingPeer };
-  } catch (e) {
-    console.log('[electrum] bad connection:', JSON.stringify(usingPeer), e);
-    if (mainClient) {
-      try {
-        mainClient.close();
-      } catch {}
-      mainClient = undefined;
-    }
-    return { ok: false, peer: usingPeer };
   }
+  return { ok: false, peer: usingPeer };
 }
 
 /** Single liveness check on the current `mainClient`, bounded by `PING_TIMEOUT_MS`. */
@@ -550,6 +634,7 @@ export async function ensureConnected(opts: EnsureConnectedOptions = {}): Promis
       return true;
     };
     let lastPeer: Peer | undefined;
+    let userKnowsWhy = false; // server was refused for its identity and user was just told so
     try {
       // Fast path: live ping on the existing client.
       if (mainClient && connState === 'connected') {
@@ -580,8 +665,9 @@ export async function ensureConnected(opts: EnsureConnectedOptions = {}): Promis
         // back to 'disconnected' here.
         if (aborted(`attempt ${i} start`)) return false;
 
-        const { ok, peer } = await attemptConnectOnce();
+        const { ok, peer, refused, keyChanged } = await attemptConnectOnce();
         lastPeer = peer;
+        if (refused) userKnowsWhy = true;
 
         if (aborted(`attempt ${i} end`)) {
           if (mainClient) {
@@ -596,13 +682,15 @@ export async function ensureConnected(opts: EnsureConnectedOptions = {}): Promis
           setConnectionState('connected');
           return true;
         }
+        // same server and same key again until user decides. And once they did, a new attempt must not find this one in flight
+        if (keyChanged) break;
         if (i < CONNECT_MAX_ATTEMPTS - 1) {
           await new Promise(resolve => setTimeout(resolve, CONNECT_BACKOFF_MS));
         }
       }
 
       setConnectionState('disconnected');
-      if (ensureInFlightShowAlert) {
+      if (ensureInFlightShowAlert && !userKnowsWhy) {
         // Wait until the async disabled-preference check has completed and the alert has actually
         // been presented. Coalesced refresh callers may need to register dismissal work before
         // this ensureConnected() promise resolves.
@@ -1462,11 +1550,8 @@ export const calculateBlockTime = function (height: number): number {
   return Math.floor(baseTs + (height - baseHeight) * 9.93 * 60);
 };
 
-/**
- * @returns {Promise<boolean>} Whether provided host:port is a valid electrum server
- */
-export const testConnection = async function (host: string, tcpPort?: number, sslPort?: number): Promise<boolean> {
-  const client = new ElectrumClient(net, tls, sslPort || tcpPort, host, sslPort ? 'tls' : 'tcp');
+async function testConnectionOnce(host: string, tcpPort: number | undefined, sslPort: number | undefined, validated: boolean) {
+  const client = new ElectrumClient(net, tls, sslPort || tcpPort, host, sslPort ? 'tls' : 'tcp', { rejectUnauthorized: validated });
 
   client.onError = () => {}; // mute
   let timeoutId: NodeJS.Timeout | undefined;
@@ -1481,14 +1566,26 @@ export const testConnection = async function (host: string, tcpPort?: number, ss
     if (rez === 'timeout') return false;
 
     await client.server_version('2.7.11', '1.4');
+    if (sslPort) await verifyServerIdentity(client, host, sslPort, validated, true);
     await client.server_ping();
     return true;
-  } catch (_) {
+  } catch (e) {
+    if (e instanceof ServerIdentityError) throw e;
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
     client.close();
   }
 
+  return false;
+}
+
+/**
+ * @returns {Promise<boolean>} Whether provided host:port is a valid electrum server
+ */
+export const testConnection = async function (host: string, tcpPort?: number, sslPort?: number): Promise<boolean> {
+  for (const validated of sslPort ? await validationModes(host, sslPort, true) : [false]) {
+    if (await testConnectionOnce(host, tcpPort, sslPort, validated)) return true;
+  }
   return false;
 };
 
@@ -1498,12 +1595,7 @@ export const testConnection = async function (host: string, tcpPort?: number, ss
  */
 export const forceDisconnect = (): void => {
   disconnectGeneration += 1;
-  if (mainClient) {
-    try {
-      mainClient.close();
-    } catch {}
-    mainClient = undefined;
-  }
+  closeClients();
   setConnectionState('disconnected');
 };
 
