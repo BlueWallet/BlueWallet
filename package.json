@@ -93,10 +93,10 @@
     "unit": "jest -b tests/unit/*"
   },
   "dependencies": {
-    "@arkade-os/lnurl-client": "0.9.3",
-    "@arkade-os/solver-discovery": "0.3.0",
-    "@arkade-os/swap": "0.1.4",
-    "@arkade-os/sdk": "0.5.4",
+    "@arkade-os/lnurl-client": "0.9.4",
+    "@arkade-os/solver-discovery": "0.4.0",
+    "@arkade-os/swap": "0.1.18",
+    "@arkade-os/sdk": "0.5.16",
     "@bugsnag/cli": "3.10.7",
     "@bugsnag/react-native": "9.1.0",
     "@bugsnag/source-maps": "2.3.3",
