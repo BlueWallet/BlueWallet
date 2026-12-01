@@ -2,6 +2,7 @@ import { RouteProp, useFocusEffect, useLocale, useNavigation, useRoute } from '@
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect, useState } from 'react';
 import { BackHandler, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../../components/Button';
 import Icon from '../../components/Icon';
 import { useTheme } from '../../components/themes';
@@ -24,12 +25,15 @@ const PleaseBackup: React.FC = () => {
   const { isPrivacyBlurEnabled } = useSettings();
   const { colors } = useTheme();
   const { direction } = useLocale();
+  const insets = useSafeAreaInsets();
   const { enableScreenProtect, disableScreenProtect } = useScreenProtect();
   const [isPassphraseVisible, setIsPassphraseVisible] = useState(false);
 
   const stylesHook = StyleSheet.create({
     flex: {
       backgroundColor: colors.elevated,
+      // keep the OK button clear of the navigation bar (Android edge-to-edge) at the end of the scroll
+      paddingBottom: insets.bottom,
     },
     pleaseText: {
       color: colors.foregroundColor,
@@ -169,7 +173,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   flex: {
-    flex: 1,
+    // flexGrow (not flex) so the content can grow past the viewport and scroll on small screens or large fonts
+    flexGrow: 1,
     justifyContent: 'space-around',
   },
   please: {
