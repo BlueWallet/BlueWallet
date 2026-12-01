@@ -739,8 +739,25 @@ describe('LightningArkWallet — full init pipeline (offline)', () => {
   });
 });
 
+describe('LightningArkWallet — refill address', () => {
+  it('puts the live boarding address first and still owns the earlier ones', async () => {
+    const w = new LightningArkWallet();
+    let boarding = 'bc1pown';
+    (w as any)._wallet = { getBoardingAddress: async () => boarding };
+    await w.fetchBtcAddress();
+    boarding = 'bc1pdelegated';
+    await w.fetchBtcAddress();
+    await w.fetchBtcAddress();
+
+    assert.deepStrictEqual(w.refill_addressess, ['bc1pdelegated', 'bc1pown']);
+    assert.strictEqual(await w.getAddressAsync(), 'bc1pdelegated');
+    assert.ok(w.weOwnAddress('bc1pown'));
+  });
+});
+
 describe('LightningArkWallet LNURL receive', () => {
   const ARK_ADDRESS = new ArkAddress(new Uint8Array(32).fill(2), new Uint8Array(32).fill(3), 'ark').encode();
+  const TWIN_ADDRESS = new ArkAddress(new Uint8Array(32).fill(2), new Uint8Array(32).fill(5), 'ark').encode();
   const BOARDING_ADDRESS = 'bc1pboardingaddress';
   const DOMAIN = 'lnurl.arkade.sh';
   const PREIMAGE = 'ab'.repeat(32);
@@ -838,7 +855,8 @@ describe('LightningArkWallet LNURL receive', () => {
     send = jest.fn(async () => 'txid');
     (w as any)._wallet = {
       identity: w._getIdentity(),
-      getAddress: async () => ARK_ADDRESS,
+      getAddress: async () => TWIN_ADDRESS,
+      getOwnAddress: async () => ARK_ADDRESS,
       getBoardingAddress: async () => BOARDING_ADDRESS,
       send,
     };
@@ -854,7 +872,7 @@ describe('LightningArkWallet LNURL receive', () => {
     jest.restoreAllMocks();
   });
 
-  it('claims a receiver bound to the Arkade and boarding addresses once, names it in place, and asks for the Lightning rail', async () => {
+  it('claims a receiver bound to the own Arkade address (not the Executor twin) and the boarding address once, names it in place, and asks for the Lightning rail', async () => {
     const first = await w.addInvoice(1000, 'coffee');
     await w.addInvoice(1000, 'tea');
 
@@ -910,7 +928,7 @@ describe('LightningArkWallet LNURL receive', () => {
     const bound = { arkadeAddress: ARK_ADDRESS, claimPublicKey: await claimPublicKey(), boardingAddress: BOARDING_ADDRESS, createdAt: 0 };
     server.addresses = [named('merry-comet', bound)];
     const rotated = new ArkAddress(new Uint8Array(32).fill(2), new Uint8Array(32).fill(4), 'ark').encode();
-    (w as any)._wallet.getAddress = async () => rotated;
+    (w as any)._wallet.getOwnAddress = async () => rotated;
 
     assert.strictEqual(await w.getLightningAddress(), `merry-comet@${DOMAIN}`);
     assert.strictEqual(claims().length, 1);

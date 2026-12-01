@@ -1081,10 +1081,13 @@ export class LightningArkWallet extends LightningCustodianWallet {
       if (!this._wallet) await this.init();
       const wallet = this._wallet;
       if (!wallet) throw new Error('Arkade wallet not initialized');
-      const destinations = `${await wallet.getAddress()} ${await wallet.getBoardingAddress()}`;
+      // The own address, not the Executor twin `getAddress()` answers once renewal is registered.
+      const arkadeAddress = await wallet.getOwnAddress();
+      const boardingAddress = await wallet.getBoardingAddress();
+      const destinations = `${arkadeAddress} ${boardingAddress}`;
       const held = await previous?.catch(() => undefined);
       if (held?.destinations === destinations) return held;
-      const lnurl = arkadeLnurl({ wallet, baseUrl: LNURL_SERVER });
+      const lnurl = arkadeLnurl({ identity: wallet.identity, arkadeAddress, boardingAddress, baseUrl: LNURL_SERVER });
       const owned = (await lnurl.owned({ refresh: true })) ?? (await lnurl.claim({ nameless: true }));
       if (owned.lightningAddress) return { destinations, receiver: owned };
       const receiver = await owned.upgrade().catch((e: unknown) => {
@@ -1169,11 +1172,9 @@ export class LightningArkWallet extends LightningCustodianWallet {
     if (!this._wallet) await this.init();
     assert(this._wallet, 'Arkade wallet not initialized');
 
-    this.refill_addressess = this.refill_addressess || [];
+    // Live address first: once boarding is registered the SDK answers the Executor's delegated one. Older ones stay for weOwnAddress.
     const address = await this._wallet.getBoardingAddress();
-    if (!this.refill_addressess.includes(address)) {
-      this.refill_addressess.push(address);
-    }
+    this.refill_addressess = [address, ...(this.refill_addressess || []).filter(a => a !== address)];
   }
 
   async refreshAcessToken() {
