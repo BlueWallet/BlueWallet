@@ -161,7 +161,7 @@ const addWalletTypes = [
   },
 ];
 
-export const createAddWalletOptions = (theme: ReturnType<typeof useTheme>) =>
+const createAddWalletOptions = (theme: ReturnType<typeof useTheme>) =>
   navigationStyle<AddWalletStackParamList, 'AddWallet'>(
     {
       closeButtonPosition: CloseButtonPosition.Left,

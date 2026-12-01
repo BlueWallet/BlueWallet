@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Keyboard, Linking, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { Layout } from 'react-native-reanimated';
 import assert from 'assert';
@@ -140,6 +140,7 @@ const WalletsAdd: React.FC = () => {
   const [state, dispatch] = useReducer(walletReducer, initialState);
   const [backdoorPressed, setBackdoorPressed] = useState(0);
   const isLoading = state.isLoading;
+  const passphraseFlowActive = useRef(false);
   const walletBaseURI = state.walletBaseURI;
   const label = state.label;
   //
@@ -270,7 +271,14 @@ const WalletsAdd: React.FC = () => {
     // Ask for passphrase if user has selected to use passphrase and is creating an on-chain wallet
     let passphrase: string | undefined;
     if (selectedWalletType === ButtonSelected.ONCHAIN && askPassphraseMenuState) {
-      passphrase = await askNewPassphrase();
+      // Loading state is only shown after the prompt, so a second tap would start a second prompt chain.
+      if (passphraseFlowActive.current) return;
+      passphraseFlowActive.current = true;
+      try {
+        passphrase = await askNewPassphrase();
+      } finally {
+        passphraseFlowActive.current = false;
+      }
       if (!passphrase) return;
     }
 
