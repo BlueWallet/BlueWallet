@@ -4,7 +4,7 @@
  *
  * Tests call `installSdkProviderSpies()` in `beforeEach` and
  * `restoreSdkProviderSpies()` in `afterEach`. The spies stub the methods
- * `Wallet.create` calls during init (`getInfo`, `getDelegateInfo`). Market
+ * `Wallet.create` calls during init (`getInfo`) and the Executor registration it starts. Market
  * discovery needs no stub: the bundled solver card is validated locally, so
  * an unreachable registry degrades to the bundled-only set. With these in
  * place `init()` runs offline and the wallet's address derivation is fully
@@ -15,7 +15,7 @@
  * covers both.
  */
 
-import { ContractManager, RestDelegateProvider, RestOperatorProvider, VtxoManager } from '@arkade-os/sdk';
+import { ContractManager, ExecutorManagerImpl, RestOperatorProvider, VtxoManager } from '@arkade-os/sdk';
 
 /** Snapshot of `https://arkade.computer/v1/info` for offline tests. */
 export const FAKE_ASP_INFO = {
@@ -45,27 +45,14 @@ export const FAKE_ASP_INFO = {
 };
 
 /**
- * Test-only delegate pubkey. Does not need to match the production delegator
- * — the derivation test pins the wallet's algorithm, not the production
- * service. The value is the secp256k1 generator G in 33-byte compressed form
- * (private key = 1) so it is always on-curve and the SDK's taproot validation
- * accepts it.
- */
-export const FAKE_DELEGATE_PUBKEY = '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
-
-export const FAKE_DELEGATE_INFO = {
-  pubkey: FAKE_DELEGATE_PUBKEY,
-  fee: '0',
-  delegatorAddress: 'bc1qzzdzp5c443vsetzatf2ra6hku322y7e5aq50rs',
-};
-
-/**
  * Install Jest spies on the SDK provider prototypes so init() runs offline.
  * Returns nothing; cleanup happens via `restoreSdkProviderSpies()`.
  */
 export function installSdkProviderSpies(): void {
   jest.spyOn(RestOperatorProvider.prototype, 'getInfo').mockResolvedValue(FAKE_ASP_INFO as any);
-  jest.spyOn(RestDelegateProvider.prototype, 'getDelegateInfo').mockResolvedValue(FAKE_DELEGATE_INFO as any);
+  // init() registers with the Executor in the background; keep it off the network.
+  jest.spyOn(ExecutorManagerImpl.prototype, 'registerBoarding').mockResolvedValue({} as any);
+  jest.spyOn(ExecutorManagerImpl.prototype, 'registerRenewal').mockResolvedValue({} as any);
 
   // VtxoManager auto-runs `initializeSubscription()` from its constructor,
   // which schedules a setTimeout polling loop AND awaits getContractManager

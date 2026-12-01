@@ -532,7 +532,7 @@ describe('LightningArkWallet — deletion guard', () => {
 
   it('does not let Boltz receives or chain swaps block deletion, nor go online for them', async () => {
     await storeBoltzSwaps(storedReceive({ status: 'swap.created' }), storedChainSwap({ status: 'transaction.claimed' }));
-    const init = jest.spyOn(w, 'init').mockRejectedValue(new Error('Delegate service unreachable'));
+    const init = jest.spyOn(w, 'init').mockRejectedValue(new Error('Operator unreachable'));
     assert.strictEqual((await w.canDeleteWallet()).safe, true);
     assert.strictEqual(init.mock.calls.length, 0);
   });
@@ -546,7 +546,7 @@ describe('LightningArkWallet — deletion guard', () => {
   });
 
   it('allows deleting a wallet with no swap history without the network', async () => {
-    const init = jest.spyOn(w, 'init').mockRejectedValue(new Error('Delegate service unreachable'));
+    const init = jest.spyOn(w, 'init').mockRejectedValue(new Error('Operator unreachable'));
     assert.strictEqual((await w.canDeleteWallet()).safe, true);
     assert.strictEqual(init.mock.calls.length, 0);
   });
