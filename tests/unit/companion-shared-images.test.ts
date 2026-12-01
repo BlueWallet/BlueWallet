@@ -27,7 +27,6 @@ jest.mock('../../NavigationService', () => ({
   navigationRef: { navigate: jest.fn() },
   getCurrentWalletID: jest.fn(() => 'current-wallet'),
 }));
-jest.mock('../../blue_modules/arkade-background', () => ({}));
 jest.mock('../../blue_modules/currency', () => ({}));
 jest.mock('../../blue_modules/fs', () => ({
   readQRCodeFromImageFile: jest.fn(),

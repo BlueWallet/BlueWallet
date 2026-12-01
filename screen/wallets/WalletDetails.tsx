@@ -75,14 +75,7 @@ function getCoinControlStats(w: TWallet): { hasCoinControl: boolean; utxoCount: 
 }
 
 const WalletDetails: React.FC = () => {
-  const {
-    saveToDisk,
-    wallets,
-    txMetadata = {},
-    addressMetadata = {},
-    handleWalletDeletion,
-    sleep,
-  } = useStorage();
+  const { saveToDisk, wallets, txMetadata = {}, addressMetadata = {}, handleWalletDeletion, sleep } = useStorage();
   const { isBiometricUseCapableAndEnabled } = useBiometrics();
   const { walletID } = useRoute<RouteProps>().params;
   const { direction } = useLocale();
