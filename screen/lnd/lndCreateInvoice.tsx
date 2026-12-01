@@ -21,6 +21,7 @@ import presentAlert from '../../components/Alert';
 import * as AmountInput from '../../components/AmountInput';
 import Button from '../../components/Button';
 import CopyTextToClipboard from '../../components/CopyTextToClipboard';
+import Share from 'react-native-share';
 import { useTheme } from '../../components/themes';
 import { presentWalletExportReminder } from '../../helpers/presentWalletExportReminder';
 import loc, { formatBalance, formatBalancePlain, formatBalanceWithoutSuffix } from '../../loc';
@@ -378,7 +379,16 @@ const LNDCreateInvoice = () => {
     return (
       <>
         <Text style={styles.limitsHint}>{loc.lnd.lightningAddress}</Text>
-        <CopyTextToClipboard text={lightningAddress} style={styles.lightningAddress} selectable />
+        <View style={styles.lightningAddressRow}>
+          <CopyTextToClipboard text={lightningAddress} style={styles.lightningAddress} selectable />
+          <TouchableOpacity
+            onPress={() => Share.open({ message: lightningAddress }).catch(error => console.log(error))}
+            accessibilityRole="button"
+            accessibilityLabel={loc.receive.details_share}
+          >
+            <Icon name="share-alternative" type="entypo" size={18} color="#81868e" />
+          </TouchableOpacity>
+        </View>
       </>
     );
   };
@@ -574,9 +584,15 @@ const styles = StyleSheet.create({
     color: '#81868e',
     textAlign: 'center',
   },
-  lightningAddress: {
+  lightningAddressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
     marginHorizontal: 20,
     marginTop: 4,
+  },
+  lightningAddress: {
+    marginRight: 8,
     fontSize: 15,
     color: '#81868e',
     textAlign: 'center',
