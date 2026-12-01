@@ -1070,3 +1070,35 @@ describe('LightningArkWallet LNURL receive', () => {
     assert.ok(!restored.isInvoiceGeneratedByWallet('lnbc1expired'), 'expired invoices are dropped before saving');
   });
 });
+
+describe('LightningArkWallet — subscribeToIncomingFunds', () => {
+  const subscribe = async (...events: object[]) => {
+    const w = new LightningArkWallet();
+    const stop = jest.fn();
+    (w as any)._wallet = {
+      notifyIncomingFunds: async (cb: (funds: object) => void) => {
+        events.forEach(cb);
+        return stop;
+      },
+    };
+    const callback = jest.fn();
+    const unsubscribe = await w.subscribeToIncomingFunds(callback);
+    return { callback, unsubscribe, stop };
+  };
+
+  it('fires for received VTXOs and boarding coins', async () => {
+    const { callback } = await subscribe({ type: 'vtxo', newVtxos: [{}], spentVtxos: [] }, { type: 'utxo', coins: [{}] });
+    assert.strictEqual(callback.mock.calls.length, 2);
+  });
+
+  it('stays quiet when nothing was received', async () => {
+    const { callback } = await subscribe({ type: 'vtxo', newVtxos: [], spentVtxos: [{}] }, { type: 'utxo', coins: [] });
+    assert.strictEqual(callback.mock.calls.length, 0);
+  });
+
+  it('hands back the SDK unsubscribe', async () => {
+    const { unsubscribe, stop } = await subscribe();
+    unsubscribe();
+    assert.strictEqual(stop.mock.calls.length, 1);
+  });
+});

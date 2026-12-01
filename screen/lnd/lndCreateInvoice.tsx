@@ -39,11 +39,11 @@ import type { TWallet } from '../../class/wallets/types';
 import { errorMessage } from '../../helpers/errorMessage';
 
 const LNDCreateInvoice = () => {
-  const { wallets, saveToDisk } = useStorage();
+  const { wallets, saveToDisk, fetchAndSaveWalletTransactions } = useStorage();
   const { uri, walletID } = useRoute<RouteProp<LNDStackParamsList, 'LNDCreateInvoice'>>().params;
   const wallet = useRef(wallets.find(item => item.getID() === walletID));
   const { colors } = useTheme();
-  const { navigate, goBack, setParams } = useNavigation();
+  const { navigate, goBack, setParams, isFocused } = useNavigation();
   const [unit, setUnit] = useState(wallet.current?.getPreferredBalanceUnit() || BitcoinUnit.BTC);
   const [amount, setAmount] = useState<string>();
   const { direction } = useLocale();
@@ -186,15 +186,29 @@ const LNDCreateInvoice = () => {
     const showSubscription = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', _keyboardDidShow);
     const hideSubscription = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', _keyboardDidHide);
     let cancelled = false;
+    let stopWatching: (() => void) | undefined;
     if (wallet.current instanceof LightningArkWallet) {
       wallet.current.getReceiveLimits().then(limits => !cancelled && setReceiveLimits(limits));
       wallet.current.getLightningAddress().then(address => !cancelled && setLightningAddress(address));
+      // A payment to the Lightning address creates no invoice to poll, so watch the wallet itself
+      wallet.current
+        .subscribeToIncomingFunds(() => {
+          // once an invoice is created this screen sits under its view, which watches its own payment
+          if (!isFocused()) return;
+          triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
+          fetchAndSaveWalletTransactions(walletID);
+          goBack();
+        })
+        .then(stop => (cancelled ? stop() : (stopWatching = stop)))
+        .catch(error => console.log('[ARK] incoming funds watch failed:', errorMessage(error)));
     }
     return () => {
       cancelled = true;
+      stopWatching?.();
       showSubscription.remove();
       hideSubscription.remove();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const renderReceiveDetails = async () => {

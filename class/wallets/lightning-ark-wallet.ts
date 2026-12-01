@@ -564,6 +564,18 @@ export class LightningArkWallet extends LightningCustodianWallet {
     }
   }
 
+  /**
+   * Calls back when funds reach the wallet, whether a VTXO or a boarding coin, so a payment to the Lightning address
+   * (which creates no invoice here) can be seen as it lands. Returns the unsubscribe.
+   */
+  async subscribeToIncomingFunds(callback: () => void): Promise<() => void> {
+    if (!this._wallet) await this.init();
+    const stop = await this._wallet?.notifyIncomingFunds(funds => {
+      if (funds.type === 'utxo' ? funds.coins.length > 0 : funds.newVtxos.length > 0) callback();
+    });
+    return stop ?? (() => {});
+  }
+
   // ---------------------------------------------------------------------------
   // Swap reads. All read the record cache directly,
   // never the display list (a settled swap's row keeps its `swap-` identity,
