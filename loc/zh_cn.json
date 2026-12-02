@@ -689,7 +689,7 @@
     "freeze": "冻结",
     "freezeLabel": "冻结",
     "freezeLabel_un": "解冻",
-    "header": "选币功能",
+    "header": "选币",
     "use_coin": "使用所选币",
     "use_coins": "使用所选币",
     "tip": "此功能可让您查看、标记、冻结或选择币（UTXO），以便更好地管理钱包。您可以通过点击彩色圆圈选择多个币。",
