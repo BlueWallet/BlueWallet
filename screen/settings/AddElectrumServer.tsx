@@ -62,6 +62,7 @@ type AddElectrumServerState = {
   isValidating: boolean;
   validationError?: string;
   showNetworkTips: boolean;
+  dismissedNetworkTips: ('network' | 'vpn')[];
   showLocalNetworkSettings: boolean;
   didSave: boolean;
 };
@@ -78,9 +79,11 @@ export const initialAddElectrumServerState: AddElectrumServerState = {
   isValidating: false,
   showLocalNetworkSettings: false,
   showNetworkTips: false,
+  dismissedNetworkTips: [],
   didSave: false,
 };
 type AddElectrumServerAction =
+  | { type: 'dismissNetworkTip'; tip: 'network' | 'vpn' }
   | { type: 'loaded'; history?: ElectrumServerItem[] }
   | { type: 'loadFailed'; error: string }
   | { type: 'applyServer'; server: ElectrumServerItem }
@@ -97,8 +100,11 @@ export function addElectrumServerReducer(state: AddElectrumServerState, action: 
     validationError: state.loadFailed ? state.validationError : undefined,
     showLocalNetworkSettings: false,
     showNetworkTips: false,
+    dismissedNetworkTips: [],
   };
   switch (action.type) {
+    case 'dismissNetworkTip':
+      return { ...state, dismissedNetworkTips: [...new Set([...state.dismissedNetworkTips, action.tip])] };
     case 'loaded':
       return {
         ...state,
@@ -159,6 +165,7 @@ export function addElectrumServerReducer(state: AddElectrumServerState, action: 
         validationError: action.error,
         showLocalNetworkSettings: action.showSettings ?? false,
         showNetworkTips: action.showNetworkTips ?? false,
+        dismissedNetworkTips: [],
       };
     case 'validationFinished':
       return { ...state, isValidating: false };
@@ -189,6 +196,7 @@ const AddElectrumServer: React.FC = () => {
     isValidating,
     validationError,
     showNetworkTips,
+    dismissedNetworkTips,
     showLocalNetworkSettings,
     didSave,
     loadFailed,
@@ -567,6 +575,28 @@ const AddElectrumServer: React.FC = () => {
             </View>
           </View>
         ) : null}
+        {validationError && showNetworkTips ? (
+          <View style={styles.networkTips}>
+            {!dismissedNetworkTips.includes('network') && (
+              <TipBox
+                title={loc.settings.electrum_network_tip_title}
+                description={loc.settings.electrum_network_tip_connectivity}
+                additionalDescription={loc.settings.electrum_network_tip_server}
+                containerStyle={styles.networkTip}
+                onDismiss={() => dispatch({ type: 'dismissNetworkTip', tip: 'network' })}
+              />
+            )}
+            {!dismissedNetworkTips.includes('vpn') && (
+              <TipBox
+                title={loc.settings.electrum_vpn_tip_title}
+                description={loc.settings.electrum_vpn_tip_connection}
+                additionalDescription={loc.settings.electrum_vpn_tip_access}
+                containerStyle={styles.networkTip}
+                onDismiss={() => dispatch({ type: 'dismissNetworkTip', tip: 'vpn' })}
+              />
+            )}
+          </View>
+        ) : null}
         {duplicateSource ? (
           <View
             accessible
@@ -673,22 +703,6 @@ const AddElectrumServer: React.FC = () => {
           containerStyle={styles.favoriteRow}
         />
       </SettingsSection>
-      {showNetworkTips ? (
-        <>
-          <TipBox
-            title={loc.settings.electrum_network_tip_title}
-            description={loc.settings.electrum_network_tip_connectivity}
-            additionalDescription={loc.settings.electrum_network_tip_server}
-            containerStyle={styles.networkTip}
-          />
-          <TipBox
-            title={loc.settings.electrum_vpn_tip_title}
-            description={loc.settings.electrum_vpn_tip_connection}
-            additionalDescription={loc.settings.electrum_vpn_tip_access}
-            containerStyle={styles.networkTip}
-          />
-        </>
-      ) : null}
       {Platform.OS === 'ios' && !isMac ? (
         <>
           <DismissKeyboardInputAccessory
@@ -714,6 +728,7 @@ const AddElectrumServer: React.FC = () => {
 const styles = StyleSheet.create({
   content: { paddingTop: Platform.select({ ios: 20, default: 16 }) },
   section: { marginBottom: 20 },
+  networkTips: { paddingTop: 16 },
   networkTip: { marginHorizontal: 16 },
   fields: { gap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 16 },
   label: { fontSize: 13, fontWeight: '600' },

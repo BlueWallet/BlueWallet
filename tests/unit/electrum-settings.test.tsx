@@ -257,6 +257,23 @@ describe('Add Electrum Server behavior', () => {
     expect(screen.queryByText(loc.settings.electrum_local_server_unavailable)).toBeNull();
   });
 
+  it('dismisses each error tip independently and shows tips again for a new failed attempt', async () => {
+    jest.mocked(BlueElectrum.validateConnection).mockResolvedValue({ success: false, error: 'Connection timed out' });
+    const screen = await openForm({ host: 'example.com', tcp: 50001 });
+    confirm();
+    await waitFor(() => expect(screen.getByText('Connection timed out')).toBeTruthy());
+    fireEvent.press(screen.getByRole('button', { name: `${loc._.close}: ${loc.settings.electrum_network_tip_title}` }));
+    expect(screen.queryByText(loc.settings.electrum_network_tip_title)).toBeNull();
+    expect(screen.getByText(loc.settings.electrum_vpn_tip_title)).toBeTruthy();
+    expect(screen.getByText('Connection timed out')).toBeTruthy();
+    fireEvent.press(screen.getByRole('button', { name: `${loc._.close}: ${loc.settings.electrum_vpn_tip_title}` }));
+    expect(screen.queryByText(loc.settings.electrum_vpn_tip_title)).toBeNull();
+    expect(screen.getByTestId('HostInput').props.address).toBe('example.com');
+    confirm();
+    await waitFor(() => expect(screen.getByText(loc.settings.electrum_network_tip_title)).toBeTruthy());
+    expect(screen.getByText(loc.settings.electrum_vpn_tip_title)).toBeTruthy();
+  });
+
   it('keeps the address input single-line when validation makes it read-only', async () => {
     let finishValidation!: (value: { success: boolean; error?: string }) => void;
     jest.mocked(BlueElectrum.validateConnection).mockReturnValueOnce(
