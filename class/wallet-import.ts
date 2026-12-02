@@ -54,6 +54,10 @@ export type TImport = {
   stop: () => void;
 };
 
+// 'passphrase' is the optional BIP39/SLIP39/Electrum seed passphrase (may be typed or scanned).
+// 'password' is a required secret: BIP38 key password or AEZEED password.
+export type TPasswordKind = 'passphrase' | 'password';
+
 // script type prefixes for single private keys, same spelling as Electrum (p2wpkh:WIF)
 const PREFIXED_WIF_WALLETS = {
   p2pkh: LegacyWallet,
@@ -81,7 +85,7 @@ const startImport = (
   offline: boolean = false,
   onProgress: (name: string) => void,
   onWallet: (wallet: TWallet) => void,
-  onPassword: (title: string, text: string) => Promise<string>,
+  onPassword: (title: string, text: string, kind?: TPasswordKind) => Promise<string>,
 ): TImport => {
   // state
   let promiseResolve: (arg: TStatus) => void;
@@ -172,7 +176,7 @@ const startImport = (
     const hd = new HDSegwitBech32Wallet();
     hd.setSecret(text);
     if (askPassphrase && hd.validateMnemonic()) {
-      password = await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message);
+      password = await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message, 'passphrase');
     }
 
     // AEZEED password needs to be correct
@@ -191,7 +195,7 @@ const startImport = (
       s1.setSecret(text);
 
       if (s1.validateMnemonic()) {
-        password = await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message);
+        password = await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message, 'passphrase');
       }
     }
 
@@ -199,14 +203,14 @@ const startImport = (
     const electrum1 = new HDSegwitElectrumSeedP2WPKHWallet();
     electrum1.setSecret(text);
     if (askPassphrase && electrum1.validateMnemonic()) {
-      password = await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message);
+      password = await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message, 'passphrase');
     }
 
     // ELECTRUM legacy wallet password is optinal
     const electrum2 = new HDLegacyElectrumSeedP2PKHWallet();
     electrum2.setSecret(text);
     if (askPassphrase && electrum2.validateMnemonic()) {
-      password = await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message);
+      password = await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message, 'passphrase');
     }
 
     // is it bip38 encrypted

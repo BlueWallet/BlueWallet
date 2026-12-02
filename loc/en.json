@@ -512,6 +512,12 @@
     "import_passphrase": "Passphrase",
     "import_passphrase_title": "Passphrase",
     "import_passphrase_message": "Enter passphrase if you have used any",
+    "import_passphrase_source_title": "How would you like to add your passphrase?",
+    "import_passphrase_source_message": "Passphrases are case- and space-sensitive, ensure you have the correct one.",
+    "import_passphrase_scan_qr": "Scan QR Code",
+    "import_passphrase_enter_manually": "Enter Manually",
+    "import_passphrase_not_found": "No passphrase was found. Please try again, or enter it manually.",
+
     "import_error": "Failed to import. Please make sure that the provided data is valid.",
     "import_explanation": "Please enter your seed words, public key, WIF, or anything you’ve got. BlueWallet will do its best to guess the correct format and import your wallet.",
     "import_imported": "Imported",
