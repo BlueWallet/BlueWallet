@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Keyboard, Linking, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { Layout } from 'react-native-reanimated';
 import assert from 'assert';
@@ -11,7 +11,7 @@ import { HDLegacyP2PKHWallet } from '../../class/wallets/hd-legacy-p2pkh-wallet'
 import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-wallet';
 import { HDTaprootWallet } from '../../class/wallets/hd-taproot-wallet';
 import { LightningCustodianWallet } from '../../class/wallets/lightning-custodian-wallet';
-import presentAlert from '../../components/Alert';
+import presentAlert, { runAfterAlertDismissed } from '../../components/Alert';
 import Button from '../../components/Button';
 import Icon from '../../components/Icon';
 import { useTheme } from '../../components/themes';
@@ -29,6 +29,7 @@ import { hexToUint8Array } from '../../blue_modules/uint8array-extras';
 import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet.ts';
 import { resetScanWasBBQR } from '../../helpers/scan-qr.ts';
 import { errorMessage } from '../../helpers/errorMessage';
+import { askNewPassphrase } from '../../helpers/askNewPassphrase';
 
 const ButtonSelected = {
   ONCHAIN: Chain.ONCHAIN,
@@ -102,6 +103,35 @@ type NavigationProps = NativeStackNavigationProp<AddWalletStackParamList, 'AddWa
 
 type RouteProps = RouteProp<AddWalletStackParamList, 'AddWallet'>;
 
+// Resolves after the user taps OK and the dialog is gone, so navigation to the backup screen cannot race the alert.
+// If the dismissal signal never arrives, a fallback timer started on OK press still resolves the promise so the
+// Create flow cannot stay stuck in its loading state after the wallet has already been saved.
+const PASSPHRASE_USAGE_FALLBACK_MS = 2000;
+const acknowledgePassphraseUsage = () =>
+  new Promise<void>(resolve => {
+    let fallbackTimer: ReturnType<typeof setTimeout> | undefined;
+    const done = () => {
+      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
+      resolve();
+    };
+    presentAlert({
+      title: loc.wallets.add_passphrase_usage_title,
+      message: loc.wallets.add_passphrase_usage_message,
+      buttons: [
+        {
+          text: loc._.ok,
+          onPress: () => {
+            if (runAfterAlertDismissed(done)) {
+              fallbackTimer = setTimeout(done, PASSPHRASE_USAGE_FALLBACK_MS);
+            } else {
+              done();
+            }
+          },
+        },
+      ],
+    });
+  });
+
 const WalletsAdd: React.FC = () => {
   const { colors } = useTheme();
   const layoutTransition = useMemo(() => Layout.springify().damping(16).stiffness(180), []);
@@ -110,6 +140,7 @@ const WalletsAdd: React.FC = () => {
   const [state, dispatch] = useReducer(walletReducer, initialState);
   const [backdoorPressed, setBackdoorPressed] = useState(0);
   const isLoading = state.isLoading;
+  const passphraseFlowActive = useRef(false);
   const walletBaseURI = state.walletBaseURI;
   const label = state.label;
   //
@@ -121,6 +152,7 @@ const WalletsAdd: React.FC = () => {
     words,
     selectedIndex: routeSelectedIndex,
     selectedWalletType: routeSelectedWalletType,
+    askPassphraseMenuState = false,
   } = route.params || {};
   const selectedIndex = typeof routeSelectedIndex === 'number' ? routeSelectedIndex : state.selectedIndex;
   const selectedWalletType: ButtonSelected =
@@ -236,6 +268,20 @@ const WalletsAdd: React.FC = () => {
   };
 
   const createWallet = async () => {
+    // Ask for passphrase if user has selected to use passphrase and is creating an on-chain wallet
+    let passphrase: string | undefined;
+    if (selectedWalletType === ButtonSelected.ONCHAIN && askPassphraseMenuState) {
+      // Loading state is only shown after the prompt, so a second tap would start a second prompt chain.
+      if (passphraseFlowActive.current) return;
+      passphraseFlowActive.current = true;
+      try {
+        passphrase = await askNewPassphrase();
+      } finally {
+        passphraseFlowActive.current = false;
+      }
+      if (!passphrase) return;
+    }
+
     setIsLoading(true);
 
     if (selectedWalletType === ButtonSelected.OFFCHAIN) {
@@ -266,6 +312,8 @@ const WalletsAdd: React.FC = () => {
 
       assert(w!, 'Internal error: could not decide which wallet to create');
 
+      if (passphrase) w.setPassphrase(passphrase);
+
       if (selectedWalletType === ButtonSelected.ONCHAIN) {
         if (entropy) {
           try {
@@ -273,6 +321,7 @@ const WalletsAdd: React.FC = () => {
           } catch (e) {
             console.log(String(e));
             presentAlert({ message: String(e) });
+            setIsLoading(false);
             return;
           }
         } else {
@@ -283,6 +332,7 @@ const WalletsAdd: React.FC = () => {
 
         triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
         if (w.type === HDLegacyP2PKHWallet.type || w.type === HDSegwitBech32Wallet.type || w.type === HDTaprootWallet.type) {
+          if (passphrase) await acknowledgePassphraseUsage();
           navigate('PleaseBackup', {
             walletID: w.getID(),
           });
