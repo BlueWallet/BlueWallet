@@ -65,7 +65,7 @@ const ScanQRCode = () => {
   const previousRoute = navigationState?.routes?.at(-2);
   const defaultLaunchedBy = previousRoute ? previousRoute.name : undefined;
 
-  const { launchedBy = defaultLaunchedBy, showFileImportButton, onBarScanned } = route.params || {};
+  const { launchedBy = defaultLaunchedBy, showFileImportButton, onBarScanned, rawText } = route.params || {};
   const scannedCache: Record<string, number> = {};
   const { colors } = useTheme();
   const isFocused = useIsFocused();
@@ -163,6 +163,12 @@ const ScanQRCode = () => {
       return;
     }
     scannedCache[h] = +new Date();
+
+    if (rawText && onBarScanned) {
+      onBarScanned(ret.data, false);
+      navigation.goBack();
+      return;
+    }
 
     if (ret.data.toUpperCase().startsWith('UR:CRYPTO-ACCOUNT')) {
       return _onReadUniformResourceV2(ret.data);

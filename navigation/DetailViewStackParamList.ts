@@ -20,6 +20,8 @@ export type ScanQRCodeParamList = {
   urHave?: number;
   backdoorText?: string;
   onBarScanned?: (data: string, useBBQR: boolean) => void;
+  /** Deliver the scanned text to onBarScanned as-is, skipping UR/BBQR/base43 decoding (e.g. passphrases). */
+  rawText?: boolean;
   showFileImportButton?: boolean;
   backdoorVisible?: boolean;
   orientation?: 'portrait';

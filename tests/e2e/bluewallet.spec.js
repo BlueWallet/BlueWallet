@@ -969,6 +969,12 @@ describe('BlueWallet UI Tests - no wallets', () => {
     await element(by.text('Passphrase')).tap();
     await element(by.id('DoImport')).tap();
 
+    // passphrase source chooser (scan QR / enter manually): pick manual entry to reach the passphrase prompt
+    await waitFor(element(by.text('Enter Manually')))
+      .toBeVisible()
+      .withTimeout(10000);
+    await element(by.text('Enter Manually')).tap();
+
     // cancel import and start over
     await waitFor(element(by.text('Cancel')))
       .toBeVisible()
