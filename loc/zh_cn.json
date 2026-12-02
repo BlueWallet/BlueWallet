@@ -711,7 +711,7 @@
     "copy_private_key": "复制私钥",
     "sensitive_private_key": "警告：私钥极其敏感。是否继续？",
     "sign_title": "签名/验证消息",
-    "sign_help": "在此，您可以基于比特币地址创建或验证加密签名。",
+    "sign_help": "您可以在此处根据比特币地址创建或验证加密签名。",
     "sign_sign": "签名",
     "sign_verify": "验证",
     "sign_signature_correct": "验证成功！",
