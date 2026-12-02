@@ -1079,8 +1079,8 @@ const ElectrumSettings: React.FC = () => {
     return (
       <SettingsSection title={loc.settings.electrum_connection_menu} iconName="network">
         <SettingsListItem
-          title={status}
-          subtitle={isElectrumDisabled ? loc.settings.electrum_offline_description : connectedEndpoint}
+          title={loc.settings.electrum_server_connection}
+          subtitle={connectedEndpoint ? `${status}\n${connectedEndpoint}` : status}
           subtitleSelectable
           subtitleNumberOfLines={0}
           switch={{
@@ -1091,7 +1091,7 @@ const ElectrumSettings: React.FC = () => {
             accessibilityLabel: `${loc.settings.electrum_connection_menu}: ${status}${connectedEndpoint ? `. ${connectedEndpoint}` : ''}`,
             accessibilityHint: loc.settings.electrum_connection_toggle_hint,
           }}
-          bottomDivider={isConnected}
+          bottomDivider={!isElectrumDisabled}
           leftAvatar={
             <View
               accessible={false}
@@ -1127,6 +1127,16 @@ const ElectrumSettings: React.FC = () => {
           }
           containerStyle={styles.statusRow}
         />
+        {!isElectrumDisabled && !isConnected && (
+          <SettingsListItem
+            title={loc.settings.electrum_stay_offline}
+            testID="ElectrumStayOffline"
+            onPress={() => onElectrumConnectionEnabledSwitchChange(true)}
+            disabled={isLoading || Boolean(testingServerKey)}
+            accessibilityHint={loc.settings.electrum_stay_offline_hint}
+            bottomDivider={false}
+          />
+        )}
         {isConnected && (
           <SettingsListItem
             title={loc.settings.electrum_server_information}
@@ -1145,6 +1155,15 @@ const ElectrumSettings: React.FC = () => {
             </Text>
           </View>
         )}
+        <SettingsFootnote style={settingsCardContent}>
+          {isElectrumDisabled
+            ? loc.settings.electrum_offline_description
+            : isConnecting
+              ? loc.settings.electrum_connecting_description
+              : isConnected
+                ? loc.settings.electrum_connected_description
+                : loc.settings.electrum_disconnected_description}
+        </SettingsFootnote>
       </SettingsSection>
     );
   };

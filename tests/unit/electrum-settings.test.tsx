@@ -370,7 +370,7 @@ describe('Electrum settings lifecycle', () => {
     openDeveloperControls();
     fireEvent.press(screen.getByTestId('ElectrumDevConnection-disabled'));
     fireEvent.press(screen.getByTestId('ElectrumDevMenuClose'));
-    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_offline_mode);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toBe(loc.settings.electrum_offline_mode);
     expect(screen.queryByTestId('ElectrumServer-suggested.example-50002')).toBeNull();
     expect(mockSetIsElectrumDisabled).not.toHaveBeenCalled();
     openDeveloperControls();
@@ -505,7 +505,9 @@ describe('Electrum settings lifecycle', () => {
       serverName: false,
     });
     const screen = render(<ElectrumSettings />);
-    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_connected));
+    await waitFor(() =>
+      expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toContain(loc.settings.electrum_connected),
+    );
     expect(screen.queryByTestId('ElectrumServer-suggested.example-50002')).toBeNull();
     expect(screen.queryByTestId(`section-${loc._.suggested}`)).toBeNull();
     const listener = jest.mocked(BlueElectrum.subscribeConnectionState).mock.calls.at(-1)![0];
@@ -517,7 +519,8 @@ describe('Electrum settings lifecycle', () => {
     jest.mocked(BlueElectrum.getConnectionState).mockReturnValue('connecting');
     const screen = render(<ElectrumSettings />);
     await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
-    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_connecting);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_server_connection);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toBe(loc.settings.electrum_connecting);
     expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
     const listener = jest.mocked(BlueElectrum.subscribeConnectionState).mock.calls.at(-1)![0];
     await act(async () => listener('connected'));
@@ -525,6 +528,22 @@ describe('Electrum settings lifecycle', () => {
     await act(async () => listener('disconnected'));
     expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
     expect(BlueElectrum.setDisabled).not.toHaveBeenCalled();
+  });
+
+  it.each(['connecting', 'disconnected'] as const)('can explicitly stay offline while %s', async connection => {
+    jest.mocked(BlueElectrum.getConnectionState).mockReturnValue(connection);
+    const screen = render(<ElectrumSettings />);
+    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_server_connection);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
+    await act(async () => fireEvent.press(screen.getByTestId('ElectrumStayOffline')));
+    expect(BlueElectrum.setDisabled).toHaveBeenCalledWith(true);
+    expect(mockSetIsElectrumDisabled).toHaveBeenCalledWith(true);
+    expect(BlueElectrum.ensureConnected).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('ElectrumStayOffline')).toBeNull();
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toBe(loc.settings.electrum_offline_mode);
+    expect(screen.getByText(loc.settings.electrum_offline_description)).toBeTruthy();
+    expect(screen.queryByTestId('ElectrumServer-suggested.example-50002')).toBeNull();
   });
 
   it('stays off after a failed connection without enabling offline mode automatically', async () => {
@@ -535,7 +554,7 @@ describe('Electrum settings lifecycle', () => {
     expect(BlueElectrum.ensureConnected).toHaveBeenCalledTimes(1);
     expect(BlueElectrum.setDisabled).toHaveBeenCalledWith(false);
     expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
-    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_connected_not);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toBe(loc.settings.electrum_connected_not);
   });
 
   it('uses the wallets-list mask icon and stays off when offline mode overrides stale connected state', async () => {
@@ -545,7 +564,8 @@ describe('Electrum settings lifecycle', () => {
     await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
     const control = screen.getByTestId('ElectrumConnectionEnabledSwitch');
     expect(control.props.switch.value).toBe(false);
-    expect(control.props.title).toBe(loc.settings.electrum_offline_mode);
+    expect(control.props.title).toBe(loc.settings.electrum_server_connection);
+    expect(control.props.subtitle).toBe(loc.settings.electrum_offline_mode);
     expect(control.props.leftAvatar.props.children.props).toMatchObject({ name: 'mask', type: 'font-awesome-6' });
     expect(control.props.leftAvatar.props.children.props.color).toBe('#ffffff');
     expect(ReactNative.StyleSheet.flatten(control.props.leftAvatar.props.style).backgroundColor).toBe('#000000');
@@ -575,15 +595,18 @@ describe('Electrum settings lifecycle', () => {
     jest.mocked(BlueElectrum.getConnectionState).mockReturnValue('connected');
     jest.mocked(BlueElectrum.getConfig).mockResolvedValue({ connected: 1, host: 'example.com', port: '50002', serverName: false });
     const screen = render(<ElectrumSettings />);
-    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_connected));
+    await waitFor(() =>
+      expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toContain(loc.settings.electrum_connected),
+    );
     const control = screen.getByTestId('ElectrumConnectionEnabledSwitch');
     expect(control.props.switch.value).toBe(true);
     await act(async () => control.props.switch.onValueChange(false));
     expect(BlueElectrum.setDisabled).toHaveBeenCalledWith(true);
     expect(mockSetIsElectrumDisabled).toHaveBeenCalledWith(true);
-    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_offline_mode);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toBe(loc.settings.electrum_offline_mode);
     expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
-    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toBe(loc.settings.electrum_offline_description);
+    expect(screen.getByText(loc.settings.electrum_offline_description)).toBeTruthy();
+    expect(screen.queryByTestId('ElectrumStayOffline')).toBeNull();
   });
 
   it('updates connection status from events and hides server information when disconnected', async () => {
@@ -592,11 +615,13 @@ describe('Electrum settings lifecycle', () => {
     const listener = jest.mocked(BlueElectrum.subscribeConnectionState).mock.calls.at(-1)![0];
     jest.mocked(BlueElectrum.getConfig).mockResolvedValue({ connected: 1, host: 'example.com', port: '50002', serverName: false });
     await act(async () => listener('connected'));
-    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_connected);
-    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toBe('example.com:50002');
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_server_connection);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toBe(
+      `${loc.settings.electrum_connected}\nexample.com:50002`,
+    );
     await act(async () => listener('disconnected'));
-    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_connected_not);
-    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toBeUndefined();
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_server_connection);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toBe(loc.settings.electrum_connected_not);
     expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
   });
 

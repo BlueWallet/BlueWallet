@@ -240,11 +240,19 @@ describe('BlueWallet UI Tests - no wallets', () => {
       if (await getSwitchValue('ElectrumConnectionEnabledSwitch')) {
         await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
         await waitForSwitchValue('ElectrumConnectionEnabledSwitch', false);
-        await expect(element(by.id('ElectrumServer-mainnet.foundationdevices.com-50002'))).not.toExist();
-        await expectControlEnabled('ElectrumConnectionEnabledSwitch', true);
-        await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
-        await expectControlEnabled('ElectrumConnectionEnabledSwitch', true);
+      } else if (
+        await element(by.id('ElectrumStayOffline'))
+          .getAttributes()
+          .then(() => true)
+          .catch(() => false)
+      ) {
+        await element(by.id('ElectrumStayOffline')).tap();
       }
+      await expect(element(by.id('ElectrumStayOffline'))).not.toExist();
+      await expect(element(by.id('ElectrumServer-mainnet.foundationdevices.com-50002'))).not.toExist();
+      await expectControlEnabled('ElectrumConnectionEnabledSwitch', true);
+      await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
+      await expectControlEnabled('ElectrumConnectionEnabledSwitch', true);
       const serverId = 'ElectrumServer-mainnet.foundationdevices.com-50002';
       const testId = 'TestElectrumServer-mainnet.foundationdevices.com-50002';
       const copyId = 'CopyElectrumServer-mainnet.foundationdevices.com-50002';
