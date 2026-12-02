@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { AccessibilityInfo, Platform, TextInput, View } from 'react-native';
+import * as ReactNative from 'react-native';
 import DefaultPreference from 'react-native-default-preference';
 import * as BlueElectrum from '../../blue_modules/BlueElectrum';
 import NativeLocalNetworkPermission from '../../codegen/NativeLocalNetworkPermission';
@@ -9,6 +10,8 @@ import ElectrumSettings, { electrumSettingsReducer, initialElectrumSettingsState
 import { GROUP_IO_BLUEWALLET } from '../../blue_modules/currency';
 import loc from '../../loc';
 import useScreenMenuActions from '../../hooks/useScreenMenuActions';
+import ActionSheet from '../../screen/ActionSheet';
+import { registerScreenDevMenu } from '../../components/DevMenu';
 
 const navigation = { setParams: jest.fn(), navigate: jest.fn(), goBack: jest.fn(), dispatch: jest.fn(), setOptions: jest.fn() };
 let routeParams: Record<string, unknown> = {};
@@ -19,11 +22,13 @@ const mockSetIsElectrumDisabled = jest.fn((disabled: boolean) => {
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => navigation,
   useRoute: () => ({ params: routeParams }),
+  useLocale: () => ({ direction: 'ltr' }),
   usePreventRemove: jest.fn(),
   useFocusEffect: (effect: () => (() => void) | undefined) => require('react').useEffect(effect, [effect]),
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ bottom: 0, top: 0, left: 0, right: 0 }) }));
 jest.mock('../../hooks/useScreenMenuActions', () => jest.fn());
+jest.mock('../../components/DevMenu', () => ({ registerScreenDevMenu: jest.fn(() => jest.fn()) }));
 jest.mock('../../hooks/context/useSettings', () => ({
   useSettings: () => ({
     isElectrumDisabled: mockIsElectrumDisabled,
@@ -84,6 +89,7 @@ jest.mock('../../components/SettingsSection', () => ({
     </View>
   ),
   SettingsFootnote: 'Text',
+  SettingsScrollView: ({ children, ...props }: any) => <View {...props}>{children}</View>,
   SettingsListItem: (props: any) => <View {...props} testID={props.switch?.testID ?? props.testID} />,
 }));
 
@@ -169,10 +175,11 @@ describe('Add Electrum Server behavior', () => {
 
   it('normalizes duplicate history and prevents saving a server that already exists', async () => {
     await DefaultPreference.set(BlueElectrum.ELECTRUM_SERVER_HISTORY, JSON.stringify([{ host: 'EXAMPLE.COM', tcp: 50001 }, null]));
-    await openForm({ host: 'example.com', tcp: 50001 });
+    const screen = await openForm({ host: 'example.com', tcp: 50001 });
     const params = navigation.setParams.mock.calls.at(-1)?.[0];
     expect(params.unstable_headerRightItems()[0].disabled).toBe(true);
     expect(BlueElectrum.validateConnection).not.toHaveBeenCalled();
+    expect(screen.queryByText(loc.settings.electrum_network_tip_title)).toBeNull();
   });
 
   it('dismisses after saving even while the main connection is still reconnecting', async () => {
@@ -232,6 +239,22 @@ describe('Add Electrum Server behavior', () => {
     expect(navigation.goBack).not.toHaveBeenCalled();
     expect(screen.getByTestId('HostInput').props.editable).toBe(true);
     expect(announce).toHaveBeenCalledWith(expect.stringContaining('Connection refused on port 50001'), { queue: true });
+    expect(screen.getByRole('header', { name: loc.settings.electrum_network_tip_title })).toBeTruthy();
+    expect(screen.getByRole('header', { name: loc.settings.electrum_vpn_tip_title })).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId('HostInput'), 'another.example');
+    expect(screen.queryByText(loc.settings.electrum_network_tip_title)).toBeNull();
+    expect(screen.queryByText(loc.settings.electrum_vpn_tip_title)).toBeNull();
+  });
+
+  it('shows local-server failures with network tips without suggesting that granted permission was denied', async () => {
+    jest.mocked(BlueElectrum.validateConnection).mockResolvedValueOnce({ success: false, error: 'Connection timed out' });
+    const screen = await openForm({ host: 'umbrel.local', tcp: 50001 });
+    expect(screen.queryByText(loc.settings.electrum_network_tip_title)).toBeNull();
+    confirm();
+    await waitFor(() => expect(screen.getByText('Connection timed out')).toBeTruthy());
+    expect(screen.getByText(loc.settings.electrum_vpn_tip_connection)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: loc.send.open_settings })).toBeNull();
+    expect(screen.queryByText(loc.settings.electrum_local_server_unavailable)).toBeNull();
   });
 
   it('keeps the address input single-line when validation makes it read-only', async () => {
@@ -279,6 +302,7 @@ describe('Add Electrum Server behavior', () => {
 });
 
 describe('Electrum settings lifecycle', () => {
+  afterEach(() => jest.restoreAllMocks());
   beforeEach(async () => {
     jest.clearAllMocks();
     routeParams = {};
@@ -297,6 +321,147 @@ describe('Electrum settings lifecycle', () => {
     return options;
   }
 
+  function useNativeAlertAnchor() {
+    jest.spyOn(ReactNative.FlatList.prototype, 'getScrollableNode').mockReturnValue(42);
+  }
+
+  function openDeveloperControls() {
+    const open = jest.mocked(registerScreenDevMenu).mock.calls.at(-1)![1];
+    act(() => open());
+  }
+
+  it('previews connection, favorite and history states without saving or connecting, and restores live data', async () => {
+    useNativeAlertAnchor();
+    const liveHistory = [{ host: 'live.example', tcp: 50001 }];
+    await DefaultPreference.set(BlueElectrum.ELECTRUM_SERVER_HISTORY, JSON.stringify(liveHistory));
+    const screen = render(<ElectrumSettings />);
+    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
+    openDeveloperControls();
+    fireEvent.press(screen.getByTestId('ElectrumDevConnection-connected'));
+    act(() => screen.getByTestId('ElectrumDevFavorite').props.switch.onValueChange(true));
+    fireEvent.press(screen.getByTestId('ElectrumDevHistory-custom'));
+    fireEvent.press(screen.getByTestId('ElectrumDevMenuClose'));
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(true);
+    expect(screen.getByTestId('FavoriteElectrumServer-favorite.preview.example-50002')).toBeTruthy();
+    expect(screen.getByTestId('ElectrumServer-saved.preview.example-50002')).toBeTruthy();
+    expect(screen.queryByTestId('ElectrumServer-live.example-50001')).toBeNull();
+    const listener = jest.mocked(BlueElectrum.subscribeConnectionState).mock.calls.at(-1)![0];
+    await act(async () => listener('disconnected'));
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(true);
+    const handlers = jest.mocked(useScreenMenuActions).mock.calls.at(-1)![0];
+    await act(async () => handlers.removeFavoriteElectrumServer?.());
+    expect(BlueElectrum.setDisabled).not.toHaveBeenCalled();
+    expect(BlueElectrum.validateConnection).not.toHaveBeenCalled();
+    expect(BlueElectrum.getServerBanner).not.toHaveBeenCalled();
+    expect(BlueElectrum.ensureConnected).not.toHaveBeenCalled();
+    expect(DefaultPreference.setMultiple).not.toHaveBeenCalled();
+    expect(JSON.parse(String(await DefaultPreference.get(BlueElectrum.ELECTRUM_SERVER_HISTORY)))).toEqual(liveHistory);
+    openDeveloperControls();
+    fireEvent.press(screen.getByTestId('ElectrumDevReset'));
+    expect(screen.queryByTestId('ElectrumDevMenu')).toBeNull();
+    expect(screen.queryByTestId('FavoriteElectrumServer-favorite.preview.example-50002')).toBeNull();
+    expect(screen.getByTestId('ElectrumServer-live.example-50001')).toBeTruthy();
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
+  });
+
+  it('can preview offline and loading screens without changing the offline preference', async () => {
+    const screen = render(<ElectrumSettings />);
+    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
+    openDeveloperControls();
+    fireEvent.press(screen.getByTestId('ElectrumDevConnection-disabled'));
+    fireEvent.press(screen.getByTestId('ElectrumDevMenuClose'));
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_offline_mode);
+    expect(screen.queryByTestId('ElectrumServer-suggested.example-50002')).toBeNull();
+    expect(mockSetIsElectrumDisabled).not.toHaveBeenCalled();
+    openDeveloperControls();
+    fireEvent.press(screen.getByTestId('ElectrumDevConnection-disconnected'));
+    act(() => screen.getByTestId('ElectrumDevLoading').props.switch.onValueChange(true));
+    fireEvent.press(screen.getByTestId('ElectrumDevMenuClose'));
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(true);
+    openDeveloperControls();
+    fireEvent.press(screen.getByTestId('ElectrumDevReset'));
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false);
+  });
+
+  it('shows only Connection while offline and restores server sections when connections are enabled', async () => {
+    mockIsElectrumDisabled = true;
+    jest.mocked(BlueElectrum.getPreferredServer).mockResolvedValue({ host: 'favorite.example', tcp: 50001 });
+    await DefaultPreference.set(BlueElectrum.ELECTRUM_SERVER_HISTORY, JSON.stringify([{ host: 'saved.example', ssl: 50002 }]));
+    const screen = render(<ElectrumSettings />);
+    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
+    expect(screen.getByTestId(`section-${loc.settings.electrum_connection_menu}`)).toBeTruthy();
+    expect(screen.queryByTestId(`section-${loc.settings.electrum_favorite_server}`)).toBeNull();
+    expect(screen.queryByTestId(`section-${loc._.suggested}`)).toBeNull();
+    expect(screen.queryByTestId(`section-${loc.settings.electrum_server_history}`)).toBeNull();
+    expect(navigation.setParams.mock.calls.filter(([params]) => 'hasServerHistory' in params).at(-1)![0].hasServerHistory).toBe(false);
+    expect(jest.mocked(useScreenMenuActions).mock.calls.at(-1)![0].toggleSuggestedElectrumServers).toBeUndefined();
+    await act(async () => screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.onValueChange(true));
+    expect(screen.getByTestId('FavoriteElectrumServer-favorite.example-50001')).toBeTruthy();
+    expect(screen.getByTestId('ElectrumServer-suggested.example-50002')).toBeTruthy();
+    expect(screen.getByTestId('ElectrumServer-saved.example-50002')).toBeTruthy();
+    expect(navigation.setParams.mock.calls.filter(([params]) => 'hasServerHistory' in params).at(-1)![0].hasServerHistory).toBe(true);
+  });
+
+  it('clears an active search when entering offline mode without showing an empty search section', async () => {
+    await DefaultPreference.set(BlueElectrum.ELECTRUM_SERVER_HISTORY, JSON.stringify([{ host: 'saved.example', ssl: 50002 }]));
+    const screen = render(<ElectrumSettings />);
+    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
+    search('no-match');
+    expect(screen.getByText(loc.wallets.no_results_found)).toBeTruthy();
+    await act(async () => screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.onValueChange(false));
+    expect(screen.queryByText(loc.wallets.no_results_found)).toBeNull();
+    expect(screen.queryByTestId('ElectrumServer-saved.example-50002')).toBeNull();
+    await act(async () => screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.onValueChange(true));
+    expect(screen.getByTestId('ElectrumServer-saved.example-50002')).toBeTruthy();
+    expect(screen.getByTestId('ElectrumServer-suggested.example-50002')).toBeTruthy();
+  });
+
+  it('tapping a suggested server opens an anchored confirmation and saves the selected favorite', async () => {
+    useNativeAlertAnchor();
+    const candidate = { host: 'suggested.example', ssl: 50002 };
+    await DefaultPreference.clear(BlueElectrum.ELECTRUM_HOST);
+    jest
+      .mocked(BlueElectrum.getPreferredServer)
+      .mockImplementation(async () =>
+        (await DefaultPreference.get(BlueElectrum.ELECTRUM_HOST)) === candidate.host ? candidate : undefined,
+      );
+    jest.mocked(BlueElectrum.isDisabled).mockResolvedValue(false);
+    const screen = render(<ElectrumSettings />);
+    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
+    const row = screen.getByTestId('ElectrumServer-suggested.example-50002');
+    expect(row.props.titleSelectable).toBe(false);
+    expect(row.props.subtitleSelectable).toBe(false);
+    fireEvent.press(row);
+    expect(ActionSheet.showActionSheetWithOptions).toHaveBeenCalledWith(
+      expect.objectContaining({
+        anchor: 42,
+        title: loc.settings.electrum_favorite_server,
+        cancelButtonIndex: 1,
+      }),
+      expect.any(Function),
+    );
+    expect(BlueElectrum.validateConnection).not.toHaveBeenCalled();
+    const confirm = jest.mocked(ActionSheet.showActionSheetWithOptions).mock.calls.at(-1)![1];
+    await act(async () => confirm(0));
+    await waitFor(() => expect(screen.getByTestId('FavoriteElectrumServer-suggested.example-50002')).toBeTruthy());
+    expect(BlueElectrum.validateConnection).toHaveBeenCalledWith(candidate.host, undefined, 50002);
+    expect(await DefaultPreference.get(BlueElectrum.ELECTRUM_HOST)).toBe(candidate.host);
+    expect(await DefaultPreference.get(BlueElectrum.ELECTRUM_SSL_PORT)).toBe('50002');
+    expect(BlueElectrum.ensureConnected).toHaveBeenCalled();
+  });
+
+  it('cancelling suggested-server selection leaves the favorite and connection unchanged', async () => {
+    useNativeAlertAnchor();
+    const screen = render(<ElectrumSettings />);
+    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
+    fireEvent.press(screen.getByTestId('ElectrumServer-suggested.example-50002'));
+    const cancel = jest.mocked(ActionSheet.showActionSheetWithOptions).mock.calls.at(-1)![1];
+    await act(async () => cancel(1));
+    expect(BlueElectrum.validateConnection).not.toHaveBeenCalled();
+    expect(BlueElectrum.forceDisconnect).not.toHaveBeenCalled();
+    expect(BlueElectrum.ensureConnected).not.toHaveBeenCalled();
+  });
+
   it('keeps search hidden when only suggested servers are available', async () => {
     const screen = render(<ElectrumSettings />);
     await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
@@ -305,8 +470,18 @@ describe('Electrum settings lifecycle', () => {
     expect(screen.getByTestId('ElectrumServer-suggested.example-50002')).toBeTruthy();
   });
 
-  it('removes search and clears its filter when the last saved history entry is deleted', async () => {
-    await DefaultPreference.set(BlueElectrum.ELECTRUM_SERVER_HISTORY, JSON.stringify([{ host: 'saved.example', tcp: 50001 }]));
+  it('keeps search hidden when saved history only contains hardcoded servers', async () => {
+    await DefaultPreference.set(BlueElectrum.ELECTRUM_SERVER_HISTORY, JSON.stringify([{ host: 'SUGGESTED.EXAMPLE', ssl: 50002 }]));
+    const screen = render(<ElectrumSettings />);
+    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
+    expect(screen.getByTestId('ElectrumServer-suggested.example-50002')).toBeTruthy();
+    const searchParams = navigation.setParams.mock.calls.filter(([params]) => 'hasServerHistory' in params).at(-1)![0];
+    expect(searchParams.hasServerHistory).toBe(false);
+  });
+
+  it('removes search and clears its filter when the last custom server is deleted while hardcoded history remains', async () => {
+    const suggested = { host: 'suggested.example', ssl: 50002 };
+    await DefaultPreference.set(BlueElectrum.ELECTRUM_SERVER_HISTORY, JSON.stringify([{ host: 'saved.example', tcp: 50001 }, suggested]));
     const screen = render(<ElectrumSettings />);
     await waitFor(() => expect(screen.getByTestId('ElectrumServer-saved.example-50001')).toBeTruthy());
     const hasSearch = () => navigation.setParams.mock.calls.filter(([params]) => 'hasServerHistory' in params).at(-1)![0].hasServerHistory;
@@ -318,6 +493,7 @@ describe('Electrum settings lifecycle', () => {
     });
     await waitFor(() => expect(hasSearch()).toBe(false));
     expect(screen.getByTestId('ElectrumServer-suggested.example-50002')).toBeTruthy();
+    expect(JSON.parse(String(await DefaultPreference.get(BlueElectrum.ELECTRUM_SERVER_HISTORY)))).toEqual([suggested]);
   });
 
   it('hides the connected endpoint from suggestions and restores it after disconnecting', async () => {
@@ -337,21 +513,42 @@ describe('Electrum settings lifecycle', () => {
     expect(screen.getByTestId('ElectrumServer-suggested.example-50002')).toBeTruthy();
   });
 
-  it('keeps the connection switch on and available while connecting, and turns it off for offline mode', async () => {
+  it('keeps the switch off while connecting, then tracks connection and loss events', async () => {
     jest.mocked(BlueElectrum.getConnectionState).mockReturnValue('connecting');
     const screen = render(<ElectrumSettings />);
     await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
-    let control = screen.getByTestId('ElectrumConnectionEnabledSwitch');
-    expect(control.props.title).toBe(loc.settings.electrum_connecting);
-    expect(control.props.switch.value).toBe(true);
-    expect(screen.queryByTestId(`section-${loc.settings.electrum_offline_mode}`)).toBeNull();
-    await act(async () => control.props.switch.onValueChange(false));
-    expect(BlueElectrum.setDisabled).toHaveBeenCalledWith(true);
-    expect(mockSetIsElectrumDisabled).toHaveBeenCalledWith(true);
-    control = screen.getByTestId('ElectrumConnectionEnabledSwitch');
-    expect(control.props.title).toBe(loc.settings.electrum_offline_mode);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_connecting);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
+    const listener = jest.mocked(BlueElectrum.subscribeConnectionState).mock.calls.at(-1)![0];
+    await act(async () => listener('connected'));
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(true);
+    await act(async () => listener('disconnected'));
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
+    expect(BlueElectrum.setDisabled).not.toHaveBeenCalled();
+  });
+
+  it('stays off after a failed connection without enabling offline mode automatically', async () => {
+    jest.mocked(BlueElectrum.ensureConnected).mockResolvedValueOnce(false);
+    const screen = render(<ElectrumSettings />);
+    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
+    await act(async () => screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.onValueChange(true));
+    expect(BlueElectrum.ensureConnected).toHaveBeenCalledTimes(1);
+    expect(BlueElectrum.setDisabled).toHaveBeenCalledWith(false);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_connected_not);
+  });
+
+  it('uses the wallets-list mask icon and stays off when offline mode overrides stale connected state', async () => {
+    mockIsElectrumDisabled = true;
+    jest.mocked(BlueElectrum.getConnectionState).mockReturnValue('connected');
+    const screen = render(<ElectrumSettings />);
+    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
+    const control = screen.getByTestId('ElectrumConnectionEnabledSwitch');
     expect(control.props.switch.value).toBe(false);
-    expect(BlueElectrum.ensureConnected).not.toHaveBeenCalled();
+    expect(control.props.title).toBe(loc.settings.electrum_offline_mode);
+    expect(control.props.leftAvatar.props.children.props).toMatchObject({ name: 'mask', type: 'font-awesome-6' });
+    expect(control.props.leftAvatar.props.children.props.color).toBe('#ffffff');
+    expect(ReactNative.StyleSheet.flatten(control.props.leftAvatar.props.style).backgroundColor).toBe('#000000');
   });
 
   it('resumes connecting without waiting for the network, so the user can turn it off again', async () => {
@@ -366,6 +563,9 @@ describe('Electrum settings lifecycle', () => {
     const listener = jest.mocked(BlueElectrum.subscribeConnectionState).mock.calls.at(-1)![0];
     await act(async () => listener('connecting'));
     expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false);
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
+    await act(async () => listener('connected'));
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(true);
     await act(async () => screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.onValueChange(false));
     expect(BlueElectrum.setDisabled).toHaveBeenLastCalledWith(true);
     expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
@@ -397,21 +597,26 @@ describe('Electrum settings lifecycle', () => {
     await act(async () => listener('disconnected'));
     expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.title).toBe(loc.settings.electrum_connected_not);
     expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.subtitle).toBeUndefined();
+    expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
   });
 
-  it('uses the connection shortcut as a checked enabled toggle and keeps it usable while connecting', async () => {
-    jest.mocked(BlueElectrum.getConnectionState).mockReturnValue('connecting');
+  it('keeps the native menu checkmark aligned with the live connection', async () => {
+    jest.mocked(BlueElectrum.getConnectionState).mockReturnValue('connected');
     const screen = render(<ElectrumSettings />);
     await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
     let [handlers, , states] = jest.mocked(useScreenMenuActions).mock.calls.at(-1)!;
     expect(states?.toggleElectrumConnection).toEqual({ checked: true, disabled: false });
     await act(async () => handlers.toggleElectrumConnection?.());
     expect(BlueElectrum.setDisabled).toHaveBeenLastCalledWith(true);
+    const listener = jest.mocked(BlueElectrum.subscribeConnectionState).mock.calls.at(-1)![0];
+    await act(async () => listener('disabled'));
     [handlers, , states] = jest.mocked(useScreenMenuActions).mock.calls.at(-1)!;
     expect(states?.toggleElectrumConnection).toEqual({ checked: false, disabled: false });
     await act(async () => handlers.toggleElectrumConnection?.());
     expect(BlueElectrum.setDisabled).toHaveBeenLastCalledWith(false);
     expect(BlueElectrum.ensureConnected).toHaveBeenCalledTimes(1);
+    await act(async () => listener('connecting'));
+    expect(jest.mocked(useScreenMenuActions).mock.calls.at(-1)![2]?.toggleElectrumConnection?.checked).toBe(false);
   });
 
   it('searches host, transport and port together, and restores rows when cancelled', async () => {

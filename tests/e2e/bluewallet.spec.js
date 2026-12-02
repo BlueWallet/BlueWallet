@@ -9,6 +9,7 @@ import {
   expectToBeVisible,
   extractTextFromElementById,
   goBack,
+  getSwitchValue,
   hashIt,
   helperCreateWallet,
   helperDeleteWallet,
@@ -232,13 +233,18 @@ describe('BlueWallet UI Tests - no wallets', () => {
     }
   });
 
-  it('electrum suggested server actions stay available in offline mode', async () => {
+  it('electrum hides server lists in offline mode and keeps row actions available when connections are enabled', async () => {
     try {
       await openElectrumSettings();
       await expectControlEnabled('ElectrumConnectionEnabledSwitch', true);
-      await expect(element(by.id('ElectrumConnectionEnabledSwitch'))).toHaveToggleValue(true);
-      await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
-      await waitForSwitchValue('ElectrumConnectionEnabledSwitch', false);
+      if (await getSwitchValue('ElectrumConnectionEnabledSwitch')) {
+        await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
+        await waitForSwitchValue('ElectrumConnectionEnabledSwitch', false);
+        await expect(element(by.id('ElectrumServer-mainnet.foundationdevices.com-50002'))).not.toExist();
+        await expectControlEnabled('ElectrumConnectionEnabledSwitch', true);
+        await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
+        await expectControlEnabled('ElectrumConnectionEnabledSwitch', true);
+      }
       const serverId = 'ElectrumServer-mainnet.foundationdevices.com-50002';
       const testId = 'TestElectrumServer-mainnet.foundationdevices.com-50002';
       const copyId = 'CopyElectrumServer-mainnet.foundationdevices.com-50002';
@@ -246,6 +252,10 @@ describe('BlueWallet UI Tests - no wallets', () => {
         .toBeVisible()
         .whileElement(by.id('ElectrumSettingsScrollView'))
         .scroll(300, 'down');
+      await element(by.text('mainnet.foundationdevices.com')).tap();
+      await waitForText('Make mainnet.foundationdevices.com:50002 your favorite server?');
+      await dismissAlertByText('Cancel');
+      await expect(element(by.id(serverId))).toBeVisible();
       await element(by.id(serverId)).swipe('left', 'slow', 0.8);
       await waitForId(testId);
       await waitForId(copyId);

@@ -8,8 +8,8 @@ import {
   AccessibilityInfo,
   AlertButton,
   FlatList,
-  findNodeHandle,
   ListRenderItemInfo,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -38,9 +38,17 @@ import {
 } from '../../blue_modules/electrumServer';
 import triggerHapticFeedback, { HapticFeedbackTypes, triggerSelectionHapticFeedback } from '../../blue_modules/hapticFeedback';
 import HandOffComponent from '../../components/HandOffComponent';
+import { registerScreenDevMenu } from '../../components/DevMenu';
+import Icon from '../../components/Icon';
 import ToolTipMenu from '../../components/TooltipMenu';
 import { createEllipsisHeaderMenuOptions } from '../../components/headerMenuOptions';
-import { SettingsSection, SettingsListItem, SettingsFootnote, settingsCardContent } from '../../components/SettingsSection';
+import {
+  SettingsSection,
+  SettingsListItem,
+  SettingsFootnote,
+  SettingsScrollView,
+  settingsCardContent,
+} from '../../components/SettingsSection';
 import { useTheme } from '../../components/themes';
 import { Action, HandOffActivityType } from '../../components/types';
 import { useSettings } from '../../hooks/context/useSettings';
@@ -69,6 +77,9 @@ const ADD_SERVER_ACTION_ID = 'add_electrum_server';
 const SHOW_SUGGESTED_SERVERS_ACTION_ID = 'show_suggested_electrum_servers';
 const SHOW_SUGGESTED_SERVERS_STORAGE_KEY = 'electrum_show_suggested_servers';
 const serverKey = electrumServerKey;
+const suggestedServerKeys = new Set(suggestedServers.map(serverKey));
+const hasCustomServerHistory = (history: readonly ElectrumServerItem[]) =>
+  history.some(server => !suggestedServerKeys.has(serverKey(server)));
 
 const copyServerText = (text: string) => {
   Clipboard.setString(text);
@@ -262,7 +273,27 @@ type ElectrumSettingsState = {
   serverTestResults: Record<string, boolean>;
   searchQuery: string;
   connectionState: BlueElectrum.ConnectionState;
+  devMenuOpen: boolean;
+  devPreview?: ElectrumUIPreview;
 };
+type ElectrumUIPreview = Partial<
+  Pick<
+    ElectrumSettingsState,
+    | 'isLoading'
+    | 'serverHistory'
+    | 'config'
+    | 'host'
+    | 'port'
+    | 'sslPort'
+    | 'serverBanner'
+    | 'isSuggestedExpanded'
+    | 'showSuggestedServers'
+    | 'testingServerKey'
+    | 'serverTestResults'
+    | 'searchQuery'
+    | 'connectionState'
+  >
+> & { offline?: boolean };
 export const initialElectrumSettingsState: ElectrumSettingsState = {
   isLoading: true,
   serverHistory: [],
@@ -274,8 +305,11 @@ export const initialElectrumSettingsState: ElectrumSettingsState = {
   serverTestResults: {},
   searchQuery: '',
   connectionState: 'disconnected',
+  devMenuOpen: false,
 };
 type ElectrumSettingsAction =
+  | { type: 'devPreview'; value: ElectrumUIPreview }
+  | { type: 'devPreviewReset' }
   | { type: 'patch'; value: Partial<ElectrumSettingsState> }
   | {
       type: 'loaded';
@@ -290,8 +324,16 @@ type ElectrumSettingsAction =
   | { type: 'favoriteRemoved'; history: ElectrumServerItem[] };
 export function electrumSettingsReducer(state: ElectrumSettingsState, action: ElectrumSettingsAction): ElectrumSettingsState {
   switch (action.type) {
+    case 'devPreview':
+      return { ...state, devPreview: { ...state.devPreview, ...action.value } };
+    case 'devPreviewReset':
+      return { ...state, devPreview: undefined, devMenuOpen: false };
     case 'patch':
-      return { ...state, ...action.value, ...(action.value.serverHistory?.length === 0 ? { searchQuery: '' } : {}) };
+      return {
+        ...state,
+        ...action.value,
+        ...(action.value.serverHistory !== undefined && !hasCustomServerHistory(action.value.serverHistory) ? { searchQuery: '' } : {}),
+      };
     case 'loaded':
       return {
         ...state,
@@ -300,7 +342,7 @@ export function electrumSettingsReducer(state: ElectrumSettingsState, action: El
         port: action.favorite?.tcp,
         sslPort: action.favorite?.ssl,
         serverHistory: action.history,
-        searchQuery: action.history.length > 0 ? state.searchQuery : '',
+        searchQuery: hasCustomServerHistory(action.history) ? state.searchQuery : '',
         config: action.config,
         showSuggestedServers: action.showSuggested,
         isSuggestedExpanded: action.favorite ? state.isSuggestedExpanded : true,
@@ -339,12 +381,14 @@ export function electrumSettingsReducer(state: ElectrumSettingsState, action: El
 }
 
 const ElectrumSettings: React.FC = () => {
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
   const insets = useSafeAreaInsets();
   const params = useRoute<RouteProps>().params as DetailViewStackParamList['ElectrumSettings'];
   const { server, serverHistoryImport } = params ?? {};
   const navigation = useNavigation();
   const [state, dispatch] = useReducer(electrumSettingsReducer, initialElectrumSettingsState);
+  const devPreviewActive = __DEV__ && state.devPreview !== undefined;
+  const uiState = devPreviewActive ? { ...state, ...state.devPreview } : state;
   const {
     isLoading,
     serverHistory,
@@ -358,8 +402,10 @@ const ElectrumSettings: React.FC = () => {
     testingServerKey,
     serverTestResults,
     connectionState,
-  } = state;
-  const { setIsElectrumDisabled, isElectrumDisabled, isHandOffUseEnabled } = useSettings();
+  } = uiState;
+  const { setIsElectrumDisabled, isElectrumDisabled: savedElectrumDisabled, isHandOffUseEnabled } = useSettings();
+  const isElectrumDisabled = devPreviewActive ? (state.devPreview?.offline ?? savedElectrumDisabled) : savedElectrumDisabled;
+  const isElectrumConnected = !isElectrumDisabled && connectionState === 'connected';
   const handoffServers = useMemo(() => {
     const favoriteServer = host && (port || sslPort) ? { host, ...(sslPort ? { ssl: sslPort } : { tcp: port }) } : undefined;
     return electrumServersForHandoff(Array.from(serverHistory), favoriteServer);
@@ -374,22 +420,40 @@ const ElectrumSettings: React.FC = () => {
   );
   const listRef = useRef<FlatList<ServerListEntry>>(null);
   const operationInProgress = useRef(false);
-  const hasServerHistory = serverHistory.length > 0;
+  const hasServerHistory = !isElectrumDisabled && hasCustomServerHistory(serverHistory);
 
-  const onSearchTextChange = useCallback((text: string) => {
-    dispatch({ type: 'patch', value: { searchQuery: text } });
-  }, []);
+  const onSearchTextChange = useCallback(
+    (text: string) => {
+      dispatch({ type: devPreviewActive ? 'devPreview' : 'patch', value: { searchQuery: text } });
+    },
+    [devPreviewActive],
+  );
   const onSearchCancel = useCallback(() => {
-    dispatch({ type: 'patch', value: { searchQuery: '' } });
-  }, []);
+    dispatch({ type: devPreviewActive ? 'devPreview' : 'patch', value: { searchQuery: '' } });
+  }, [devPreviewActive]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!__DEV__) return;
+      const unregister = registerScreenDevMenu('Electrum Settings UI', () => {
+        dispatch({ type: 'patch', value: { devMenuOpen: true } });
+      });
+      return () => {
+        unregister();
+        dispatch({ type: 'devPreviewReset' });
+      };
+    }, []),
+  );
+  useEffect(() => {
+    if (isElectrumDisabled) onSearchCancel();
+  }, [isElectrumDisabled, onSearchCancel]);
   useLayoutEffect(() => {
     navigation.setParams({ onSearchTextChange, onSearchCancel, hasServerHistory });
   }, [navigation, onSearchTextChange, onSearchCancel, hasServerHistory]);
 
   const presentAlert = useCallback(
     ({ title, message, buttons = [{ text: loc._.ok }] }: { title?: string; message: string; buttons?: AlertButton[] }) => {
-      const anchor = findNodeHandle(listRef.current);
-      if (anchor === null) return;
+      const anchor = listRef.current?.getScrollableNode();
+      if (typeof anchor !== 'number') return;
       const cancelButtonIndex = buttons.findIndex(button => button.style === 'cancel');
       const destructiveButtonIndex = buttons.findIndex(button => button.style === 'destructive');
       ActionSheet.showActionSheetWithOptions(
@@ -406,6 +470,11 @@ const ElectrumSettings: React.FC = () => {
     },
     [],
   );
+  const preventPreviewAction = useCallback(() => {
+    if (!devPreviewActive) return false;
+    presentAlert({ message: 'UI preview is active. Choose Use Live Data in the developer controls to save changes or test connections.' });
+    return true;
+  }, [devPreviewActive, presentAlert]);
 
   useFocusEffect(
     useCallback(() => {
@@ -496,6 +565,7 @@ const ElectrumSettings: React.FC = () => {
 
   // Fetch banner when connected
   useEffect(() => {
+    if (devPreviewActive) return;
     let active = true;
     dispatch({ type: 'patch', value: { serverBanner: '' } });
     if (config.connected === 1 && config.host && !isElectrumDisabled) {
@@ -508,10 +578,11 @@ const ElectrumSettings: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [config.connected, config.host, config.port, isElectrumDisabled]);
+  }, [config.connected, config.host, config.port, isElectrumDisabled, devPreviewActive]);
 
   const saveFavorite = useCallback(
     async (value: ElectrumServerItem) => {
+      if (preventPreviewAction()) return;
       if (operationInProgress.current) return;
       operationInProgress.current = true;
       dispatch({ type: 'patch', value: { isLoading: true } });
@@ -555,7 +626,7 @@ const ElectrumSettings: React.FC = () => {
         dispatch({ type: 'patch', value: { isLoading: false } });
       }
     },
-    [fetchData, presentAlert],
+    [fetchData, presentAlert, preventPreviewAction],
   );
 
   const handledServer = useRef<ElectrumServerItem | undefined>(undefined);
@@ -618,6 +689,7 @@ const ElectrumSettings: React.FC = () => {
 
   const importServerHistoryData = useCallback(
     async (data: string) => {
+      if (preventPreviewAction()) return;
       if (operationInProgress.current) return;
       operationInProgress.current = true;
       dispatch({ type: 'patch', value: { isLoading: true } });
@@ -665,7 +737,7 @@ const ElectrumSettings: React.FC = () => {
         dispatch({ type: 'patch', value: { isLoading: false } });
       }
     },
-    [fetchData, presentAlert],
+    [fetchData, presentAlert, preventPreviewAction],
   );
 
   const handledServerHistoryImport = useRef<string | undefined>(undefined);
@@ -694,6 +766,11 @@ const ElectrumSettings: React.FC = () => {
 
   const onPressMenuItem = useCallback(
     async (id: string) => {
+      if (devPreviewActive && id === SHOW_SUGGESTED_SERVERS_ACTION_ID) {
+        dispatch({ type: 'devPreview', value: { showSuggestedServers: !showSuggestedServers } });
+        return;
+      }
+      if (preventPreviewAction()) return;
       if (operationInProgress.current) return;
       try {
         if (id === ADD_SERVER_ACTION_ID) {
@@ -724,7 +801,16 @@ const ElectrumSettings: React.FC = () => {
         });
       }
     },
-    [fetchData, navigation, presentAlert, serverHistory, setIsElectrumDisabled, showSuggestedServers],
+    [
+      fetchData,
+      navigation,
+      presentAlert,
+      serverHistory,
+      setIsElectrumDisabled,
+      showSuggestedServers,
+      devPreviewActive,
+      preventPreviewAction,
+    ],
   );
 
   const isFavorite = useCallback(
@@ -746,7 +832,7 @@ const ElectrumSettings: React.FC = () => {
         },
       ],
       [resetToDefaults],
-      ...(host && (port || sslPort)
+      ...(!isElectrumDisabled && host && (port || sslPort)
         ? [
             [
               {
@@ -759,10 +845,11 @@ const ElectrumSettings: React.FC = () => {
           ]
         : []),
     ] as Action[][];
-  }, [host, port, showSuggestedServers, sslPort]);
+  }, [host, port, showSuggestedServers, sslPort, isElectrumDisabled]);
 
   const serverList = useMemo<ServerListEntry[]>(() => {
-    const query = state.searchQuery.trim().toLowerCase();
+    if (isElectrumDisabled) return [];
+    const query = uiState.searchQuery.trim().toLowerCase();
     const matchesSearch = (candidate: ElectrumServerItem) => {
       const searchableText = `${formatElectrumServer(candidate)} ${candidate.ssl ? 'SSL' : 'TCP'}`.toLowerCase();
       return query.split(/\s+/).every(term => searchableText.includes(term));
@@ -862,7 +949,7 @@ const ElectrumSettings: React.FC = () => {
     serverHistory,
     showSuggestedServers,
     sslPort,
-    state.searchQuery,
+    uiState.searchQuery,
   ]);
 
   const headerMenuOptions = useMemo(() => {
@@ -922,6 +1009,7 @@ const ElectrumSettings: React.FC = () => {
   }, [headerMenuOptions, navigation]);
 
   const checkServer = async () => {
+    if (preventPreviewAction()) return;
     if (operationInProgress.current) return;
     operationInProgress.current = true;
     dispatch({ type: 'patch', value: { isLoading: true } });
@@ -939,6 +1027,17 @@ const ElectrumSettings: React.FC = () => {
   };
 
   const onElectrumConnectionEnabledSwitchChange = async (value: boolean) => {
+    if (devPreviewActive) {
+      dispatch({
+        type: 'devPreview',
+        value: {
+          offline: value,
+          connectionState: value ? 'disabled' : 'connecting',
+          config: { ...config, connected: 0 },
+        },
+      });
+      return;
+    }
     if (operationInProgress.current) return;
     operationInProgress.current = true;
     dispatch({ type: 'patch', value: { isLoading: true } });
@@ -965,7 +1064,7 @@ const ElectrumSettings: React.FC = () => {
   };
 
   const renderConnectionStatus = () => {
-    const isConnected = !isElectrumDisabled && connectionState === 'connected' && config.connected === 1;
+    const isConnected = isElectrumConnected;
     const isConnecting = !isElectrumDisabled && connectionState === 'connecting';
     const connectedEndpoint = isConnected && config.host && config.port ? `${config.host}:${config.port}` : undefined;
     const status = isElectrumDisabled
@@ -985,7 +1084,7 @@ const ElectrumSettings: React.FC = () => {
           subtitleSelectable
           subtitleNumberOfLines={0}
           switch={{
-            value: !isElectrumDisabled,
+            value: isElectrumConnected,
             onValueChange: enabled => onElectrumConnectionEnabledSwitchChange(!enabled),
             disabled: isLoading || Boolean(testingServerKey),
             testID: 'ElectrumConnectionEnabledSwitch',
@@ -1000,8 +1099,11 @@ const ElectrumSettings: React.FC = () => {
               style={[
                 styles.statusIcon,
                 {
-                  backgroundColor:
-                    isElectrumDisabled || isConnecting
+                  backgroundColor: isElectrumDisabled
+                    ? dark
+                      ? colors.darkGray
+                      : '#000000'
+                    : isConnecting
                       ? colors.buttonBackgroundColor
                       : isConnected
                         ? colors.receiveBackground
@@ -1011,12 +1113,14 @@ const ElectrumSettings: React.FC = () => {
             >
               {isConnecting ? (
                 <ActivityIndicator color={colors.primary} />
+              ) : isElectrumDisabled ? (
+                <Icon name="mask" type="font-awesome-6" size={22} color="#ffffff" />
               ) : (
                 <Ionicons
                   accessible={false}
-                  name={isElectrumDisabled ? 'cloud-offline-outline' : isConnected ? 'link' : 'alert-circle'}
+                  name={isConnected ? 'link' : 'alert-circle'}
                   size={22}
-                  color={isElectrumDisabled ? colors.alternativeTextColor : isConnected ? colors.receiveText : colors.redText}
+                  color={isConnected ? colors.receiveText : colors.redText}
                 />
               )}
             </View>
@@ -1047,6 +1151,7 @@ const ElectrumSettings: React.FC = () => {
 
   const deleteServerFromHistory = useCallback(
     async (serverToDelete: ElectrumServerItem) => {
+      if (preventPreviewAction()) return;
       if (operationInProgress.current) return;
       operationInProgress.current = true;
       dispatch({ type: 'patch', value: { isLoading: true } });
@@ -1068,11 +1173,12 @@ const ElectrumSettings: React.FC = () => {
         dispatch({ type: 'patch', value: { isLoading: false } });
       }
     },
-    [presentAlert],
+    [presentAlert, preventPreviewAction],
   );
 
   const removeFavoriteServer = useCallback(
     async (favoriteServer: ElectrumServerItem) => {
+      if (preventPreviewAction()) return;
       if (operationInProgress.current) return;
       operationInProgress.current = true;
       dispatch({ type: 'patch', value: { isLoading: true } });
@@ -1103,11 +1209,12 @@ const ElectrumSettings: React.FC = () => {
         dispatch({ type: 'patch', value: { isLoading: false } });
       }
     },
-    [fetchData, presentAlert],
+    [fetchData, presentAlert, preventPreviewAction],
   );
 
   const testServerConnection = useCallback(
     async (serverToTest: ElectrumServerItem) => {
+      if (preventPreviewAction()) return;
       const key = serverKey(serverToTest);
       const serverPort = serverToTest.ssl ?? serverToTest.tcp;
       const endpoint = `${serverToTest.host}:${serverPort}`;
@@ -1141,7 +1248,7 @@ const ElectrumSettings: React.FC = () => {
         triggerHapticFeedback(success ? HapticFeedbackTypes.NotificationSuccess : HapticFeedbackTypes.NotificationError);
       }
     },
-    [presentAlert],
+    [presentAlert, preventPreviewAction],
   );
 
   const menuBusy = isLoading || Boolean(testingServerKey);
@@ -1149,11 +1256,12 @@ const ElectrumSettings: React.FC = () => {
   useScreenMenuActions(
     {
       addElectrumServer: () => {
-        if (!menuBusy) navigation.navigate('AddElectrumServerRoot');
+        if (!menuBusy && !preventPreviewAction()) navigation.navigate('AddElectrumServerRoot');
       },
       resetElectrumSettings: hasFavorite ? () => onPressMenuItem(CommonToolTipActions.ResetToDefault.id) : undefined,
-      toggleSuggestedElectrumServers: hasFavorite ? () => onPressMenuItem(SHOW_SUGGESTED_SERVERS_ACTION_ID) : undefined,
-      toggleElectrumConnection: () => onElectrumConnectionEnabledSwitchChange(!isElectrumDisabled),
+      toggleSuggestedElectrumServers:
+        hasFavorite && !isElectrumDisabled ? () => onPressMenuItem(SHOW_SUGGESTED_SERVERS_ACTION_ID) : undefined,
+      toggleElectrumConnection: () => onElectrumConnectionEnabledSwitchChange(isElectrumConnected),
       copyConnectedElectrumServer: () => {
         if (isElectrumDisabled || config.connected !== 1 || !config.host || !config.port) return;
         const matchingServer = [...serverHistory, ...suggestedServers, ...(hasFavorite ? [{ host, tcp: port, ssl: sslPort }] : [])].find(
@@ -1168,7 +1276,7 @@ const ElectrumSettings: React.FC = () => {
       addElectrumServer: { disabled: menuBusy },
       resetElectrumSettings: { disabled: menuBusy },
       toggleSuggestedElectrumServers: { checked: showSuggestedServers, disabled: menuBusy },
-      toggleElectrumConnection: { checked: !isElectrumDisabled, disabled: menuBusy },
+      toggleElectrumConnection: { checked: isElectrumConnected, disabled: menuBusy },
       copyConnectedElectrumServer: { disabled: isElectrumDisabled || config.connected !== 1 || !config.host || !config.port },
       removeFavoriteElectrumServer: { disabled: menuBusy },
     },
@@ -1195,7 +1303,7 @@ const ElectrumSettings: React.FC = () => {
     ({ item }: ListRenderItemInfo<ServerListEntry>) => {
       if (item.type === 'header') {
         const isSuggestedHeader = item.id === 'suggested-header';
-        const isCollapsible = isSuggestedHeader && Boolean(host && (port || sslPort)) && !state.searchQuery.trim();
+        const isCollapsible = isSuggestedHeader && Boolean(host && (port || sslPort)) && !uiState.searchQuery.trim();
         const iconName = item.id === 'favorite-header' ? 'favorite' : 'electrum';
         return (
           <SettingsSection
@@ -1250,9 +1358,9 @@ const ElectrumSettings: React.FC = () => {
           testID={`${favorite ? 'FavoriteElectrumServer' : 'ElectrumServer'}-${item.server.host}-${serverPort}`}
           title={item.server.host}
           titleStyle={favorite ? stylesHook.preferredServerTitle : undefined}
-          titleSelectable={!item.isHistory}
+          titleSelectable={favorite}
           subtitle={`${protocol}: ${serverPort}`}
-          subtitleSelectable={!item.isHistory}
+          subtitleSelectable={favorite}
           subtitleNumberOfLines={0}
           accessibilityLabel={serverAccessibilityLabel}
           accessibilityHint={
@@ -1369,7 +1477,7 @@ const ElectrumSettings: React.FC = () => {
       presentSelectServerAlert,
       removeFavoriteServer,
       serverTestResults,
-      state.searchQuery,
+      uiState.searchQuery,
       sslPort,
       stylesHook,
       testServerConnection,
@@ -1377,9 +1485,200 @@ const ElectrumSettings: React.FC = () => {
     ],
   );
 
+  const renderDevMenu = () => {
+    const preview = (value: ElectrumUIPreview) => dispatch({ type: 'devPreview', value });
+    const close = () => dispatch({ type: 'patch', value: { devMenuOpen: false } });
+    const endpoint = host ? { host, tcp: port, ssl: sslPort } : { host: 'connected.preview.example', ssl: 50002 };
+    const connectionOptions: { title: string; value: BlueElectrum.ConnectionState }[] = [
+      { title: 'Connected', value: 'connected' },
+      { title: 'Connecting', value: 'connecting' },
+      { title: 'Disconnected / Failed', value: 'disconnected' },
+      { title: 'Offline Mode', value: 'disabled' },
+    ];
+    const customHistory = [
+      { host: 'saved.preview.example', ssl: 50002 },
+      { host: 'backup.preview.example', tcp: 50001 },
+    ];
+    const customCount = serverHistory.filter(candidate => !suggestedServerKeys.has(serverKey(candidate))).length;
+    const historyOptions = [
+      { id: 'empty', title: 'No Saved History', value: [], selected: serverHistory.length === 0 },
+      {
+        id: 'suggested',
+        title: 'Hardcoded History Only',
+        value: suggestedServers.slice(0, 2),
+        selected: serverHistory.length > 0 && customCount === 0,
+      },
+      { id: 'custom', title: 'Custom Server History', value: customHistory, selected: customCount > 0 && customCount < 100 },
+      {
+        id: 'large',
+        title: 'Large History (100 Servers)',
+        value: Array.from({ length: 100 }, (_, index) => ({ host: `server-${index + 1}.preview.example`, ssl: 50002 })),
+        selected: customCount >= 100,
+      },
+    ];
+    const visibleKeys = serverList.flatMap(entry => (entry.type === 'server' ? [serverKey(entry.server)] : []));
+    const testOptions = [
+      { title: 'No Test Results', result: undefined },
+      { title: 'Testing a Server', result: 'testing' },
+      { title: 'Test Succeeded', result: true },
+      { title: 'Test Failed', result: false },
+    ] as const;
+    return (
+      <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={close} testID="ElectrumDevMenu">
+        <View
+          style={[styles.devMenu, stylesHook.list, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+          onAccessibilityEscape={close}
+        >
+          <View style={styles.devMenuHeader}>
+            <Text accessibilityRole="header" style={[styles.devMenuTitle, { color: colors.foregroundColor }]}>
+              Electrum UI Preview
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close developer controls"
+              onPress={close}
+              testID="ElectrumDevMenuClose"
+              style={styles.directHeaderAction}
+            >
+              <Text style={{ color: colors.primary }}>Close</Text>
+            </Pressable>
+          </View>
+          <SettingsScrollView testID="ElectrumDevMenuOptions">
+            <SettingsFootnote style={settingsCardContent}>
+              Preview only. Server actions do not save settings or make network requests. Close these controls to inspect the screen.
+            </SettingsFootnote>
+            <SettingsSection title="Connection State">
+              {connectionOptions.map(option => (
+                <SettingsListItem
+                  key={option.value}
+                  title={option.title}
+                  testID={`ElectrumDevConnection-${option.value}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: isElectrumDisabled ? option.value === 'disabled' : connectionState === option.value }}
+                  checkmark={isElectrumDisabled ? option.value === 'disabled' : connectionState === option.value}
+                  onPress={() =>
+                    preview({
+                      offline: option.value === 'disabled',
+                      connectionState: option.value,
+                      config: {
+                        connected: option.value === 'connected' ? 1 : 0,
+                        host: endpoint.host,
+                        port: String(endpoint.ssl ?? endpoint.tcp),
+                      },
+                    })
+                  }
+                />
+              ))}
+            </SettingsSection>
+            <SettingsSection title="Saved Servers">
+              <SettingsListItem
+                title="Favorite Server"
+                switch={{
+                  testID: 'ElectrumDevFavorite',
+                  value: hasFavorite,
+                  onValueChange: enabled =>
+                    preview({ host: enabled ? 'favorite.preview.example' : '', port: undefined, sslPort: enabled ? 50002 : undefined }),
+                }}
+              />
+              {historyOptions.map(option => (
+                <SettingsListItem
+                  key={option.title}
+                  title={option.title}
+                  testID={`ElectrumDevHistory-${option.id}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: option.selected }}
+                  checkmark={option.selected}
+                  onPress={() => preview({ serverHistory: option.value, searchQuery: '' })}
+                />
+              ))}
+            </SettingsSection>
+            <SettingsSection title="Display Options">
+              <SettingsListItem
+                title="Show Suggested Servers"
+                subtitle={!hasFavorite ? 'Requires a favorite server.' : undefined}
+                switch={{
+                  testID: 'ElectrumDevSuggestions',
+                  value: showSuggestedServers,
+                  disabled: !hasFavorite,
+                  onValueChange: value => preview({ showSuggestedServers: value }),
+                }}
+              />
+              <SettingsListItem
+                title="Expand Suggested Servers"
+                switch={{
+                  testID: 'ElectrumDevExpanded',
+                  value: isSuggestedExpanded,
+                  disabled: !hasFavorite,
+                  onValueChange: value => preview({ isSuggestedExpanded: value }),
+                }}
+              />
+              <SettingsListItem
+                title="Loading"
+                switch={{ testID: 'ElectrumDevLoading', value: isLoading, onValueChange: value => preview({ isLoading: value }) }}
+              />
+              <SettingsListItem
+                title="Server Banner"
+                switch={{
+                  testID: 'ElectrumDevBanner',
+                  value: Boolean(serverBanner),
+                  disabled: !isElectrumConnected,
+                  onValueChange: value =>
+                    preview({ serverBanner: value ? 'Electrum UI preview\nServer banner with multiple lines for layout testing.' : '' }),
+                }}
+              />
+              <SettingsListItem
+                title="Empty Search Results"
+                switch={{
+                  testID: 'ElectrumDevEmptySearch',
+                  value: Boolean(uiState.searchQuery),
+                  disabled: !hasServerHistory,
+                  onValueChange: value => preview({ searchQuery: value ? 'no-matching-preview-server' : '' }),
+                }}
+              />
+            </SettingsSection>
+            <SettingsSection title="Connection Test Results">
+              {testOptions.map(option => (
+                <SettingsListItem
+                  key={option.title}
+                  title={option.title}
+                  testID={`ElectrumDevTest-${String(option.result)}`}
+                  disabled={option.result !== undefined && visibleKeys.length === 0}
+                  checkmark={
+                    option.result === 'testing'
+                      ? Boolean(testingServerKey)
+                      : !testingServerKey &&
+                        (option.result === undefined
+                          ? Object.keys(serverTestResults).length === 0
+                          : Object.values(serverTestResults).includes(option.result))
+                  }
+                  onPress={() =>
+                    preview({
+                      testingServerKey: option.result === 'testing' ? visibleKeys[0] : undefined,
+                      serverTestResults:
+                        typeof option.result === 'boolean' ? Object.fromEntries(visibleKeys.map(key => [key, option.result])) : {},
+                    })
+                  }
+                />
+              ))}
+            </SettingsSection>
+            <SettingsSection>
+              <SettingsListItem
+                title="Use Live Data"
+                testID="ElectrumDevReset"
+                onPress={() => dispatch({ type: 'devPreviewReset' })}
+                bottomDivider={false}
+              />
+            </SettingsSection>
+          </SettingsScrollView>
+        </View>
+      </Modal>
+    );
+  };
+
   return (
     <>
-      {Platform.OS === 'ios' && isHandOffUseEnabled && handoffServerHistoryDocument ? (
+      {__DEV__ && state.devMenuOpen ? renderDevMenu() : null}
+      {Platform.OS === 'ios' && isHandOffUseEnabled && handoffServerHistoryDocument && !devPreviewActive ? (
         <HandOffComponent
           title={loc.settings.electrum_handoff_export}
           type={HandOffActivityType.ElectrumServerHistory}
@@ -1405,7 +1704,7 @@ const ElectrumSettings: React.FC = () => {
         accessibilityLabel={loc.settings.electrum_settings_server}
         accessibilityState={{ busy: isLoading }}
         ListEmptyComponent={
-          !isLoading && state.searchQuery.trim() ? (
+          !isElectrumDisabled && !isLoading && uiState.searchQuery.trim() ? (
             <SettingsSection>
               <SettingsFootnote style={settingsCardContent}>{loc.wallets.no_results_found}</SettingsFootnote>
             </SettingsSection>
@@ -1413,12 +1712,22 @@ const ElectrumSettings: React.FC = () => {
         }
         onAccessibilityEscape={() => navigation.goBack()}
         ListHeaderComponent={renderConnectionStatus()}
+        ListFooterComponent={
+          devPreviewActive ? (
+            <SettingsFootnote style={settingsCardContent}>
+              UI preview only. Use the Dev Menu to change options or return to live data.
+            </SettingsFootnote>
+          ) : null
+        }
       />
     </>
   );
 };
 
 const styles = StyleSheet.create({
+  devMenu: { flex: 1 },
+  devMenuHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 },
+  devMenuTitle: { fontSize: 20, fontWeight: '600', flex: 1 },
   listContent: {
     paddingTop: Platform.select({ ios: 20, default: 16 }),
   },

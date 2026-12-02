@@ -40,6 +40,7 @@ import AddressInput from '../../components/AddressInput';
 import { DismissKeyboardInputAccessory } from '../../components/DismissKeyboardInputAccessory';
 import SegmentedControl from '../../components/SegmentedControl';
 import { SettingsListItem, SettingsSection } from '../../components/SettingsSection';
+import TipBox from '../../components/TipBox';
 import { useTheme } from '../../components/themes';
 import loc from '../../loc';
 import { AddElectrumServerStackParamList } from '../../navigation/AddElectrumServerStackParamList';
@@ -60,6 +61,7 @@ type AddElectrumServerState = {
   loadFailed: boolean;
   isValidating: boolean;
   validationError?: string;
+  showNetworkTips: boolean;
   showLocalNetworkSettings: boolean;
   didSave: boolean;
 };
@@ -75,6 +77,7 @@ export const initialAddElectrumServerState: AddElectrumServerState = {
   loadFailed: false,
   isValidating: false,
   showLocalNetworkSettings: false,
+  showNetworkTips: false,
   didSave: false,
 };
 type AddElectrumServerAction =
@@ -85,7 +88,7 @@ type AddElectrumServerAction =
   | { type: 'protocolChanged'; useSsl: boolean }
   | { type: 'favoriteChanged'; value: boolean }
   | { type: 'validationStarted' | 'validationFinished' | 'saved' }
-  | { type: 'validationFailed'; error: string; showSettings?: boolean };
+  | { type: 'validationFailed'; error: string; showSettings?: boolean; showNetworkTips?: boolean };
 export function addElectrumServerReducer(state: AddElectrumServerState, action: AddElectrumServerAction): AddElectrumServerState {
   if (state.isValidating && ['applyServer', 'hostChanged', 'portChanged', 'protocolChanged', 'favoriteChanged'].includes(action.type))
     return state;
@@ -93,6 +96,7 @@ export function addElectrumServerReducer(state: AddElectrumServerState, action: 
     ...state,
     validationError: state.loadFailed ? state.validationError : undefined,
     showLocalNetworkSettings: false,
+    showNetworkTips: false,
   };
   switch (action.type) {
     case 'loaded':
@@ -154,6 +158,7 @@ export function addElectrumServerReducer(state: AddElectrumServerState, action: 
         ...state,
         validationError: action.error,
         showLocalNetworkSettings: action.showSettings ?? false,
+        showNetworkTips: action.showNetworkTips ?? false,
       };
     case 'validationFinished':
       return { ...state, isValidating: false };
@@ -183,6 +188,7 @@ const AddElectrumServer: React.FC = () => {
     isLoading,
     isValidating,
     validationError,
+    showNetworkTips,
     showLocalNetworkSettings,
     didSave,
     loadFailed,
@@ -353,6 +359,7 @@ const AddElectrumServer: React.FC = () => {
     saving.current = true;
     Keyboard.dismiss();
     dispatch({ type: 'validationStarted' });
+    let serverValidated = false;
     try {
       if (Platform.OS === 'ios' && isLocalElectrumHost(draftServer.host)) {
         const hasLocalNetworkAccess = (await NativeLocalNetworkPermission?.requestLocalNetworkAccess()) ?? false;
@@ -361,6 +368,7 @@ const AddElectrumServer: React.FC = () => {
             type: 'validationFailed',
             error: loc.settings.electrum_local_server_unavailable,
             showSettings: true,
+            showNetworkTips: true,
           });
           triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
           return;
@@ -369,19 +377,17 @@ const AddElectrumServer: React.FC = () => {
 
       const validation = await BlueElectrum.validateConnection(draftServer.host, draftServer.tcp, draftServer.ssl);
       if (!validation.success) {
-        const isLocalNetworkFailure = Platform.OS === 'ios' && isLocalElectrumHost(draftServer.host);
         dispatch({
           type: 'validationFailed',
-          showSettings: isLocalNetworkFailure,
-          error: isLocalNetworkFailure
-            ? `${loc.settings.electrum_local_server_unavailable}\n\n${validation.error || loc.settings.electrum_error_connect}`
-            : draftServer.host.endsWith('.onion')
-              ? `${loc.settings.electrum_error_connect_tor}\n\n${validation.error ?? ''}`.trim()
-              : validation.error || loc.settings.electrum_error_connect,
+          showNetworkTips: true,
+          error: draftServer.host.endsWith('.onion')
+            ? `${loc.settings.electrum_error_connect_tor}\n\n${validation.error ?? ''}`.trim()
+            : validation.error || loc.settings.electrum_error_connect,
         });
         triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
         return;
       }
+      serverValidated = true;
 
       if (!mounted.current) return;
       await DefaultPreference.setName(GROUP_IO_BLUEWALLET);
@@ -428,6 +434,7 @@ const AddElectrumServer: React.FC = () => {
       dispatch({
         type: 'validationFailed',
         error: error instanceof Error ? error.message : String(error),
+        showNetworkTips: !serverValidated,
       });
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
     } finally {
@@ -666,6 +673,22 @@ const AddElectrumServer: React.FC = () => {
           containerStyle={styles.favoriteRow}
         />
       </SettingsSection>
+      {showNetworkTips ? (
+        <>
+          <TipBox
+            title={loc.settings.electrum_network_tip_title}
+            description={loc.settings.electrum_network_tip_connectivity}
+            additionalDescription={loc.settings.electrum_network_tip_server}
+            containerStyle={styles.networkTip}
+          />
+          <TipBox
+            title={loc.settings.electrum_vpn_tip_title}
+            description={loc.settings.electrum_vpn_tip_connection}
+            additionalDescription={loc.settings.electrum_vpn_tip_access}
+            containerStyle={styles.networkTip}
+          />
+        </>
+      ) : null}
       {Platform.OS === 'ios' && !isMac ? (
         <>
           <DismissKeyboardInputAccessory
@@ -691,6 +714,7 @@ const AddElectrumServer: React.FC = () => {
 const styles = StyleSheet.create({
   content: { paddingTop: Platform.select({ ios: 20, default: 16 }) },
   section: { marginBottom: 20 },
+  networkTip: { marginHorizontal: 16 },
   fields: { gap: 8, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 16 },
   label: { fontSize: 13, fontWeight: '600' },
   nativeInput: {

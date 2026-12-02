@@ -44,7 +44,7 @@ const TipBox: React.FC<TipBoxProps> = ({ number, title, description, additionalD
             </View>
           )}
           {title && (
-            <BlueText bold style={stylesHook.tipHeaderText}>
+            <BlueText bold accessibilityRole="header" style={stylesHook.tipHeaderText}>
               {title}
             </BlueText>
           )}
