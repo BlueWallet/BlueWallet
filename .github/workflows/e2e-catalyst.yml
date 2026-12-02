@@ -1,6 +1,10 @@
 name: Tests e2e Mac Catalyst
 
-on: [pull_request]
+on:
+  pull_request:
+  # A master build only refills the shared compiler cache; see "Save compiler cache".
+  push:
+    branches: [master]
 
 permissions:
   contents: read
@@ -13,8 +17,9 @@ jobs:
   build:
     # Never expose signing credentials to fork PR code. Only same-repo PRs build: their caches
     # are scoped to refs/pull/N/merge, which no other PR can restore. A branch-scoped cache
-    # (push, workflow_dispatch) would be readable by fork PRs targeting that branch.
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    # (push, workflow_dispatch) would be readable by fork PRs targeting that branch, so the
+    # master build never saves the signed app, only compiler output.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
     outputs:
       # The signed app reaches the test jobs through the Actions cache: a Developer ID-signed
       # build with the e2e backdoors must never be a downloadable artifact.
@@ -29,6 +34,8 @@ jobs:
       CATALYST_TEAM_ID: ${{ secrets.CATALYST_TEAM_ID || secrets.TEAM_ID || secrets.ITC_TEAM_ID }}
       # App Store distribution profiles cannot provision a directly launched test app.
       CATALYST_SIGNING_IDENTITY: Developer ID Application
+      CCACHE_DIR: /Users/runner/.ccache
+      CCACHE_MAXSIZE: 2G
     steps:
       - name: Checkout project
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
@@ -91,6 +98,7 @@ jobs:
           bundle exec ruby tests/e2e-appium/app-cache-key.rb >> "$GITHUB_OUTPUT"
 
       - name: Restore signed Catalyst app
+        if: github.event_name == 'pull_request'
         id: catalyst-app-cache
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -110,19 +118,46 @@ jobs:
             ${{ runner.os }}-pods-v2-catalyst-
             ${{ runner.os }}-pods-v2-prebuilt-
 
+      - name: Install ccache
+        if: steps.catalyst-app-cache.outputs.cache-hit != 'true'
+        run: brew install ccache
+
+      # Pull requests restore the newest master cache (restore-keys); only a run that found none seeds one.
+      - name: Restore compiler cache
+        if: steps.catalyst-app-cache.outputs.cache-hit != 'true'
+        id: ccache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.ccache
+          key: ${{ runner.os }}-catalyst-ccache-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-catalyst-ccache-
+
       - name: Install CocoaPods dependencies
         if: steps.catalyst-app-cache.outputs.cache-hit != 'true'
         env:
           SKIP_APP_STORE_CONNECT_AUTH: '1'
           RCT_USE_RN_DEP: "1"
           RCT_USE_PREBUILT_RNCORE: "1"
+          USE_CCACHE: "1"
         run: bundle exec fastlane ios install_pods || bundle exec fastlane ios install_pods
 
       - name: Build Mac Catalyst app
         if: steps.catalyst-app-cache.outputs.cache-hit != 'true'
+        env:
+          USE_CCACHE: "1"
         run: |
+          ccache -z
           bundle exec npm run e2e:catalyst:build
           test -f ios/build/catalyst-e2e/Build/Products/Release-maccatalyst/BlueWallet.app/Contents/Info.plist
+          ccache -s
+
+      - name: Save compiler cache
+        if: steps.catalyst-app-cache.outputs.cache-hit != 'true' && (github.event_name == 'push' || steps.ccache.outputs.cache-matched-key == '')
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.ccache
+          key: ${{ runner.os }}-catalyst-ccache-${{ github.sha }}
 
       - name: Verify signed Catalyst app
         run: |
@@ -132,7 +167,7 @@ jobs:
 
       # Save before UI tests: a test failure must not discard a successful build.
       - name: Cache signed Catalyst app
-        if: steps.catalyst-app-cache.outputs.cache-hit != 'true'
+        if: github.event_name == 'pull_request' && steps.catalyst-app-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ios/build/catalyst-e2e/Build/Products/Release-maccatalyst/BlueWallet.app
@@ -144,14 +179,11 @@ jobs:
 
   test:
     needs: build
+    if: github.event_name == 'pull_request'
     runs-on: macos-15
-    # GitHub's maximum. The per-case ceilings only stop a hung case: the longest spec takes
-    # about an hour on Apple silicon (39964789987), so cases retried at their ceiling cannot all fit.
+    # GitHub's maximum. The per-case ceilings only stop a hung case: all specs take about two hours
+    # on Apple silicon, so cases retried at their ceiling cannot all fit.
     timeout-minutes: 360
-    strategy:
-      fail-fast: false
-      matrix:
-        spec: [bluewallet, bluewallet2, bluewallet3, catalyst]
     env:
       CATALYST_BUNDLE_ID: io.bluewallet.bluewallet.e2e
     steps:
@@ -214,18 +246,20 @@ jobs:
       - name: Enable XCTest automation on CI runner
         run: sudo automationmodetool enable-automationmode-without-authentication
 
-      # Retry failed cases at most twice, each from clean app state.
+      # Retry failed cases at most twice, each from clean app state. All spec files run in this one job
+      # (maxWorkers: 1): macOS arm64 runners are scarce, and one spec job per file was cancelled whenever
+      # any of them waited too long for a runner.
       - name: Run Appium tests
         env:
           E2E_RETRIES: '2'
           # Same funded test wallet as the Detox suite. A missing secret fails the case, never skips it.
           HD_MNEMONIC_BIP84: ${{ secrets.HD_MNEMONIC_BIP84 }}
-        run: npm run e2e:catalyst:test -- --runTestsByPath tests/e2e-appium/${{ matrix.spec }}.spec.ts
+        run: npm run e2e:catalyst:test
 
       # Upload test diagnostics only when the job fails, including a job cancelled by its timeout.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: failure() || cancelled()
         with:
-          name: e2e-catalyst-artifacts-${{ matrix.spec }}
+          name: e2e-catalyst-artifacts
           path: ./artifacts/
           retention-days: 7
