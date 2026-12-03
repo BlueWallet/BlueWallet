@@ -34,7 +34,7 @@ Catalyst deviations from the mobile steps:
 - Transaction and coin rows are single accessible buttons whose testID is not exposed; the purge cases count rows by their `Incoming Transaction` / `Outgoing Transaction` labels and the UTXO case finds a coin by the memo inside its row label.
 - The receive card is one accessible Copy button, so `BitcoinAmountText` and `CustomAmountDescriptionText` are not reachable; the watch-only case verifies amount and label through the copied BIP21 request instead. The `WalletsList` container is exposed beside its wallet cards rather than above them, so cards are located by their own testID. Swipe-to-hide-balance in Manage Wallets and swipe-to-second-output in batch send have no mouse equivalent; batch send removes the last (third) recipient twice instead, so the transaction pays the first two recipients plus change; the third one is never in it.
 - The amount `TextInput` is hidden from accessibility behind the `Enter amount` button, so unit-switching assertions read it back through `Edit › Select All`, `Edit › Copy` and the clipboard.
-- Editing the Electrum server in settings is Android-only in Detox and stays out here; the fields are only checked to exist.
+- Electrum settings checks the connection switch and opens Add Server to verify its fields, then closes the unedited sheet.
 
 ## Local run
 

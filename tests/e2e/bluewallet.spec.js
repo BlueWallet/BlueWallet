@@ -1,6 +1,7 @@
 import assert from 'assert';
 import * as bitcoin from 'bitcoinjs-lib';
 import { element, waitFor } from 'detox';
+import { hardcodedPeers } from '../../blue_modules/electrumServer';
 
 import {
   assertSecretsHidden,
@@ -41,8 +42,8 @@ console.warn = console.log = (...args) => {
  * this testsuite is for test cases that require no wallets to be present
  */
 describe('BlueWallet UI Tests - no wallets', () => {
-  // These cases deliberately avoid confirming a valid endpoint: they exercise
-  // the form and row controls without relying on a public Electrum server.
+  // Electrum cases use drafts, so they never save a server or depend on a
+  // public Electrum server answering successfully.
   async function openElectrumSettings() {
     await device.clearKeychain();
     await device.launchApp({
@@ -66,18 +67,39 @@ describe('BlueWallet UI Tests - no wallets', () => {
   }
 
   async function expectControlEnabled(id, enabled) {
-    await waitFor(element(by.id(id)))
-      .toExist()
-      .withTimeout(5000);
+    const control = electrumControl(id);
+    await waitFor(control).toExist().withTimeout(5000);
     // Detox exposes enabled through native attributes rather than a toBeEnabled
     // matcher. Wait for React Navigation's native header updates as well.
     let attributes;
     for (let attempt = 0; attempt < 20; attempt++) {
-      attributes = await element(by.id(id)).atIndex(0).getAttributes();
+      attributes = await control.atIndex(0).getAttributes();
       if (attributes.enabled === enabled) return;
       await sleep(250);
     }
     assert.strictEqual(attributes.enabled, enabled, `${id} should be ${enabled ? 'enabled' : 'disabled'}`);
+  }
+
+  function electrumControl(id) {
+    // Native toolbar buttons can lose their identifier on recent UIKit builds.
+    return element(device.getPlatform() === 'ios' && id === 'Confirm' ? by.label('Confirm') : by.id(id));
+  }
+
+  async function tapElectrumToolbarButton(label) {
+    const { frame, enabled } = await element(by.label(label)).atIndex(0).getAttributes();
+    assert.notStrictEqual(enabled, false, `${label} should be enabled`);
+    // UIKit glass is hit-testable but fails Detox's pixel-opacity check. Tap
+    // the button's reported screen frame rather than relying on that check.
+    await device.tap({ x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 }, false);
+  }
+
+  async function openElectrumForm() {
+    if (device.getPlatform() === 'ios') {
+      await tapElectrumToolbarButton('Add Server');
+    } else {
+      await element(by.id('add_electrum_server')).tap();
+    }
+    await waitForId('AddElectrumServerScrollView');
   }
 
   async function dismissElectrumKeyboard() {
@@ -115,17 +137,35 @@ describe('BlueWallet UI Tests - no wallets', () => {
 
   async function closeElectrumForm() {
     if (device.getPlatform() === 'ios') {
-      await element(by.id('NavigationCloseButton')).tap();
+      await tapElectrumToolbarButton('Close');
     } else {
       await device.pressBack();
     }
   }
 
+  async function firstSuggestedServer() {
+    // The connected endpoint is intentionally omitted from Suggested Servers.
+    // Pick an available row instead of assuming the default server is listed.
+    for (let attempt = 0; attempt < 20; attempt++) {
+      for (const server of hardcodedPeers) {
+        const row = element(by.id(`ElectrumServer-${server.host}-${server.ssl ?? server.tcp}`));
+        const exists = await row
+          .getAttributes()
+          .then(() => true)
+          .catch(() => false);
+        if (!exists) continue;
+        await waitFor(row).toBeVisible().whileElement(by.id('ElectrumSettingsScrollView')).scroll(250, 'down');
+        return server;
+      }
+      await sleep(250);
+    }
+    throw new Error('No suggested Electrum server row was available');
+  }
+
   it('electrum server form validates drafts and protects unsaved changes', async () => {
     try {
       await openElectrumSettings();
-      await element(by.id('add_electrum_server')).tap();
-      await waitForId('AddElectrumServerScrollView');
+      await openElectrumForm();
       await waitForId('HostInput');
       const confirmId = device.getPlatform() === 'ios' ? 'Confirm' : 'Save';
       await expectControlEnabled(confirmId, false);
@@ -194,8 +234,7 @@ describe('BlueWallet UI Tests - no wallets', () => {
         .not.toExist()
         .withTimeout(5000);
 
-      await element(by.id('add_electrum_server')).tap();
-      await waitForId('AddElectrumServerScrollView');
+      await openElectrumForm();
       await expectControlEnabled('HostInput', true);
       // Pasting a complete endpoint normalizes all fields and dismisses the
       // keyboard, including tab-separated server/port/protocol records.
@@ -237,6 +276,7 @@ describe('BlueWallet UI Tests - no wallets', () => {
     try {
       await openElectrumSettings();
       await expectControlEnabled('ElectrumConnectionEnabledSwitch', true);
+      await expect(element(by.text('Server Connection'))).toBeVisible();
       if (await getSwitchValue('ElectrumConnectionEnabledSwitch')) {
         await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
         await waitForSwitchValue('ElectrumConnectionEnabledSwitch', false);
@@ -249,19 +289,19 @@ describe('BlueWallet UI Tests - no wallets', () => {
         await element(by.id('ElectrumStayOffline')).tap();
       }
       await expect(element(by.id('ElectrumStayOffline'))).not.toExist();
+      await expect(element(by.text('Offline Mode'))).toBeVisible();
+      await expect(element(by.text('Connections and wallet updates are paused. Turn on Server Connection to go online.'))).toBeVisible();
       await expect(element(by.id('ElectrumServer-mainnet.foundationdevices.com-50002'))).not.toExist();
       await expectControlEnabled('ElectrumConnectionEnabledSwitch', true);
       await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
       await expectControlEnabled('ElectrumConnectionEnabledSwitch', true);
-      const serverId = 'ElectrumServer-mainnet.foundationdevices.com-50002';
-      const testId = 'TestElectrumServer-mainnet.foundationdevices.com-50002';
-      const copyId = 'CopyElectrumServer-mainnet.foundationdevices.com-50002';
-      await waitFor(element(by.id(serverId)))
-        .toBeVisible()
-        .whileElement(by.id('ElectrumSettingsScrollView'))
-        .scroll(300, 'down');
-      await element(by.text('mainnet.foundationdevices.com')).tap();
-      await waitForText('Make mainnet.foundationdevices.com:50002 your favorite server?');
+      const server = await firstSuggestedServer();
+      const suffix = `${server.host}-${server.ssl ?? server.tcp}`;
+      const serverId = `ElectrumServer-${suffix}`;
+      const testId = `TestElectrumServer-${suffix}`;
+      const copyId = `CopyElectrumServer-${suffix}`;
+      await element(by.text(server.host)).tap();
+      await waitForText(`Make ${server.host}:${server.ssl ?? server.tcp} your favorite server?`);
       await dismissAlertByText('Cancel');
       await expect(element(by.id(serverId))).toBeVisible();
       await element(by.id(serverId)).swipe('left', 'slow', 0.8);
@@ -404,20 +444,16 @@ describe('BlueWallet UI Tests - no wallets', () => {
     // With no favorite, Suggested Servers is expanded by default.
     await element(by.id('ElectrumSettings')).tap();
     await waitForId('ElectrumSettingsScrollView');
-    await waitFor(element(by.id('ElectrumServer-mainnet.foundationdevices.com-50002')))
-      .toExist()
-      .whileElement(by.id('ElectrumSettingsScrollView'))
-      .scroll(500, 'down');
+    await firstSuggestedServer();
 
     // Add Server is a separate form sheet on Apple platforms and a nested stack screen on Android.
-    await element(by.id('add_electrum_server')).tap();
-    await waitForId('AddElectrumServerScrollView');
+    await openElectrumForm();
     await waitForText('Server Address');
     await waitForText('Connection Type');
     await expect(element(by.id('SetServerAsFavoriteSwitch'))).toHaveToggleValue(true);
     await expectControlEnabled(device.getPlatform() === 'ios' ? 'Confirm' : 'Save', false);
     await expectControlEnabled('SetServerAsFavoriteSwitch', false);
-    await goBack();
+    await closeElectrumForm();
     await waitForId('ElectrumSettingsScrollView');
 
     await goBack();

@@ -176,12 +176,18 @@ catalystSuite('BlueWallet UI Tests - no wallets', test => {
       await waitForId(driver, 'EncyptedAndPasswordProtectedSwitch');
       await back(driver);
 
-      // network -> electrum server fields; editing the server is Android-only in Detox
+      // Server inputs live in the Add Server sheet, not the connection screen.
       await tapId(driver, 'NetworkSettings');
       await waitForId(driver, 'ElectrumSettings');
       await tapId(driver, 'ElectrumSettings');
+      await waitForId(driver, 'ElectrumConnectionEnabledSwitch');
+      await tapButtonWithLabel(driver, 'Add Server');
+      await waitForId(driver, 'HostInput');
       await waitForId(driver, 'PortInput');
       await waitForId(driver, 'SSLPortInput');
+      await back(driver); // close the unedited form without a discard prompt
+      await waitForIdGone(driver, 'AddElectrumServerScrollView');
+      await waitForId(driver, 'ElectrumConnectionEnabledSwitch');
       await back(driver);
       if (await driver.$('~NotificationSettings').isExisting()) {
         await tapId(driver, 'NotificationSettings');
