@@ -241,6 +241,12 @@ describe('Add Electrum Server behavior', () => {
     expect(announce).toHaveBeenCalledWith(expect.stringContaining('Connection refused on port 50001'), { queue: true });
     expect(screen.getByRole('header', { name: loc.settings.electrum_network_tip_title })).toBeTruthy();
     expect(screen.getByRole('header', { name: loc.settings.electrum_vpn_tip_title })).toBeTruthy();
+    // Compare visible content and input order without serializing input refs.
+    const renderedContent = JSON.stringify(screen.toJSON(), (key, value) => (key === 'props' ? { testID: value.testID } : value));
+    expect(renderedContent.indexOf('Connection refused on port 50001')).toBeLessThan(
+      renderedContent.indexOf(loc.settings.electrum_network_tip_title),
+    );
+    expect(renderedContent.indexOf(loc.settings.electrum_vpn_tip_title)).toBeLessThan(renderedContent.indexOf('HostInput'));
     fireEvent.changeText(screen.getByTestId('HostInput'), 'another.example');
     expect(screen.queryByText(loc.settings.electrum_network_tip_title)).toBeNull();
     expect(screen.queryByText(loc.settings.electrum_vpn_tip_title)).toBeNull();
@@ -545,6 +551,24 @@ describe('Electrum settings lifecycle', () => {
     await act(async () => listener('disconnected'));
     expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.value).toBe(false);
     expect(BlueElectrum.setDisabled).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['connected', false, loc.settings.electrum_connected_description],
+    ['connecting', false, loc.settings.electrum_connecting_description],
+    ['disconnected', false, loc.settings.electrum_disconnected_description],
+    ['disabled', true, loc.settings.electrum_offline_description],
+  ] as const)('explains the %s state without changing the switch label', async (connection, offline, description) => {
+    mockIsElectrumDisabled = offline;
+    jest.mocked(BlueElectrum.getConnectionState).mockReturnValue(connection);
+    const screen = render(<ElectrumSettings />);
+    await waitFor(() => expect(screen.getByTestId('ElectrumConnectionEnabledSwitch').props.switch.disabled).toBe(false));
+    const control = screen.getByTestId('ElectrumConnectionEnabledSwitch');
+    expect(control.props.title).toBe(loc.settings.electrum_server_connection);
+    expect(control.props.switch.value).toBe(connection === 'connected');
+    expect(control.props.switch.accessibilityLabel).toContain(control.props.subtitle);
+    expect(screen.getByText(description)).toBeTruthy();
+    expect(Boolean(screen.queryByTestId('ElectrumStayOffline'))).toBe(!offline && connection !== 'connected');
   });
 
   it.each(['connecting', 'disconnected'] as const)('can explicitly stay offline while %s', async connection => {
