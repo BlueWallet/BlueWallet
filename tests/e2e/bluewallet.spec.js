@@ -44,11 +44,11 @@ console.warn = console.log = (...args) => {
 describe('BlueWallet UI Tests - no wallets', () => {
   // Electrum cases use drafts, so they never save a server or depend on a
   // public Electrum server answering successfully.
-  async function openElectrumSettings() {
+  async function openElectrumSettings(permissions = {}) {
     await device.clearKeychain();
     await device.launchApp({
       delete: true,
-      permissions: { notifications: 'YES' },
+      permissions: { notifications: 'YES', ...permissions },
       launchArgs: { detoxEnableSynchronization: 0 },
     });
     await device.disableSynchronization();
@@ -1322,8 +1322,24 @@ describe('BlueWallet UI Tests - no wallets', () => {
     if (process.env.CI) {
       if (require('fs').existsSync(lockFile)) return console.warn('skipping', JSON.stringify('t8'), 'as it previously passed on Travis');
     }
-    await device.clearKeychain();
-    await device.launchApp({ delete: true, permissions: { notifications: 'YES', camera: 'YES' } }); // reinstalling the app just for any case to clean up app's storage
+    // QR parsing and wallet selection do not require a live custodial account.
+    // Offline import prevents an unavailable public LNDHub from breaking routing coverage.
+    await openElectrumSettings({ camera: 'YES' });
+    await expectControlEnabled('ElectrumConnectionEnabledSwitch', true);
+    if (await getSwitchValue('ElectrumConnectionEnabledSwitch')) {
+      await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
+    } else if (
+      await element(by.id('ElectrumStayOffline'))
+        .getAttributes()
+        .then(() => true)
+        .catch(() => false)
+    ) {
+      await element(by.id('ElectrumStayOffline')).tap();
+    }
+    await waitForText('Offline Mode');
+    await goBack();
+    await goBack();
+    await goBack();
     await waitForId('WalletsList');
 
     await helperCreateWallet();
@@ -1344,11 +1360,11 @@ describe('BlueWallet UI Tests - no wallets', () => {
     await tapAndTapAgainIfElementIsNotVisible('CreateAWallet', 'ImportWallet');
     await element(by.id('ImportWallet')).tap();
     await element(by.id('ScanImport')).tap();
-    await scanText('lndhub://a3b4c9109408a043d1ea:ec5a888596b2c45729d1@https://kek.lol');
+    await scanText('lndhub://test-login:test-password@https://lndhub.invalid');
     await waitForText('OK', 30_000); // waiting for wallet import
     await element(by.text('OK')).tap();
-
-    // imported
+    await waitForId('WalletsList');
+    await waitForId('Imported Lightning');
 
     await tapAndTapAgainIfElementIsNotVisible('HomeScreenScanButton', 'ScanQrBackdoorButton');
     await scanText(
