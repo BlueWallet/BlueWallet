@@ -465,7 +465,8 @@ catalystSuite('BlueWallet UI Tests - no wallets', test => {
     CASE_TIMEOUT,
   );
 
-  test(
+  // skipped: depends on kek.lol LndHub which is offline
+  test.skip(
     'can create wallet, and use main screen SCAN button to scan address',
     async driver => {
       const lightningInvoice =

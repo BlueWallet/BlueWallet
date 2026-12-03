@@ -1016,7 +1016,9 @@ describe('BlueWallet UI Tests - no wallets', () => {
     process.env.CI && require('fs').writeFileSync(lockFile, '1');
   });
 
-  it('can create wallet, and use main screen SCAN button to scan address', async () => {
+  // skipped: depends on kek.lol LndHub which is offline
+  // eslint-disable-next-line jest/no-disabled-tests
+  it.skip('can create wallet, and use main screen SCAN button to scan address', async () => {
     const lockFile = '/tmp/travislock.' + hashIt('t8');
     if (process.env.CI) {
       if (require('fs').existsSync(lockFile)) return console.warn('skipping', JSON.stringify('t8'), 'as it previously passed on Travis');
