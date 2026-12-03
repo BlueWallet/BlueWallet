@@ -8,6 +8,7 @@ import useCompanionListeners from '../../hooks/useCompanionListeners';
 import type { OpenURLEvent } from '../../helpers/sharedImage';
 
 let mockSharedImageHandler: (event: OpenURLEvent) => Promise<void>;
+const mockLinkTo = jest.fn();
 const mockStorage = {
   wallets: [],
   walletsInitialized: true,
@@ -22,6 +23,7 @@ jest.mock('../../hooks/context/useSettings', () => ({
 }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: jest.fn() }),
+  useLinkTo: () => mockLinkTo,
 }));
 jest.mock('../../NavigationService', () => ({
   navigationRef: { navigate: jest.fn() },
@@ -108,6 +110,17 @@ it('decodes and routes shared images, then deletes the App Group copy', async ()
     expect.objectContaining({ preferredWalletID: 'current-wallet' }),
   );
   expect(RNFS.unlink).toHaveBeenCalledWith('/AppGroup/shared-images/qr code.png');
+});
+
+it('routes an Electrum QR image through linking and still deletes the shared copy', async () => {
+  jest.mocked(readQRCodeFromImageFile).mockResolvedValueOnce('bluewallet:setelectrumserver?server=node.example%3A50002%3As');
+  renderHook(() => useCompanionListeners());
+  await act(async () => {
+    await mockSharedImageHandler({ url: 'file:///AppGroup/shared-images/server.png', sharedImage: true });
+  });
+  expect(mockLinkTo).toHaveBeenCalledWith('/electrum-settings?server=node.example%3A50002%3As');
+  expect(DeeplinkSchemaMatch.navigationRouteFor).not.toHaveBeenCalled();
+  expect(RNFS.unlink).toHaveBeenCalledWith('/AppGroup/shared-images/server.png');
 });
 
 it.each(['decode', 'route'])('deletes a shared copy when %s fails', async stage => {

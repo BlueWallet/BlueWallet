@@ -1,16 +1,19 @@
 import React from 'react';
-import { View, StyleSheet, ViewStyle } from 'react-native';
+import { View, StyleSheet, ViewStyle, Pressable } from 'react-native';
+import Ionicons from '@react-native-vector-icons/ionicons';
 import { useTheme } from './themes';
 import BlueText from './BlueText';
+import loc from '../loc';
 interface TipBoxProps {
   number?: string;
   title?: string;
   description?: string;
   additionalDescription?: string;
   containerStyle?: ViewStyle;
+  onDismiss?: () => void;
 }
 
-const TipBox: React.FC<TipBoxProps> = ({ number, title, description, additionalDescription, containerStyle }) => {
+const TipBox: React.FC<TipBoxProps> = ({ number, title, description, additionalDescription, containerStyle, onDismiss }) => {
   const { colors } = useTheme();
   const stylesHook = StyleSheet.create({
     tipBox: {
@@ -23,7 +26,7 @@ const TipBox: React.FC<TipBoxProps> = ({ number, title, description, additionalD
     tipHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      marginBottom: number || title ? 16 : 0,
+      marginBottom: number || title || onDismiss ? 16 : 0,
     },
     tipHeaderText: {
       marginLeft: 4,
@@ -36,7 +39,7 @@ const TipBox: React.FC<TipBoxProps> = ({ number, title, description, additionalD
 
   return (
     <View style={stylesHook.tipBox}>
-      {(number || title) && (
+      {(number || title || onDismiss) && (
         <View style={stylesHook.tipHeader}>
           {number && (
             <View style={styles.vaultKeyCircle}>
@@ -44,9 +47,19 @@ const TipBox: React.FC<TipBoxProps> = ({ number, title, description, additionalD
             </View>
           )}
           {title && (
-            <BlueText bold style={stylesHook.tipHeaderText}>
+            <BlueText bold accessibilityRole="header" style={stylesHook.tipHeaderText}>
               {title}
             </BlueText>
+          )}
+          {onDismiss && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={title ? `${loc._.close}: ${title}` : loc._.close}
+              onPress={onDismiss}
+              style={styles.closeButton}
+            >
+              <Ionicons accessible={false} name="close" size={22} color={colors.foregroundColor} />
+            </Pressable>
           )}
         </View>
       )}
@@ -57,6 +70,7 @@ const TipBox: React.FC<TipBoxProps> = ({ number, title, description, additionalD
 };
 
 const styles = StyleSheet.create({
+  closeButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', marginLeft: 'auto' },
   vaultKeyCircle: {
     width: 32,
     height: 32,

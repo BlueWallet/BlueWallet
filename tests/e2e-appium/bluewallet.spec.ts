@@ -176,12 +176,18 @@ catalystSuite('BlueWallet UI Tests - no wallets', test => {
       await waitForId(driver, 'EncyptedAndPasswordProtectedSwitch');
       await back(driver);
 
-      // network -> electrum server fields; editing the server is Android-only in Detox
+      // Server inputs live in the Add Server sheet, not the connection screen.
       await tapId(driver, 'NetworkSettings');
       await waitForId(driver, 'ElectrumSettings');
       await tapId(driver, 'ElectrumSettings');
+      await waitForId(driver, 'ElectrumConnectionEnabledSwitch');
+      await tapButtonWithLabel(driver, 'Add Server');
+      await waitForId(driver, 'HostInput');
       await waitForId(driver, 'PortInput');
       await waitForId(driver, 'SSLPortInput');
+      await back(driver); // close the unedited form without a discard prompt
+      await waitForIdGone(driver, 'AddElectrumServerScrollView');
+      await waitForId(driver, 'ElectrumConnectionEnabledSwitch');
       await back(driver);
       if (await driver.$('~NotificationSettings').isExisting()) {
         await tapId(driver, 'NotificationSettings');
@@ -479,6 +485,22 @@ catalystSuite('BlueWallet UI Tests - no wallets', test => {
         await scanText(driver, payload);
       };
 
+      // This case tests routing, not a public LNDHub account's availability.
+      await openSettings(driver);
+      await tapId(driver, 'NetworkSettings');
+      await tapId(driver, 'ElectrumSettings');
+      await waitForId(driver, 'ElectrumConnectionEnabledSwitch');
+      const connectionValue = String(await driver.$('~ElectrumConnectionEnabledSwitch').getAttribute('value'));
+      if (connectionValue === '1' || connectionValue === 'true') {
+        await tapId(driver, 'ElectrumConnectionEnabledSwitch');
+      } else if (await driver.$('~ElectrumStayOffline').isExisting()) {
+        await tapId(driver, 'ElectrumStayOffline');
+      }
+      await waitForText(driver, 'Offline Mode');
+      await back(driver);
+      await back(driver);
+      await back(driver);
+
       await createWallet(driver);
       await homeScan('bitcoin:bc1qzrtn3xwlunlrm0n0uu23lr00gmdx4lnlavdy75');
       await waitForText(driver, 'bc1qzrtn3xwlunlrm0n0uu23lr00gmdx4lnlavdy75');
@@ -487,7 +509,7 @@ catalystSuite('BlueWallet UI Tests - no wallets', test => {
       await relaunch(driver);
       await selectMenuItem(driver, 'File', 'Import wallet');
       await tapId(driver, 'ScanImport');
-      await scanText(driver, 'lndhub://a3b4c9109408a043d1ea:ec5a888596b2c45729d1@https://kek.lol');
+      await scanText(driver, 'lndhub://test-login:test-password@https://lndhub.invalid');
       await tapButtonWithLabel(driver, 'OK', 90_000);
       await waitForId(driver, 'Imported Lightning');
 

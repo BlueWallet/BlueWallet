@@ -15,6 +15,7 @@ const mockNavigation = {
   pop: jest.fn(),
 };
 const mockDispatch = jest.fn();
+const mockLinkTo = jest.fn();
 let mockRouteParams: {
   lnurl?: string;
   walletID?: string;
@@ -27,6 +28,7 @@ jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useRoute: () => ({ name: 'LnurlAuth', params: mockRouteParams }),
   useNavigation: () => mockNavigation,
+  useLinkTo: () => mockLinkTo,
   useLocale: () => ({ direction: 'ltr' }),
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
 }));
