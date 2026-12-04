@@ -3,8 +3,10 @@ import { act, fireEvent, render } from '@testing-library/react-native';
 import ClipboardDetected from '../../screen/ClipboardDetected';
 import DeeplinkSchemaMatch from '../../class/deeplink-schema-match';
 import { navigationRef } from '../../NavigationService';
+import { setLastSeenClipboardHash } from '../../blue_modules/clipboard';
 
 const goBack = jest.fn();
+let mockParams = { payload: 'bitcoin:test-address', contentHash: 'test-hash' };
 jest.mock('../../blue_modules/hapticFeedback', () => ({
   ...jest.requireActual('../../blue_modules/hapticFeedback'),
   __esModule: true,
@@ -12,7 +14,7 @@ jest.mock('../../blue_modules/hapticFeedback', () => ({
 }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ goBack }),
-  useRoute: () => ({ params: { payload: 'bitcoin:test-address', contentHash: 'test-hash' } }),
+  useRoute: () => ({ params: mockParams }),
   useFocusEffect: () => {},
 }));
 jest.mock('../../NavigationService', () => ({ navigationRef: { navigate: jest.fn() }, getCurrentWalletID: jest.fn() }));
@@ -22,6 +24,7 @@ jest.mock('../../class/deeplink-schema-match', () => ({
 }));
 jest.mock('../../blue_modules/clipboard', () => ({
   setLastSeenClipboardHash: jest.fn(async () => {}),
+  CLIPBOARD_SHEET_VISIBLE_MIN_HEIGHT: 80,
   setClipboardSheetFocused: jest.fn(),
 }));
 jest.mock('../../hooks/context/useStorage', () => ({ useStorage: () => ({ wallets: [] }) }));
@@ -45,4 +48,14 @@ it('routes the clipboard payment after the sheet has been popped and unmounted',
   act(() => frames.shift()!(16));
   expect(navigationRef.navigate).toHaveBeenCalledWith('SendDetailsRoot', { address: 'test-address' });
   frameSpy.mockRestore();
+});
+
+it('remembers updated clipboard content while the sheet is visible', () => {
+  mockParams = { payload: 'bitcoin:first', contentHash: 'first-hash' };
+  const screen = render(<ClipboardDetected />);
+  fireEvent(screen.getByTestId('ClipboardDetectedScreen'), 'layout', { nativeEvent: { layout: { height: 300 } } });
+  expect(setLastSeenClipboardHash).toHaveBeenCalledWith('first-hash');
+  mockParams = { payload: 'bitcoin:second', contentHash: 'second-hash' };
+  screen.rerender(<ClipboardDetected />);
+  expect(setLastSeenClipboardHash).toHaveBeenCalledWith('second-hash');
 });
