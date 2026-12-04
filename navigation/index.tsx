@@ -17,6 +17,7 @@ import ViewEditMultisigProvideMnemonicsSheet from '../screen/wallets/ViewEditMul
 import ViewEditMultisigShareCosignerSheet from '../screen/wallets/ViewEditMultisigShareCosignerSheet';
 import ClipboardDetected from '../screen/ClipboardDetected';
 import { navigationGuardRouter } from './navigationGuard';
+import { getClipboardDetectedRouteId } from './clipboardDetectedRoute';
 import AppShortcut from '../screen/AppShortcut';
 import { isIOS26OrHigher } from '../blue_modules/environment';
 import { WatchOnlyWallet } from '../class/wallets/watch-only-wallet';
@@ -259,6 +260,7 @@ const MainRoot = () => {
           <DetailViewStack.Screen
             name="ClipboardDetected"
             component={ClipboardDetected}
+            getId={getClipboardDetectedRouteId}
             options={navigationStyle({
               presentation: 'formSheet',
               sheetAllowedDetents: [0.45],
