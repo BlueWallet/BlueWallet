@@ -963,24 +963,24 @@ describe('BlueWallet UI Tests - no wallets', () => {
     await element(by.id('ImportWallet')).tap();
     await element(by.id('MnemonicInput')).typeText('zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong');
     await tapIfTextPresent('Done');
-    await element(by.id('HeaderMenuButton')).tap();
-    // Detox does not wait for the iOS 26.4+ menu morph animation: poll instead of a one-shot expect (#9045).
-    await waitFor(element(by.text('Search accounts')))
+    await expect(element(by.id('ImportPassphraseInput'))).not.toExist();
+    await tapHeaderMenuItem('Passphrase');
+    await waitFor(element(by.id('ImportPassphraseInput')))
+      .toExist()
+      .withTimeout(10000);
+    await waitFor(element(by.id('ImportPassphraseInput')))
+      .toBeFocused()
+      .withTimeout(10000);
+    await tapHeaderMenuItem('Passphrase');
+    await expect(element(by.id('ImportPassphraseInput'))).not.toExist();
+    await tapHeaderMenuItem('Passphrase');
+    await waitFor(element(by.id('ImportPassphraseInput')))
       .toBeVisible()
       .withTimeout(10000);
-    await element(by.text('Passphrase')).tap();
+    await element(by.id('ImportPassphraseInput')).replaceText('detox test passphrase');
+    await element(by.id('ImportPassphraseInput')).tapReturnKey();
+    await waitForKeyboardToClose();
     await element(by.id('DoImport')).tap();
-
-    // cancel import and start over
-    await waitFor(element(by.text('Cancel')))
-      .toBeVisible()
-      .withTimeout(10000);
-    await element(by.text('Cancel')).tap();
-    await element(by.id('DoImport')).tap();
-    await waitFor(element(by.text('OK')))
-      .toBeVisible()
-      .withTimeout(10000);
-    await element(by.text('OK')).tap();
 
     // wait for discovery to be completed
     await waitFor(element(by.text("m/84'/0'/0'")))

@@ -82,6 +82,7 @@ const startImport = (
   onProgress: (name: string) => void,
   onWallet: (wallet: TWallet) => void,
   onPassword: (title: string, text: string) => Promise<string>,
+  passphrase?: string,
 ): TImport => {
   // state
   let promiseResolve: (arg: TStatus) => void;
@@ -172,7 +173,7 @@ const startImport = (
     const hd = new HDSegwitBech32Wallet();
     hd.setSecret(text);
     if (askPassphrase && hd.validateMnemonic()) {
-      password = await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message);
+      password = passphrase ?? (await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message));
     }
 
     // AEZEED password needs to be correct
@@ -191,7 +192,7 @@ const startImport = (
       s1.setSecret(text);
 
       if (s1.validateMnemonic()) {
-        password = await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message);
+        password = passphrase ?? (await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message));
       }
     }
 
@@ -199,14 +200,14 @@ const startImport = (
     const electrum1 = new HDSegwitElectrumSeedP2WPKHWallet();
     electrum1.setSecret(text);
     if (askPassphrase && electrum1.validateMnemonic()) {
-      password = await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message);
+      password = passphrase ?? (await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message));
     }
 
     // ELECTRUM legacy wallet password is optinal
     const electrum2 = new HDLegacyElectrumSeedP2PKHWallet();
     electrum2.setSecret(text);
     if (askPassphrase && electrum2.validateMnemonic()) {
-      password = await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message);
+      password = passphrase ?? (await onPassword(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message));
     }
 
     // is it bip38 encrypted

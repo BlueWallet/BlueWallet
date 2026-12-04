@@ -20,6 +20,7 @@ import { useScreenProtect } from '../../hooks/useScreenProtect';
 import SafeAreaScrollView from '../../components/SafeAreaScrollView';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
 import { getImportWalletSuggestions, getWordFragmentAtCursor, replaceWordFragment } from '../../blue_modules/bip39WordSuggestions';
+import { SettingsListItem, SettingsSection, settingsCardContent } from '../../components/SettingsSection';
 
 type RouteProps = RouteProp<AddWalletStackParamList, 'ImportWallet'>;
 type NavigationProps = NativeStackNavigationProp<AddWalletStackParamList, 'ImportWallet'>;
@@ -42,11 +43,13 @@ const ImportWallet = () => {
   const selectionRef = useRef({ start: label.length, end: label.length });
   const speedBackdoorTapCountRef = useRef(0);
   const inputRef = useRef<TextInput>(null);
-  const askPassphraseMenuState = route.params?.askPassphraseMenuState ?? false;
+  const askPassphrase = route.params?.askPassphraseMenuState ?? false;
+  const [passphrase, setPassphrase] = useState('');
   const searchAccountsMenuState = route.params?.searchAccountsMenuState ?? false;
   const clearClipboardMenuState = route.params?.clearClipboardMenuState ?? true;
   const { isPrivacyBlurEnabled } = useSettings();
   const { enableScreenProtect, disableScreenProtect } = useScreenProtect();
+
   const styles = StyleSheet.create({
     screen: {
       flex: 1,
@@ -68,6 +71,18 @@ const ImportWallet = () => {
       flexGrow: 0,
       flexShrink: 0,
       minHeight: 180,
+    },
+    passphraseSection: {
+      marginBottom: 0,
+    },
+    passphraseInput: {
+      color: colors.foregroundColor,
+      borderColor: colors.alternativeTextColor,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: 8,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 16,
     },
   });
 
@@ -157,12 +172,13 @@ const ImportWallet = () => {
 
       navigation.navigate('ImportWalletDiscovery', {
         importText: text,
-        askPassphrase: askPassphraseMenuState,
+        askPassphrase,
+        passphrase: askPassphrase ? passphrase : undefined,
         searchAccounts: searchAccountsMenuState,
       });
     },
 
-    [askPassphraseMenuState, clearClipboardMenuState, navigation, searchAccountsMenuState],
+    [askPassphrase, passphrase, clearClipboardMenuState, navigation, searchAccountsMenuState],
   );
 
   const handleImport = useCallback(() => {
@@ -178,9 +194,9 @@ const ImportWallet = () => {
       // no objects here, only strings
       const newValue: string = typeof value !== 'string' ? value.data + '' : value;
       commitImportText(newValue, newValue.length);
-      setTimeout(() => importMnemonic(newValue), 500);
+      if (!askPassphrase) setTimeout(() => importMnemonic(newValue), 500);
     },
-    [commitImportText, importMnemonic],
+    [askPassphrase, commitImportText, importMnemonic],
   );
 
   useEffect(() => {
@@ -248,6 +264,32 @@ const ImportWallet = () => {
         />
       </InputClearPasteOverlay>
       <BlueSpacing20 />
+      {askPassphrase && (
+        <>
+          <SettingsSection containerStyle={styles.passphraseSection}>
+            <SettingsListItem
+              title={loc.wallets.import_passphrase}
+              subtitle={loc.wallets.import_passphrase_message}
+              subtitleNumberOfLines={0}
+              iconName="key"
+            />
+            <View style={settingsCardContent}>
+              <TextInput
+                autoFocus
+                value={passphrase}
+                onChangeText={setPassphrase}
+                accessibilityLabel={loc.wallets.import_passphrase}
+                testID="ImportPassphraseInput"
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={styles.passphraseInput}
+              />
+            </View>
+          </SettingsSection>
+          <BlueSpacing20 />
+        </>
+      )}
       <View style={styles.center}>
         <Button disabled={importText.trim().length === 0} title={loc.wallets.import_do_import} testID="DoImport" onPress={handleImport} />
       </View>
