@@ -95,11 +95,12 @@ const useFullBalance = async (driver: Driver) => {
 // query take seconds: the batch send case alone issues about 400 of them (39074592848).
 const CASE_TIMEOUT = 35 * 60_000;
 
-catalystSuite('BlueWallet UI Tests - import BIP84 wallet', test => {
+// The funded wallet is imported once per file, as in the Detox `beforeAll`; every case then opens it.
+catalystSuite('BlueWallet UI Tests - import BIP84 wallet', { setup: importFundedWallet }, test => {
   test(
     'can create a transaction; can scanQR with bip21; can switch units',
     async driver => {
-      await importFundedWallet(driver);
+      await openWallet(driver, FUNDED_LABEL);
       await send(driver);
       await replaceId(driver, 'AddressInput', recipient);
       await replaceAmount(driver, '0.0001');
@@ -174,7 +175,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', test => {
   test(
     'can batch send',
     async driver => {
-      await importFundedWallet(driver);
+      await openWallet(driver, FUNDED_LABEL);
       await send(driver);
       await replaceId(driver, 'AddressInput', recipient2);
       await replaceAmount(driver, '0.0001');
@@ -215,7 +216,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', test => {
   test(
     'can sendMAX',
     async driver => {
-      await importFundedWallet(driver);
+      await openWallet(driver, FUNDED_LABEL);
       await send(driver);
       await setCustomFeeRate(driver, 2);
 
@@ -244,7 +245,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', test => {
   test(
     'can cosign psbt',
     async driver => {
-      await importFundedWallet(driver);
+      await openWallet(driver, FUNDED_LABEL);
       await send(driver);
       await tapHeaderMenuItem(driver, 'Sign a transaction');
       // 1 input, 2 outputs. wallet can fully sign this tx
@@ -280,7 +281,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', test => {
         await waitForText(driver, 'Add Contact');
       };
 
-      await importFundedWallet(driver);
+      await openWallet(driver, FUNDED_LABEL);
       await walletDetails(driver, FUNDED_LABEL);
       await scrollDownToId(driver, 'WalletDetailsScroll', 'BIP47Switch');
       if ((await getText(driver, 'BIP47Switch')) !== '1') {
@@ -350,7 +351,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', test => {
   test(
     'can do basic wallet-details operations',
     async driver => {
-      await importFundedWallet(driver);
+      await openWallet(driver, FUNDED_LABEL);
       await walletDetails(driver, FUNDED_LABEL);
 
       // rename and rename back
@@ -395,7 +396,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', test => {
   test(
     'should handle URL successfully',
     async driver => {
-      await importFundedWallet(driver);
+      await openWallet(driver, FUNDED_LABEL);
       // Explicit target prevents Launch Services from opening an installed production wallet.
       await driver.execute('macos: deepLink', {
         url: 'bitcoin:BC1QH6TF004TY7Z7UN2V5NTU4MKF630545GVHS45U7?amount=0.0001&label=Yo',
@@ -413,7 +414,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', test => {
   test(
     'can manage UTXO',
     async driver => {
-      await importFundedWallet(driver);
+      await openWallet(driver, FUNDED_LABEL);
       const txid = '8b0ab2c7196312e021e0d3dc73f801693826428782970763df6134457bd2ec20';
 
       // note on the 0.00069909 transaction
@@ -488,7 +489,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', test => {
   test(
     'can purge txs and balance, then refetch data from tx list screen and see data on screen update',
     async driver => {
-      await importFundedWallet(driver);
+      await openWallet(driver, FUNDED_LABEL);
       await purge(driver);
       // View › Refresh is the desktop pull-to-refresh.
       await selectMenuItem(driver, 'View', 'Refresh');
@@ -502,7 +503,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', test => {
   test(
     'can purge txs and balance, then restart the app and witness it to refetch tx list screen and balance',
     async driver => {
-      await importFundedWallet(driver);
+      await openWallet(driver, FUNDED_LABEL);
       await purge(driver);
       await relaunch(driver);
       await openWallet(driver, FUNDED_LABEL);
