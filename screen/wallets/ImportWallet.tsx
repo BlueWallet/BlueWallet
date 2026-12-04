@@ -43,7 +43,6 @@ const ImportWallet = () => {
   const selectionRef = useRef({ start: label.length, end: label.length });
   const speedBackdoorTapCountRef = useRef(0);
   const inputRef = useRef<TextInput>(null);
-  const passphraseInputRef = useRef<TextInput>(null);
   const askPassphrase = route.params?.askPassphraseMenuState ?? false;
   const [passphrase, setPassphrase] = useState('');
   const searchAccountsMenuState = route.params?.searchAccountsMenuState ?? false;
@@ -51,14 +50,6 @@ const ImportWallet = () => {
   const { isPrivacyBlurEnabled } = useSettings();
   const { enableScreenProtect, disableScreenProtect } = useScreenProtect();
 
-  useEffect(() => {
-    if (!askPassphrase) return;
-    // Let the native header menu finish dismissing before opening the keyboard.
-    const focusTimer = setTimeout(() => {
-      if (navigation.isFocused()) passphraseInputRef.current?.focus();
-    }, 500);
-    return () => clearTimeout(focusTimer);
-  }, [askPassphrase, navigation]);
   const styles = StyleSheet.create({
     screen: {
       flex: 1,
@@ -284,7 +275,7 @@ const ImportWallet = () => {
             />
             <View style={settingsCardContent}>
               <TextInput
-                ref={passphraseInputRef}
+                autoFocus
                 value={passphrase}
                 onChangeText={setPassphrase}
                 accessibilityLabel={loc.wallets.import_passphrase}
