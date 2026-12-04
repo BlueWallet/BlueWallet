@@ -5,8 +5,10 @@ import Animated, {
   Extrapolation,
   FadeIn,
   SharedValue,
+  cancelAnimation,
   interpolate,
   interpolateColor,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
@@ -182,21 +184,19 @@ const MultipleStepsListItem = (props: MultipleStepsListItemProps) => {
   // does not depend on animated props surviving later re-renders (on Fabric they can be dropped, leaving the circle
   // empty and the pill grey while the title is already green).
   const [isCheckAnimating, setIsCheckAnimating] = useState(false);
-  const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     if (checked !== wasChecked.current) {
       setIsCheckAnimating(true);
-      checkedProgress.value = withTiming(checked ? 1 : 0, CHECKED_TRANSITION);
-      clearTimeout(settleTimer.current);
-      settleTimer.current = setTimeout(() => setIsCheckAnimating(false), CHECKED_TRANSITION.duration);
+      checkedProgress.value = withTiming(checked ? 1 : 0, CHECKED_TRANSITION, finished => {
+        if (finished) runOnJS(setIsCheckAnimating)(false);
+      });
     } else {
       checkedProgress.value = checked ? 1 : 0;
     }
     wasChecked.current = checked;
+    return () => cancelAnimation(checkedProgress);
   }, [checked, checkedProgress]);
-
-  useEffect(() => () => clearTimeout(settleTimer.current), []);
 
   const vaultKeyTitleStyle = useAnimatedStyle(() => ({
     color: interpolateColor(checkedProgress.value, [0, 1], [colors.alternativeTextColor, colors.msSuccessBG]),
