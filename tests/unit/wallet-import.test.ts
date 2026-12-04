@@ -6,6 +6,28 @@ import { SegwitBech32Wallet } from '../../class/wallets/segwit-bech32-wallet';
 import { SegwitP2SHWallet } from '../../class/wallets/segwit-p2sh-wallet';
 import { TaprootWallet } from '../../class/wallets/taproot-wallet';
 import { TWallet } from '../../class/wallets/types';
+import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-wallet';
+
+describe('startImport: supplied passphrase', () => {
+  it.each(['secret', ''])('uses the supplied passphrase without prompting', async passphrase => {
+    const onPassword = jest.fn(async () => 'unexpected');
+    const { promise } = startImport(
+      'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
+      true,
+      false,
+      true,
+      () => {},
+      () => {},
+      onPassword,
+      passphrase,
+    );
+    const result = await promise;
+    const wallet = result.wallets.find(w => w instanceof HDSegwitBech32Wallet) as HDSegwitBech32Wallet;
+    expect(wallet).toBeDefined();
+    expect(wallet.getPassphrase() || '').toBe(passphrase);
+    expect(onPassword).not.toHaveBeenCalled();
+  });
+});
 
 describe('validateBip32', () => {
   it('requires an m/ prefix so bip174 does not drop the first path level', () => {

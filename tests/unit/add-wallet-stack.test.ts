@@ -15,7 +15,7 @@ jest.mock('../../typings/CommonToolTipActions', () => ({
 }));
 
 describe('createImportWalletOptions', () => {
-  it('dismisses the keyboard before toggling ImportWallet menu state', () => {
+  it('dismisses the keyboard before toggling the passphrase option', () => {
     const dismissSpy = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
     const setParams = jest.fn();
     const options = createImportWalletOptions({

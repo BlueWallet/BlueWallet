@@ -45,6 +45,7 @@ export type AddWalletStackParamList = {
   ImportWalletDiscovery: {
     importText: string;
     askPassphrase: boolean;
+    passphrase?: string;
     searchAccounts: boolean;
   };
   ImportSpeed: undefined;
