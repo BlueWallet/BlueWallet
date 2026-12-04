@@ -155,10 +155,6 @@ const UnlockWith: React.FC = () => {
     return new Promise(resolve => {
       passwordResolveRef.current = resolve;
       dispatch({ type: SET_SHOW_PASSWORD_INPUT, payload: true });
-      // Focus the input after a delay to ensure it's fully rendered
-      setTimeout(() => {
-        passwordInputRef.current?.focus();
-      }, 300);
     });
   }, []);
 
@@ -248,6 +244,7 @@ const UnlockWith: React.FC = () => {
         <View style={styles.passwordContainer}>
           <PasswordInput
             ref={passwordInputRef}
+            autoFocus
             onSubmit={handlePasswordSubmit}
             placeholder={loc._.enter_password}
             disabled={state.isAuthenticating}

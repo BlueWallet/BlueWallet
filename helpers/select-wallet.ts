@@ -17,7 +17,7 @@ import { SelectWalletParams } from '../navigation/SendDetailsStackParamList';
  */
 
 export default function (
-  navigation: Pick<NavigationProp<ParamListBase>, 'goBack' | 'navigate'>,
+  navigation: Pick<NavigationProp<ParamListBase>, 'goBack' | 'navigate' | 'addListener'>,
   currentScreenName: string,
   chainType: Chain | null,
   availableWallets?: TWallet[],
@@ -34,7 +34,10 @@ export default function (
     params.onWalletSelect = function (selectedWallet: TWallet) {
       if (!selectedWallet) return;
 
-      setTimeout(() => resolve(selectedWallet), 100);
+      const unsubscribe = navigation.addListener('focus', () => {
+        unsubscribe();
+        resolve(selectedWallet);
+      });
       navigation.goBack();
     };
 
