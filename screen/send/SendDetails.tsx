@@ -28,6 +28,7 @@ import {
 import RNFS from 'react-native-fs';
 import { btcToSatoshi, fiatToBTC } from '../../blue_modules/currency';
 import * as fs from '../../blue_modules/fs';
+import A from '../../blue_modules/analytics';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import { nativeSendDetailsAction } from '../../blue_modules/menuActions';
 import BlueText from '../../components/BlueText';
@@ -549,6 +550,7 @@ const SendDetails = () => {
 
   const createTransaction = async () => {
     assert(wallet, 'Internal error: wallet is not set');
+    A.leaveBreadcrumb('Send: validation started');
     Keyboard.dismiss();
     setIsLoading(true);
     const requestedSatPerByte = feeRate;
@@ -610,6 +612,7 @@ const SendDetails = () => {
       }
 
       if (error) {
+        A.leaveBreadcrumb('Send: validation failed');
         // Scroll to the recipient that caused the error with animation
         scrollView.current?.scrollToIndex({ index, animated: true });
         setIsLoading(false);
@@ -625,9 +628,12 @@ const SendDetails = () => {
       }
     }
 
+    A.leaveBreadcrumb('Send: validation completed');
     try {
       await createPsbtTransaction();
+      A.leaveBreadcrumb('Send: transaction creation completed');
     } catch (Err) {
+      A.leaveBreadcrumb('Send: transaction creation failed');
       setIsLoading(false);
       presentAlert({ title: loc.errors.error, message: errorMessage(Err) });
       console.log(Err);

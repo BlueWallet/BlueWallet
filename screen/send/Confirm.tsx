@@ -15,6 +15,7 @@ import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/h
 import SafeArea from '../../components/SafeArea';
 import { satoshiToBTC, satoshiToLocalCurrency } from '../../blue_modules/currency';
 import * as BlueElectrum from '../../blue_modules/BlueElectrum';
+import A from '../../blue_modules/analytics';
 import { unlockWithBiometrics, useBiometrics } from '../../hooks/useBiometrics';
 import { TWallet, CreateTransactionTarget } from '../../class/wallets/types';
 import PayjoinTransaction from '../../class/payjoin-transaction';
@@ -276,16 +277,23 @@ const Confirm: React.FC = () => {
   };
 
   const broadcastTransaction = async (transaction: string) => {
-    if (!(await BlueElectrum.ensureConnected())) {
-      throw new Error(loc.errors.network);
-    }
+    A.leaveBreadcrumb('Send: broadcast started');
+    try {
+      if (!(await BlueElectrum.ensureConnected())) {
+        throw new Error(loc.errors.network);
+      }
 
-    const result = await wallet.broadcastTx(transaction);
-    if (!result) {
-      throw new Error(loc.errors.broadcast);
-    }
+      const result = await wallet.broadcastTx(transaction);
+      if (!result) {
+        throw new Error(loc.errors.broadcast);
+      }
 
-    return result;
+      A.leaveBreadcrumb('Send: broadcast completed');
+      return result;
+    } catch (error) {
+      A.leaveBreadcrumb('Send: broadcast failed');
+      throw error;
+    }
   };
 
   const shortenContactName = (name: string): string => {

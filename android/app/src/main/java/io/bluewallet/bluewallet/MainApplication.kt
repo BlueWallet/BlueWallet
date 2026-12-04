@@ -7,6 +7,8 @@ import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.util.Log
 import com.bugsnag.android.Bugsnag
+import com.bugsnag.android.BreadcrumbType
+import com.bugsnag.android.Configuration
 import com.facebook.react.PackageList
 import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
@@ -125,7 +127,11 @@ class MainApplication : Application(), ReactApplication {
     private fun initializeBugsnag() {
         val isDoNotTrackEnabled = sharedPref.getString("donottrack", "0")
         if (isDoNotTrackEnabled != "1") {
-            Bugsnag.start(this)
+            // Request and interaction breadcrumbs can contain wallet data.
+            val config = Configuration.load(this).apply {
+                enabledBreadcrumbTypes = setOf(BreadcrumbType.STATE, BreadcrumbType.LOG)
+            }
+            Bugsnag.start(this, config)
         }
     }
 

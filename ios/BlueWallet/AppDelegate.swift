@@ -93,15 +93,14 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             NSLog("[AppDelegate] Do Not Track enabled: set deviceUIDCopy to 'Disabled'")
           
         } else {
-      #if targetEnvironment(macCatalyst)
       let config = BugsnagConfiguration.loadConfig()
+      // Request and interaction breadcrumbs can contain wallet data.
+      config.enabledBreadcrumbTypes = [.state, .log]
+      #if targetEnvironment(macCatalyst)
       config.appType = "macOS"
+      #endif
       Bugsnag.start(with: config)
       copyDeviceUID()
-      #else
-      Bugsnag.start()
-      copyDeviceUID()
-      #endif
         }
 
         self.moduleName = "BlueWallet"
