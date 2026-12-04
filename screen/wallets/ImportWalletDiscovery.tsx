@@ -8,6 +8,7 @@ import BlueText from '../../components/BlueText';
 import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-wallet';
 import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
 import startImport, { TImport } from '../../class/wallet-import';
+import A from '../../blue_modules/analytics';
 import presentAlert from '../../components/Alert';
 import Button from '../../components/Button';
 import SafeArea from '../../components/SafeArea';
@@ -127,17 +128,23 @@ const ImportWalletDiscovery: React.FC = () => {
       }
     };
 
+    A.leaveBreadcrumb('Import: discovery started');
     task.current = startImport(importText, askPassphrase, searchAccounts, isElectrumDisabled, onProgress, onWallet, onPassword);
 
     task.current.promise
       .then(({ cancelled, wallets: w }) => {
-        if (cancelled) return;
+        if (cancelled) {
+          A.leaveBreadcrumb('Import: discovery cancelled');
+          return;
+        }
+        A.leaveBreadcrumb('Import: discovery completed');
         if (w.length === 1) saveWallet(w[0]); // Instantly save wallet if only one has been discovered
         if (w.length === 0) {
           triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
         }
       })
       .catch(e => {
+        A.leaveBreadcrumb('Import: discovery failed');
         console.warn('import error', e);
         console.warn('err.stack', e.stack);
         presentAlert({ title: 'Import error', message: e.message });

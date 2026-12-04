@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import Icon from '../../components/Icon';
 import { btcToSatoshi, fiatToBTC, satoshiToBTC } from '../../blue_modules/currency';
+import A from '../../blue_modules/analytics';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import Lnurl from '../../class/lnurl';
 import presentAlert from '../../components/Alert';
@@ -233,6 +234,7 @@ const LNDCreateInvoice = () => {
   };
 
   const createInvoice = async () => {
+    A.leaveBreadcrumb('Receive: invoice creation started');
     setIsLoading(true);
     try {
       let invoiceAmount: string | number = amount ?? 0;
@@ -253,6 +255,7 @@ const LNDCreateInvoice = () => {
         invoiceAmount = +invoiceAmount;
         const { min, max } = lnurlParams;
         if (invoiceAmount < min || invoiceAmount > max) {
+          A.leaveBreadcrumb('Receive: invoice creation failed');
           let text;
           if (invoiceAmount < min) {
             text =
@@ -307,11 +310,13 @@ const LNDCreateInvoice = () => {
         await saveToDisk();
       }, 1000);
 
+      A.leaveBreadcrumb('Receive: invoice creation completed');
       navigate('LNDViewInvoice', {
         invoice: invoiceRequest,
         walletID: wallet.current.getID(),
       });
     } catch (Err) {
+      A.leaveBreadcrumb('Receive: invoice creation failed');
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
       setIsLoading(false);
       presentAlert({ message: errorMessage(Err) });

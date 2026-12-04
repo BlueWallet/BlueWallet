@@ -6,8 +6,8 @@ import {
   ParamListBase,
   StackActions,
 } from '@react-navigation/native';
-import React, { useCallback } from 'react';
-import { useColorScheme } from 'react-native';
+import React, { useCallback, useEffect, useRef } from 'react';
+import { AppState, useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SettingsProvider } from './components/Context/SettingsProvider';
 import { BlueDarkTheme, BlueDefaultTheme } from './components/themes';
@@ -31,10 +31,24 @@ import {
   validateGuardedRoute,
 } from './navigation/navigationGuard';
 import { linking } from './navigation/linking';
+import A from './blue_modules/analytics';
+import { getFocusedRoutePath } from './navigation/breadcrumbState';
+import { createAppStateBreadcrumbRecorder } from './blue_modules/appStateBreadcrumbs';
 
 const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorScheme> }) => {
   const { wallets, walletsInitialized, saveToDisk } = useStorage();
   const { isBiometricUseEnabled } = useBiometrics();
+  const previousRoutePath = useRef<string | undefined>(undefined);
+
+  const recordCurrentScreen = useCallback(() => {
+    const routeName = navigationRef.getCurrentRoute()?.name;
+    const routePath = getFocusedRoutePath(navigationRef.getRootState());
+    const pathKey = JSON.stringify(routePath);
+    if (routeName && pathKey !== previousRoutePath.current) {
+      previousRoutePath.current = pathKey;
+      A.leaveNavigationBreadcrumb(routeName, routePath);
+    }
+  }, []);
 
   const validateNavigation = useCallback(
     (route: GuardedRoute) =>
@@ -142,6 +156,8 @@ const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorSc
       ref={navigationRef}
       linking={walletsInitialized ? linking : undefined}
       theme={colorScheme === 'dark' ? BlueDarkTheme : BlueDefaultTheme}
+      onReady={recordCurrentScreen}
+      onStateChange={recordCurrentScreen}
       onUnhandledAction={handleUnhandledAction}
     >
       <MasterView />
@@ -151,6 +167,13 @@ const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorSc
 
 const App = () => {
   const colorScheme = useColorScheme();
+
+  useEffect(() => {
+    const recordState = createAppStateBreadcrumbRecorder(A.leaveAppStateBreadcrumb);
+    recordState(AppState.currentState);
+    const subscription = AppState.addEventListener('change', recordState);
+    return () => subscription.remove();
+  }, []);
 
   return (
     <SafeAreaProvider>

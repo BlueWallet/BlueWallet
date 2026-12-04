@@ -17,6 +17,7 @@ import { BitcoinUnit } from '../../models/bitcoinUnits';
 import { navigationRef } from '../../NavigationService';
 import { getScanWasBBQR } from '../../helpers/scan-qr.ts';
 import { setWalletIdMustUseBBQR } from '../../blue_modules/ur';
+import A from '../../blue_modules/analytics';
 
 const BlueApp = BlueAppClass.getInstance();
 
@@ -274,6 +275,7 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
       }
       console.debug('[refreshAllWalletTransactions] Starting refresh');
       refreshingRef.current = true;
+      A.leaveBreadcrumb('Sync: started');
 
       let refreshTimeout: ReturnType<typeof setTimeout> | undefined;
 
@@ -288,6 +290,7 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
         // which surfaced false "network error" alerts after iOS suspend/resume.
         const connected = await BlueElectrum.ensureConnected();
         if (!connected) {
+          A.leaveBreadcrumb('Sync: failed');
           console.log('[refreshAllWalletTransactions] could not establish Electrum connection, aborting refresh');
           return;
         }
@@ -342,7 +345,9 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
           timeoutPromise,
         ]);
         console.debug('[refreshAllWalletTransactions] Refresh completed successfully');
+        A.leaveBreadcrumb('Sync: completed');
       } catch (error) {
+        A.leaveBreadcrumb('Sync: failed');
         console.error('[refreshAllWalletTransactions] Error:', error);
       } finally {
         if (refreshTimeout !== undefined) {
