@@ -9,6 +9,7 @@ import {
   expectToBeVisible,
   extractTextFromElementById,
   goBack,
+  getSwitchValue,
   hashIt,
   helperCreateWallet,
   helperDeleteWallet,
@@ -25,6 +26,7 @@ import {
   waitForKeyboardToClose,
   waitForText,
   waitForLabel,
+  waitForSwitchValue,
 } from './helperz';
 
 // if loglevel is set to `error`, this kind of logging will still get through
@@ -39,6 +41,21 @@ console.warn = console.log = (...args) => {
  * this testsuite is for test cases that require no wallets to be present
  */
 describe('BlueWallet UI Tests - no wallets', () => {
+  async function enableOfflineMode() {
+    await waitForId('WalletsList');
+    await element(by.id('SettingsButton')).tap();
+    await element(by.id('NetworkSettings')).tap();
+    await element(by.id('ElectrumSettings')).tap();
+    await waitForId('ElectrumConnectionEnabledSwitch');
+    if (!(await getSwitchValue('ElectrumConnectionEnabledSwitch'))) {
+      await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
+    }
+    await waitForSwitchValue('ElectrumConnectionEnabledSwitch', true);
+    await goBack();
+    await goBack();
+    await goBack();
+    await waitForId('WalletsList');
+  }
   it('selftest passes', async () => {
     const lockFile = '/tmp/travislock.' + hashIt('t1');
     if (process.env.CI) {
@@ -948,8 +965,8 @@ describe('BlueWallet UI Tests - no wallets', () => {
       if (require('fs').existsSync(lockFile)) return console.warn('skipping', JSON.stringify('t6'), 'as it previously passed on Travis');
     }
     await device.clearKeychain();
-    await device.launchApp({ delete: true }); // reinstalling the app just for any case to clean up app's storage
-    await waitForId('WalletsList');
+    await device.launchApp({ delete: true, permissions: { notifications: 'YES' } });
+    await enableOfflineMode();
     await waitFor(element(by.id('CreateAWallet')))
       .toBeVisible()
       .whileElement(by.id('WalletsList'))
@@ -963,47 +980,66 @@ describe('BlueWallet UI Tests - no wallets', () => {
     await element(by.id('ImportWallet')).tap();
     await element(by.id('MnemonicInput')).typeText('zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong');
     await tapIfTextPresent('Done');
-    await element(by.id('HeaderMenuButton')).tap();
-    // Detox does not wait for the iOS 26.4+ menu morph animation: poll instead of a one-shot expect (#9045).
-    await waitFor(element(by.text('Search accounts')))
+    await expect(element(by.id('ImportPassphraseInput'))).not.toExist();
+    await tapHeaderMenuItem('Passphrase');
+    await waitFor(element(by.id('ImportPassphraseInput')))
+      .toExist()
+      .withTimeout(10000);
+    await waitFor(element(by.id('ImportPassphraseInput')))
+      .toBeFocused()
+      .withTimeout(10000);
+    await tapHeaderMenuItem('Passphrase');
+    await expect(element(by.id('ImportPassphraseInput'))).not.toExist();
+    await tapHeaderMenuItem('Passphrase');
+    await waitFor(element(by.id('ImportPassphraseInput')))
       .toBeVisible()
       .withTimeout(10000);
-    await element(by.text('Passphrase')).tap();
+    await element(by.id('ImportPassphraseInput')).replaceText('detox test passphrase');
+    await element(by.id('ImportPassphraseInput')).tapReturnKey();
+    await waitForKeyboardToClose();
     await element(by.id('DoImport')).tap();
-
-    // cancel import and start over
-    await waitFor(element(by.text('Cancel')))
-      .toBeVisible()
-      .withTimeout(10000);
-    await element(by.text('Cancel')).tap();
-    await element(by.id('DoImport')).tap();
-    await waitFor(element(by.text('OK')))
-      .toBeVisible()
-      .withTimeout(10000);
-    await element(by.text('OK')).tap();
 
     // wait for discovery to be completed
     await waitFor(element(by.text("m/84'/0'/0'")))
       .toBeVisible()
       .withTimeout(300 * 1000);
-    await expect(element(by.text("m/44'/0'/0'"))).toBeVisible();
+    await waitFor(element(by.text("m/44'/0'/0'")))
+      .toExist()
+      .withTimeout(300 * 1000);
     await expect(element(by.id('Loading'))).not.toBeVisible();
 
     // open custom derivation path screen and import the wallet
     await element(by.id('CustomDerivationPathButton')).tap();
+    await waitForId('DerivationPathInput');
     await element(by.id('DerivationPathInput')).clearText();
     await element(by.id('DerivationPathInput')).typeText("m/44'/0'/0'\n");
     await waitForKeyboardToClose();
-    await waitFor(element(by.text('Found'))) // wait for discovery to be completed
+    await waitFor(element(by.text('Unknown')).atIndex(0)) // offline mode cannot check account history
       .toExist()
       .withTimeout(300 * 1000);
-    await element(by.text('Found')).tap();
+    await element(by.text('Unknown')).atIndex(0).tap();
     await element(by.id('ImportButton')).tap();
     await element(by.text('OK')).tap();
 
     // go to wallet and check derivation path
     await element(by.id('Imported HD Legacy (BIP44 P2PKH)')).tap();
-    await element(by.id('WalletDetails')).tap();
+    await waitForId('ReceiveButton');
+    await element(by.id('ReceiveButton')).tap();
+    await waitForId('AddressValue');
+    assert.strictEqual((await extractTextFromElementById('AddressValue')).replace(/\s/g, ''), '1A6ckqTs379iXZM4QfELFRrWSpJNYZtiZ7');
+    if (device.getPlatform() === 'ios') {
+      await device.launchApp({ newInstance: true });
+      await waitForId('WalletsList');
+      await element(by.id('Imported HD Legacy (BIP44 P2PKH)')).tap();
+    } else {
+      await goBack();
+    }
+    if (device.getPlatform() === 'ios') {
+      const { frame } = await element(by.id('WalletDetails')).atIndex(0).getAttributes();
+      await device.tap({ x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 }, false);
+    } else {
+      await element(by.id('WalletDetails')).tap();
+    }
     await waitFor(element(by.text('Advanced')))
       .toBeVisible()
       .whileElement(by.id('WalletDetailsScroll'))
@@ -1024,8 +1060,10 @@ describe('BlueWallet UI Tests - no wallets', () => {
     await device.clearKeychain();
     await device.launchApp({ delete: true, permissions: { notifications: 'YES', camera: 'YES' } }); // reinstalling the app just for any case to clean up app's storage
     await waitForId('WalletsList');
+    await enableOfflineMode();
 
     await helperCreateWallet();
+    await waitForId('HomeScreenScanButton');
     await tapAndTapAgainIfElementIsNotVisible('HomeScreenScanButton', 'ScanQrBackdoorButton');
     await scanText('bitcoin:bc1qzrtn3xwlunlrm0n0uu23lr00gmdx4lnlavdy75');
     await waitForId('AddressInput');
@@ -1033,7 +1071,11 @@ describe('BlueWallet UI Tests - no wallets', () => {
 
     // now, gona import second wallet (ln) and test bip21 with both onchain and offchain present
 
-    await goBack();
+    if (device.getPlatform() === 'ios') {
+      await element(by.text('Send')).swipe('down', 'fast', 0.9);
+    } else {
+      await goBack();
+    }
     await waitForId('WalletsList');
     await waitFor(element(by.id('CreateAWallet')))
       .toBeVisible()
@@ -1043,9 +1085,10 @@ describe('BlueWallet UI Tests - no wallets', () => {
     await tapAndTapAgainIfElementIsNotVisible('CreateAWallet', 'ImportWallet');
     await element(by.id('ImportWallet')).tap();
     await element(by.id('ScanImport')).tap();
-    await scanText('lndhub://a3b4c9109408a043d1ea:ec5a888596b2c45729d1@https://kek.lol');
+    await scanText('lndhub://test-login:test-password@https://lndhub.invalid');
     await waitForText('OK', 30_000); // waiting for wallet import
     await element(by.text('OK')).tap();
+    await waitForId('Imported Lightning');
 
     // imported
 
@@ -1099,7 +1142,11 @@ describe('BlueWallet UI Tests - no wallets', () => {
     await expect(element(by.id('BitcoinAmountInput'))).toHaveText('0.000001');
 
     // let's test Azteco voucher scanning now, while we have a wallet
-    await goBack();
+    if (device.getPlatform() === 'ios') {
+      await element(by.text('Send')).swipe('down', 'fast', 0.9);
+    } else {
+      await goBack();
+    }
     await waitForId('WalletsList');
     await tapAndTapAgainIfElementIsNotVisible('HomeScreenScanButton', 'ScanQrBackdoorButton');
     await scanText('https://azte.co/redeem?code=1111222233334444');
