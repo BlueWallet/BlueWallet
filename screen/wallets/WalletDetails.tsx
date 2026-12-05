@@ -1,8 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { writeFileAndExport } from '../../blue_modules/fs';
+import { FlatList, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  applyWalletHistoryNoteUpdates,
+  parseWalletHistoryNotes,
+  planWalletHistoryNoteImport,
+  selectWalletHistoryNoteUpdates,
+  showFilePickerAndReadFile,
+  writeFileAndExport,
+} from '../../blue_modules/fs';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
-import { uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
 import BlueCard from '../../components/BlueCard';
 import BlueText from '../../components/BlueText';
 import { HDAezeedWallet } from '../../class/wallets/hd-aezeed-wallet';
@@ -13,29 +19,49 @@ import { MultisigHDWallet } from '../../class/wallets/multisig-hd-wallet';
 import { SegwitBech32Wallet } from '../../class/wallets/segwit-bech32-wallet';
 import { SegwitP2SHWallet } from '../../class/wallets/segwit-p2sh-wallet';
 import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
+import { normalizeDerivationPath, validateBip32 } from '../../class/wallet-import';
 import { AbstractHDElectrumWallet } from '../../class/wallets/abstract-hd-electrum-wallet';
 import { LightningCustodianWallet } from '../../class/wallets/lightning-custodian-wallet';
 import presentAlert from '../../components/Alert';
 import CopyTextToClipboard from '../../components/CopyTextToClipboard';
-import ListItem from '../../components/ListItem';
+import Divider from '../../components/Divider';
+import { SettingsSection, SettingsListItem } from '../../components/SettingsSection';
 import { SecondButton } from '../../components/SecondButton';
 import { useTheme } from '../../components/themes';
 import prompt from '../../helpers/prompt';
 import { unlockWithBiometrics, useBiometrics } from '../../hooks/useBiometrics';
-import { useExtendedNavigation } from '../../hooks/useExtendedNavigation';
 import loc, { formatBalanceWithoutSuffix } from '../../loc';
 import { BitcoinUnit, Chain } from '../../models/bitcoinUnits';
 import { useStorage } from '../../hooks/context/useStorage';
-import { useFocusEffect, useRoute, RouteProp, usePreventRemove, useLocale } from '@react-navigation/native';
+import { useNavigation, useFocusEffect, useRoute, RouteProp, usePreventRemove, useLocale } from '@react-navigation/native';
 import { LightningTransaction, Transaction, TWallet } from '../../class/wallets/types';
 import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
 import ToolTipMenu from '../../components/TooltipMenu';
 import { Action } from '../../components/types';
-import { CommonToolTipActions } from '../../typings/CommonToolTipActions';
 import SafeAreaScrollView from '../../components/SafeAreaScrollView';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
 import { BlueLoading } from '../../components/BlueLoading';
 import Icon from '../../components/Icon';
+import { navigateToWalletsList } from '../../NavigationService';
+import { removeRecentMenuItemsForWallets } from '../../components/Context/recentMenuItems';
+import { errorMessage } from '../../helpers/errorMessage';
+import { AbstractHDWallet } from '../../class/wallets/abstract-hd-wallet';
+import {
+  createAccountingHistoryCsv,
+  createHistoryExportFileNames,
+  createHistoryExportMenuActions,
+  getAccountingTransactionIdentifiers,
+  IMPORT_NOTES_ACTION_ID,
+  removeTrailingEllipsis,
+  SAVE_ACCOUNTING_ACTION_ID,
+  SAVE_BACKUP_ACTION_ID,
+  SHARE_ACCOUNTING_ACTION_ID,
+  SHARE_BACKUP_ACTION_ID,
+} from '../../blue_modules/wallet-history-export';
+import { createBip329WalletHistoryBackup, getBip329Origin } from '../../blue_modules/bip329-wallet-history';
+import { isDesktop } from '../../blue_modules/environment';
+import useScreenMenuActions from '../../hooks/useScreenMenuActions';
+import useWalletHistorySummary from '../../hooks/useWalletHistorySummary';
 
 type RouteProps = RouteProp<DetailViewStackParamList, 'WalletDetails'>;
 
@@ -49,7 +75,15 @@ function getCoinControlStats(w: TWallet): { hasCoinControl: boolean; utxoCount: 
 }
 
 const WalletDetails: React.FC = () => {
-  const { saveToDisk, wallets, txMetadata, handleWalletDeletion, fetchAndSaveWalletTransactions, sleep } = useStorage();
+  const {
+    saveToDisk,
+    wallets,
+    txMetadata = {},
+    addressMetadata = {},
+    handleWalletDeletion,
+    fetchAndSaveWalletTransactions,
+    sleep,
+  } = useStorage();
   const { isBiometricUseCapableAndEnabled } = useBiometrics();
   const { walletID } = useRoute<RouteProps>().params;
   const { direction } = useLocale();
@@ -69,13 +103,24 @@ const WalletDetails: React.FC = () => {
   const [hideTransactionsInWalletsList, setHideTransactionsInWalletsList] = useState<boolean>(
     wallet.getHideTransactionsInWalletsList ? !wallet.getHideTransactionsInWalletsList() : true,
   );
-  const { setOptions, navigate, navigateToWalletsList } = useExtendedNavigation();
+  const { navigate } = useNavigation();
   const { colors } = useTheme();
 
   const [masterFingerprint, setMasterFingerprint] = useState<string | undefined>();
   const [arkAddress, setArkAddress] = useState<string>('');
   const [walletName, setWalletName] = useState<string>(wallet.getLabel());
-  const walletTransactionsLength = useMemo<number>(() => wallet.getTransactions().length, [wallet]);
+  const [importedNoteResults, setImportedNoteResults] = useState<Map<string, string>>(new Map());
+  const [pendingNoteUpdates, setPendingNoteUpdates] = useState<Map<string, string>>(new Map());
+  const [selectedNoteOverwrites, setSelectedNoteOverwrites] = useState<Set<string>>(new Set());
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const { transactionCount: walletTransactionsLength, hasAddressLabels } = useWalletHistorySummary(
+    wallet,
+    wallets,
+    addressMetadata,
+    historyRevision,
+  );
+  const canExportLabels = wallet.chain === Chain.ONCHAIN && (walletTransactionsLength > 0 || hasAddressLabels);
+  const hasHistoryMenu = walletTransactionsLength > 0 || canExportLabels;
   const [coinControlStats, setCoinControlStats] = useState(() => getCoinControlStats(wallet));
 
   useEffect(() => {
@@ -108,31 +153,29 @@ const WalletDetails: React.FC = () => {
   );
 
   const { hasCoinControl, utxoCount } = coinControlStats;
+  const [metadataNonce, setMetadataNonce] = useState<number>(0);
   const derivationPath = useMemo<string | null>(() => {
     try {
-      // @ts-expect-error: Need to fix later
-      if (wallet.getDerivationPath) {
-        // @ts-expect-error: Need to fix later
-        const path = wallet.getDerivationPath();
-        return path.length > 0 ? path : null;
-      }
-      return null;
+      const path = wallet instanceof AbstractHDWallet || wallet instanceof WatchOnlyWallet ? wallet.getDerivationPath() : undefined;
+      return path && path.length > 0 ? path : null;
     } catch (e) {
       return null;
     }
-  }, [wallet]);
+    // metadataNonce bumps when the user edits watch-only metadata in place
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wallet, metadataNonce]);
   const [isMasterFingerPrintVisible, setIsMasterFingerPrintVisible] = useState<boolean>(false);
   const [isAdvancedExpanded, setIsAdvancedExpanded] = useState<boolean>(false);
 
   // Fetch ark address when wallet is a LightningArkWallet
   useEffect(() => {
     const fetchArkAddress = async () => {
-      if (wallet.type === LightningArkWallet.type && wallet.getArkAddress) {
+      if (wallet.type === LightningArkWallet.type) {
         try {
           const address = await wallet.getArkAddress();
           setArkAddress(address);
-        } catch (error: any) {
-          setArkAddress(error.message);
+        } catch (error) {
+          setArkAddress(errorMessage(error));
         }
       }
     };
@@ -142,14 +185,14 @@ const WalletDetails: React.FC = () => {
 
   const [isRestoringSwaps, setIsRestoringSwaps] = useState<boolean>(false);
   const onRestoreSwapsPressed = useCallback(async () => {
-    if (wallet.type !== LightningArkWallet.type || !(wallet as unknown as LightningArkWallet).restoreSwaps) return;
+    if (wallet.type !== LightningArkWallet.type) return;
     setIsRestoringSwaps(true);
     try {
-      await (wallet as unknown as LightningArkWallet).restoreSwaps();
+      await wallet.restoreSwaps();
       await fetchAndSaveWalletTransactions(wallet.getID());
       presentAlert({ message: loc.wallets.restore_swap_activity_done });
-    } catch (e: any) {
-      presentAlert({ message: e?.message ?? String(e) });
+    } catch (e) {
+      presentAlert({ message: errorMessage(e) });
     } finally {
       setIsRestoringSwaps(false);
     }
@@ -226,77 +269,174 @@ const WalletDetails: React.FC = () => {
     });
   }, [isBiometricUseCapableAndEnabled, navigateToOverviewAndDeleteWallet, presentWalletHasBalanceAlert, wallet]);
 
-  const exportHistoryContent = useCallback(() => {
-    const headers = [loc.transactions.date, loc.transactions.txid, `${loc.send.create_amount} (${BitcoinUnit.BTC})`, loc.send.create_memo];
-    if (wallet.chain === Chain.OFFCHAIN) {
-      headers.push(loc.lnd.payment);
-    }
+  const createBip329Backup = useCallback(
+    () => createBip329WalletHistoryBackup(wallet, txMetadata, addressMetadata),
+    [wallet, txMetadata, addressMetadata],
+  );
 
-    const rows = [headers.join(',')];
-    const transactions = wallet.getTransactions();
-
-    transactions.forEach((transaction: Transaction & LightningTransaction) => {
-      const value = formatBalanceWithoutSuffix(transaction.value || 0, BitcoinUnit.BTC, true);
-      let hash: string = transaction.hash || '';
-      let memo = (transaction.hash && txMetadata[transaction.hash]?.memo?.trim()) || '';
-      let status = '';
-
-      if (wallet.chain === Chain.OFFCHAIN) {
-        hash = transaction.payment_hash ? transaction.payment_hash.toString() : '';
-        memo = transaction.memo || '';
-        status = transaction.ispaid ? loc._.success : loc.lnd.expired;
-        if (typeof hash !== 'string' && (hash as any)?.type === 'Buffer' && (hash as any)?.data) {
-          hash = uint8ArrayToHex(new Uint8Array((hash as any).data));
-        }
-      }
-
-      const date = transaction.timestamp ? new Date(transaction.timestamp * 1000).toString() : '';
-      const data = [date, hash, value, memo];
-
-      if (wallet.chain === Chain.OFFCHAIN) {
-        data.push(status);
-      }
-
-      rows.push(data.join(','));
-    });
-
-    return rows.join('\n');
+  const createAccountingExport = useCallback(() => {
+    return createAccountingHistoryCsv(wallet.getTransactions() as Array<Transaction & LightningTransaction>, wallet.chain, txMetadata);
   }, [wallet, txMetadata]);
 
-  const fileName = useMemo(() => {
-    const label = wallet.getLabel().replace(' ', '-');
-    return `${label}-history.csv`;
-  }, [wallet]);
+  const exportFileNames = useMemo(() => createHistoryExportFileNames(walletName), [walletName]);
+
+  const persistNoteUpdates = useCallback(
+    async (updates: ReadonlyMap<string, string>) => {
+      try {
+        await applyWalletHistoryNoteUpdates(txMetadata, updates, saveToDisk);
+        return true;
+      } catch (error: unknown) {
+        triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+        presentAlert({ title: removeTrailingEllipsis(loc.wallets.details_import_notes), message: errorMessage(error) });
+        return false;
+      }
+    },
+    [saveToDisk, txMetadata],
+  );
+
+  const applyNoteUpdates = useCallback(
+    async (updates: ReadonlyMap<string, string>) => {
+      if (!(await persistNoteUpdates(updates))) return;
+      triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
+      setPendingNoteUpdates(new Map());
+      setSelectedNoteOverwrites(new Set());
+      setImportedNoteResults(previous => new Map([...previous, ...updates]));
+    },
+    [persistNoteUpdates],
+  );
+
+  const importNotes = useCallback(async () => {
+    const importTitle = removeTrailingEllipsis(loc.wallets.details_import_notes);
+
+    const { data, unsupportedFileType, fileName } = await showFilePickerAndReadFile();
+    if (unsupportedFileType === 'numbers') {
+      triggerHapticFeedback(HapticFeedbackTypes.NotificationWarning);
+      presentAlert({ title: importTitle, message: loc.wallets.details_import_numbers_unsupported });
+      return;
+    }
+    if (data === false) return;
+
+    let importedNotes;
+    const diagnostics = { originMismatchCount: 0, invalidLineCount: 0 };
+    try {
+      importedNotes = parseWalletHistoryNotes(
+        data,
+        wallet.chain === Chain.ONCHAIN ? () => getBip329Origin(wallet) : undefined,
+        diagnostics,
+        fileName,
+      );
+    } catch {
+      triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+      presentAlert({ title: importTitle, message: loc.wallets.import_error });
+      return;
+    }
+
+    const transactionMetadataKeys = new Map<string, string>();
+    for (const transaction of wallet.getTransactions()) {
+      const { transactionId } = getAccountingTransactionIdentifiers(transaction, wallet.chain);
+      if (transactionId) transactionMetadataKeys.set(transactionId.toLowerCase(), transactionId);
+    }
+
+    const { updates, overwriteCount } = planWalletHistoryNoteImport(importedNotes, transactionMetadataKeys, txMetadata);
+    const skippedMessage = [
+      diagnostics.originMismatchCount
+        ? String(loc.formatString(loc.wallets.details_import_notes_origin_skipped, { count: diagnostics.originMismatchCount }))
+        : '',
+      diagnostics.invalidLineCount
+        ? String(loc.formatString(loc.wallets.details_import_notes_invalid_skipped, { count: diagnostics.invalidLineCount }))
+        : '',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    if (updates.size === 0) {
+      presentAlert({
+        title: importTitle,
+        message: [loc.wallets.details_import_notes_no_changes, loc.wallets.details_import_notes_scope, skippedMessage]
+          .filter(Boolean)
+          .join('\n\n'),
+      });
+      return;
+    }
+
+    const confirmed = await new Promise<boolean>(resolve => {
+      presentAlert({
+        title: importTitle,
+        message: [loc.wallets.details_import_notes_scope, skippedMessage].filter(Boolean).join('\n\n'),
+        buttons: [
+          { text: loc._.cancel, style: 'cancel', onPress: () => resolve(false) },
+          { text: loc._.ok, onPress: () => resolve(true) },
+        ],
+      });
+    });
+    if (!confirmed) return;
+
+    if (overwriteCount === 0) {
+      await applyNoteUpdates(updates);
+      return;
+    }
+
+    const automatic = selectWalletHistoryNoteUpdates(updates, txMetadata, new Set());
+    const overwrites = new Map([...updates].filter(([key]) => !automatic.has(key)));
+    if (automatic.size > 0 && !(await persistNoteUpdates(automatic))) return;
+    triggerHapticFeedback(HapticFeedbackTypes.NotificationWarning);
+    setImportedNoteResults(automatic);
+    setPendingNoteUpdates(overwrites);
+    setSelectedNoteOverwrites(new Set(overwrites.keys()));
+  }, [applyNoteUpdates, persistNoteUpdates, txMetadata, wallet]);
+
+  const selectedNoteUpdates = useMemo(
+    () => new Map([...pendingNoteUpdates].filter(([key]) => selectedNoteOverwrites.has(key))),
+    [pendingNoteUpdates, selectedNoteOverwrites],
+  );
+
+  const closeImportNotesModal = useCallback(() => {
+    setImportedNoteResults(new Map());
+    setPendingNoteUpdates(new Map());
+    setSelectedNoteOverwrites(new Set());
+  }, []);
+
+  const toggleNoteOverwrite = useCallback((transactionId: string) => {
+    setSelectedNoteOverwrites(current => {
+      const selected = new Set(current);
+      if (selected.has(transactionId)) selected.delete(transactionId);
+      else selected.add(transactionId);
+      return selected;
+    });
+  }, []);
 
   const toolTipOnPressMenuItem = useCallback(
     async (id: string) => {
-      if (id === CommonToolTipActions.Share.id) {
-        await writeFileAndExport(fileName, exportHistoryContent(), true);
-      } else if (id === CommonToolTipActions.SaveFile.id) {
-        await writeFileAndExport(fileName, exportHistoryContent(), false);
+      try {
+        if (id === SHARE_ACCOUNTING_ACTION_ID || id === SAVE_ACCOUNTING_ACTION_ID) {
+          const contents = createAccountingExport();
+          await writeFileAndExport(exportFileNames.accounting, contents, id === SHARE_ACCOUNTING_ACTION_ID);
+        } else if (id === SHARE_BACKUP_ACTION_ID || id === SAVE_BACKUP_ACTION_ID) {
+          const contents = createBip329Backup();
+          await writeFileAndExport(exportFileNames.backup, contents, id === SHARE_BACKUP_ACTION_ID);
+        } else if (id === IMPORT_NOTES_ACTION_ID) {
+          await importNotes();
+        }
+      } catch (error) {
+        triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+        presentAlert({ message: errorMessage(error) });
       }
     },
-    [exportHistoryContent, fileName],
+    [createAccountingExport, createBip329Backup, exportFileNames, importNotes],
   );
 
   const transactionsBoxMenuActions = useMemo(
-    (): Action[] => [
-      {
-        id: loc.wallets.details_export_history,
-        text: loc.wallets.details_export_history,
-        displayInline: true,
-        hidden: walletTransactionsLength === 0,
-        subactions: [CommonToolTipActions.Share, CommonToolTipActions.SaveFile],
-      },
-    ],
-    [walletTransactionsLength],
+    (): Action[] =>
+      createHistoryExportMenuActions(
+        wallet.chain,
+        walletTransactionsLength,
+        loc.wallets.details_export_history,
+        loc.wallets.details_import_notes,
+        isDesktop,
+        hasAddressLabels,
+      ),
+    [wallet.chain, walletTransactionsLength, hasAddressLabels],
   );
-
-  useEffect(() => {
-    setOptions({
-      headerRight: undefined,
-    });
-  }, [setOptions]);
 
   useEffect(() => {
     setIsContactsVisible(wallet.allowBIP47 && wallet.allowBIP47() && isBIP47Enabled);
@@ -306,9 +446,7 @@ const WalletDetails: React.FC = () => {
     useCallback(() => {
       let cancelled = false;
       if (isMasterFingerPrintVisible && wallet.allowMasterFingerprint && wallet.allowMasterFingerprint()) {
-        // @ts-expect-error: Need to fix later
-        if (wallet.getMasterFingerprintHex && !cancelled) {
-          // @ts-expect-error: Need to fix later
+        if ((wallet instanceof AbstractHDElectrumWallet || wallet instanceof WatchOnlyWallet) && !cancelled) {
           setMasterFingerprint(wallet.getMasterFingerprintHex());
         }
       } else {
@@ -349,29 +487,8 @@ const WalletDetails: React.FC = () => {
     editButtonText: {
       color: colors.buttonTextColor,
     },
-    optionsSectionHeader: {
-      borderColor: colors.cardBorderColor,
-    },
     detailsCard: {
       borderColor: colors.cardBorderColor,
-    },
-    sectionTitle: {
-      backgroundColor: colors.cardSectionHeaderBackground,
-    },
-    sectionTitleText: {
-      color: colors.foregroundColor,
-    },
-    optionsContent: {
-      backgroundColor: colors.cardSectionBackground,
-      borderBottomLeftRadius: 12,
-      borderBottomRightRadius: 12,
-      overflow: 'hidden',
-    },
-    advancedContent: {
-      backgroundColor: colors.cardSectionBackground,
-      borderBottomLeftRadius: 12,
-      borderBottomRightRadius: 12,
-      overflow: 'hidden',
     },
     advancedListItemTitle: {
       color: colors.feeText,
@@ -385,10 +502,6 @@ const WalletDetails: React.FC = () => {
     },
     statsBoxNumber: {
       color: colors.foregroundColor,
-    },
-    listItemContainerBorder: {
-      backgroundColor: 'transparent',
-      borderBottomColor: colors.cardBorderColor,
     },
   });
 
@@ -411,11 +524,11 @@ const WalletDetails: React.FC = () => {
       walletID,
     });
   };
-  const navigateToXPub = () =>
-    navigate('WalletXpub', {
-      walletID,
-      xpub: wallet.getXpub(),
-    });
+  const navigateToXPub = () => {
+    const xpub = wallet.getXpub();
+    if (!xpub) return;
+    navigate('WalletXpub', { walletID, xpub });
+  };
 
   const navigateToSignVerify = () =>
     navigate('SignVerifyRoot', {
@@ -478,23 +591,18 @@ const WalletDetails: React.FC = () => {
       wallet._lastBalanceFetch = 0;
     }
 
-    // @ts-expect-error: Need to fix later
-    if (wallet._hdWalletInstance) {
-      // @ts-expect-error: Need to fix later
-      wallet._hdWalletInstance._txs_by_external_index = {};
-      // @ts-expect-error: Need to fix later
-      wallet._hdWalletInstance._txs_by_internal_index = {};
+    if (wallet instanceof WatchOnlyWallet && wallet._hdWalletInstance) {
+      const hd = wallet._hdWalletInstance;
+      hd._txs_by_external_index = {};
+      hd._txs_by_internal_index = {};
 
-      // @ts-expect-error: Need to fix later
-      wallet._hdWalletInstance._balances_by_external_index = {};
-      // @ts-expect-error: Need to fix later
-      wallet._hdWalletInstance._balances_by_internal_index = {};
-      // @ts-expect-error: Need to fix later
-      wallet._hdWalletInstance._lastTxFetch = 0;
-      // @ts-expect-error: Need to fix later
-      wallet._hdWalletInstance._lastBalanceFetch = 0;
+      hd._balances_by_external_index = {};
+      hd._balances_by_internal_index = {};
+      hd._lastTxFetch = 0;
+      hd._lastBalanceFetch = 0;
       presentAlert({ message: msg });
     }
+    setHistoryRevision(revision => revision + 1);
   };
 
   const handleEditWalletName = useCallback(async () => {
@@ -527,6 +635,76 @@ const WalletDetails: React.FC = () => {
     setIsMasterFingerPrintVisible(true);
   };
 
+  const isWatchOnlyHd = wallet.type === WatchOnlyWallet.type && wallet.isHd && wallet.isHd();
+
+  const onEditDerivationPathPress = async () => {
+    let newPath: string;
+    try {
+      newPath = await prompt(loc.wallets.details_derivation_path, loc.wallets.details_derivation_path_edit, {
+        type: 'plain-text',
+        defaultValue: derivationPath ?? '',
+      });
+    } catch (_) {
+      return; // cancelled
+    }
+    newPath = normalizeDerivationPath(newPath);
+    if (!validateBip32(newPath)) {
+      presentAlert({ message: loc.wallets.details_derivation_path_invalid });
+      return;
+    }
+    (wallet as WatchOnlyWallet).setDerivationPath(newPath);
+    await saveToDisk();
+    setMetadataNonce(nonce => nonce + 1);
+  };
+
+  const onEditMasterFingerprintPress = async () => {
+    let newFingerprint: string;
+    try {
+      newFingerprint = await prompt(loc.wallets.details_master_fingerprint, loc.wallets.details_master_fingerprint_edit, {
+        type: 'plain-text',
+        defaultValue: masterFingerprint === '00000000' ? '' : (masterFingerprint ?? ''),
+      });
+    } catch (_) {
+      return; // cancelled
+    }
+    newFingerprint = newFingerprint.trim().toLowerCase();
+    if (!/^[0-9a-f]{8}$/.test(newFingerprint)) {
+      presentAlert({ message: loc.wallets.details_master_fingerprint_invalid });
+      return;
+    }
+    (wallet as WatchOnlyWallet).setMasterFingerprintFromHex(newFingerprint);
+    await saveToDisk();
+    setMasterFingerprint((wallet as WatchOnlyWallet).getMasterFingerprintHex());
+  };
+
+  let onMasterFingerprintPress: (() => void) | undefined = onViewMasterFingerPrintPress;
+  if (isMasterFingerPrintVisible) {
+    onMasterFingerprintPress = isWatchOnlyHd ? onEditMasterFingerprintPress : undefined;
+  }
+
+  useScreenMenuActions({
+    editWalletName: handleEditWalletName,
+    showAddresses:
+      wallet instanceof AbstractHDElectrumWallet || (wallet.type === WatchOnlyWallet.type && wallet.isHd && wallet.isHd())
+        ? navigateToAddresses
+        : undefined,
+    showXpub: wallet.allowXpub && wallet.allowXpub() ? navigateToXPub : undefined,
+    signVerify: wallet.allowSignVerifyMessage && wallet.allowSignVerifyMessage() ? navigateToSignVerify : undefined,
+    coin_control:
+      hasCoinControl && utxoCount !== null && utxoCount > 0
+        ? () =>
+            navigate('SendDetailsRoot', {
+              screen: 'CoinControl',
+              params: { walletID },
+            })
+        : undefined,
+    importWalletNotes: walletTransactionsLength > 0 ? importNotes : undefined,
+    exportWalletBackup: navigateToWalletExport,
+    exportAccountingCsv: walletTransactionsLength > 0 ? () => toolTipOnPressMenuItem(SAVE_ACCOUNTING_ACTION_ID) : undefined,
+    exportBip329Backup: canExportLabels ? () => toolTipOnPressMenuItem(SAVE_BACKUP_ACTION_ID) : undefined,
+    deleteWallet: handleDeleteButtonTapped,
+  });
+
   return (
     <SafeAreaScrollView centerContent={isLoading} testID="WalletDetailsScroll">
       <>
@@ -542,19 +720,19 @@ const WalletDetails: React.FC = () => {
                   numberOfLines={1}
                   ellipsizeMode="tail"
                   testID="WalletNameDisplay"
+                  selectable
                 >
                   {walletName}
                 </Text>
-                <TouchableOpacity
-                  style={[styles.editButton, stylesHook.editButton]}
+                <Pressable
+                  style={({ pressed }) => [styles.editButton, stylesHook.editButton, pressed && styles.pressablePressed]}
                   onPress={handleEditWalletName}
                   disabled={isLoading}
                   accessibilityRole="button"
                   testID="WalletNameEditButton"
-                  activeOpacity={0.7}
                 >
                   <BlueText style={[styles.editButtonText, stylesHook.editButtonText]}>{loc.wallets.details_edit}</BlueText>
-                </TouchableOpacity>
+                </Pressable>
               </View>
               {wallet.type === LightningCustodianWallet.type && (
                 <>
@@ -574,20 +752,18 @@ const WalletDetails: React.FC = () => {
             {/* Address (watch-address wallets only) */}
             {([LegacyWallet.type, SegwitBech32Wallet.type, SegwitP2SHWallet.type].includes(wallet.type) ||
               (wallet.type === WatchOnlyWallet.type && !wallet.isHd())) && (
-              <View style={[styles.detailsCard, stylesHook.detailsCard]}>
-                <View style={stylesHook.optionsContent}>
-                  <Text style={[styles.textLabel2, stylesHook.textLabel2, styles.optionsSubheader]}>{loc.wallets.details_address}</Text>
-                  <Text style={[styles.textValue, stylesHook.textValue, styles.addressSectionContent]} selectable>
-                    {(() => {
-                      try {
-                        return wallet.getAddress ? wallet.getAddress() : '';
-                      } catch (error: unknown) {
-                        return (error as Error).message;
-                      }
-                    })()}
-                  </Text>
-                </View>
-              </View>
+              <SettingsSection>
+                <Text style={[styles.textLabel2, stylesHook.textLabel2, styles.optionsSubheader]}>{loc.wallets.details_address}</Text>
+                <Text style={[styles.textValue, stylesHook.textValue, styles.addressSectionContent]} selectable>
+                  {(() => {
+                    try {
+                      return wallet.getAddress ? wallet.getAddress() : '';
+                    } catch (error: unknown) {
+                      return (error as Error).message;
+                    }
+                  })()}
+                </Text>
+              </SettingsSection>
             )}
 
             {/* Stats */}
@@ -598,24 +774,33 @@ const WalletDetails: React.FC = () => {
                     <Text onPress={purgeTransactions} style={[styles.textLabel2, stylesHook.textLabel2]} testID="PurgeBackdoorButton">
                       {loc.transactions.list_title}
                     </Text>
-                    {walletTransactionsLength > 0 && (
+                    {hasHistoryMenu && (
                       <ToolTipMenu
                         isButton
                         shouldOpenOnLongPress={false}
                         onPressMenuItem={toolTipOnPressMenuItem}
                         actions={transactionsBoxMenuActions}
+                        buttonStyle={styles.statsMenuButton}
+                        accessibilityLabel={loc.wallets.details_export_history}
+                        accessibilityRole="button"
+                        testID="TransactionHistoryMenuButton"
                       >
-                        <Icon name="more-horiz" type="material" size={20} color={colors.alternativeTextColor} />
+                        <Icon
+                          name="more-horiz"
+                          type="material"
+                          size={20}
+                          color={colors.alternativeTextColor}
+                          style={styles.statsMenuIcon}
+                        />
                       </ToolTipMenu>
                     )}
                   </View>
                   <BlueText style={[styles.statsBoxNumber, stylesHook.statsBoxNumber]}>{wallet.getTransactions().length}</BlueText>
                 </View>
                 {hasCoinControl && utxoCount !== null && utxoCount > 0 ? (
-                  <TouchableOpacity
-                    style={[styles.statsBox, stylesHook.statsBox]}
+                  <Pressable
+                    style={({ pressed }) => [styles.statsBox, stylesHook.statsBox, pressed && styles.pressablePressed]}
                     onPress={() => navigate('SendDetailsRoot', { screen: 'CoinControl', params: { walletID } })}
-                    activeOpacity={0.8}
                     testID="CoinsStatsBox"
                   >
                     <View style={styles.statsBoxTitleRow}>
@@ -623,7 +808,7 @@ const WalletDetails: React.FC = () => {
                       <View style={styles.statsBoxTitleRowSpacer} />
                     </View>
                     <BlueText style={[styles.statsBoxNumber, stylesHook.statsBoxNumber]}>{utxoCount}</BlueText>
-                  </TouchableOpacity>
+                  </Pressable>
                 ) : (
                   <View style={[styles.statsBox, stylesHook.statsBox]} testID="CoinsStatsBox">
                     <View style={styles.statsBoxTitleRow}>
@@ -640,206 +825,166 @@ const WalletDetails: React.FC = () => {
 
             {/* Ark Address (Ark wallets only) */}
             {wallet.type === LightningArkWallet.type && (
-              <View style={[styles.detailsCard, stylesHook.detailsCard]}>
-                <View style={stylesHook.optionsContent}>
-                  <Text style={[styles.textLabel2, stylesHook.textLabel2, styles.optionsSubheader]}>
-                    {`Arkade ${loc.wallets.details_address}`}
-                  </Text>
-                  <CopyTextToClipboard
-                    text={arkAddress}
-                    style={[styles.textValue, stylesHook.textValue, styles.addressSectionContent]}
-                    selectable
-                  />
-                </View>
-              </View>
+              <SettingsSection>
+                <Text style={[styles.textLabel2, stylesHook.textLabel2, styles.optionsSubheader]}>
+                  {`Arkade ${loc.wallets.details_address}`}
+                </Text>
+                <CopyTextToClipboard
+                  text={arkAddress}
+                  style={[styles.textValue, stylesHook.textValue, styles.addressSectionContent]}
+                  selectable
+                />
+              </SettingsSection>
             )}
 
             {/* Show addresses & Contacts */}
             {(wallet instanceof AbstractHDElectrumWallet ||
               (wallet.type === WatchOnlyWallet.type && wallet.isHd && wallet.isHd()) ||
               isContactsVisible) && (
-              <View style={[styles.detailsCard, stylesHook.detailsCard]}>
-                <View style={stylesHook.optionsContent}>
-                  {(wallet instanceof AbstractHDElectrumWallet ||
-                    (wallet.type === WatchOnlyWallet.type && wallet.isHd && wallet.isHd())) && (
-                    <ListItem
-                      containerStyle={stylesHook.listItemContainerBorder}
-                      onPress={navigateToAddresses}
-                      title={loc.wallets.details_show_addresses}
-                      chevron
-                      bottomDivider={!!isContactsVisible}
-                    />
-                  )}
-                  {isContactsVisible ? (
-                    <ListItem
-                      containerStyle={stylesHook.listItemContainerBorder}
-                      onPress={navigateToContacts}
-                      title={loc.bip47.contacts}
-                      chevron
-                      bottomDivider={false}
-                    />
-                  ) : null}
-                </View>
-              </View>
+              <SettingsSection>
+                {(wallet instanceof AbstractHDElectrumWallet || (wallet.type === WatchOnlyWallet.type && wallet.isHd && wallet.isHd())) && (
+                  <SettingsListItem
+                    onPress={navigateToAddresses}
+                    title={loc.wallets.details_show_addresses}
+                    chevron
+                    bottomDivider={!!isContactsVisible}
+                  />
+                )}
+                {isContactsVisible ? (
+                  <SettingsListItem onPress={navigateToContacts} title={loc.bip47.contacts} chevron bottomDivider={false} />
+                ) : null}
+              </SettingsSection>
             )}
 
             {/* Options container — header full width (single row so section background spans the card) */}
-            <View style={[styles.detailsCard, stylesHook.detailsCard]}>
-              <View
-                style={[
-                  styles.sectionTitle,
-                  stylesHook.sectionTitle,
-                  styles.sectionTitleRowContainer,
-                  styles.optionsSectionHeader,
-                  stylesHook.optionsSectionHeader,
-                ]}
-              >
-                <BlueText style={[styles.sectionTitleText, stylesHook.sectionTitleText]}>{loc.wallets.details_options}</BlueText>
-              </View>
-              <View style={stylesHook.optionsContent}>
-                {wallet.type === WatchOnlyWallet.type && wallet.isHd && wallet.isHd() && (
-                  <>
-                    <Text style={[styles.textLabel2, stylesHook.textLabel2, styles.optionsSubheader]}>{loc.wallets.details_advanced}</Text>
-                    <ListItem
-                      containerStyle={styles.listItemContainerBorderLight}
-                      title={loc.wallets.details_use_with_hardware_wallet}
-                      switch={{
-                        value: walletUseWithHardwareWallet,
-                        onValueChange: async (value: boolean) => {
-                          setWalletUseWithHardwareWallet(value);
-                          if (wallet.setUseWithHardwareWalletEnabled) {
-                            wallet.setUseWithHardwareWalletEnabled(value);
-                            triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
-                          }
-                          try {
-                            await saveToDisk();
-                          } catch (error: unknown) {
-                            triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
-                            console.error((error as Error).message);
-                          }
-                        },
-                      }}
-                      bottomDivider
-                    />
-                  </>
-                )}
-                <Text onPress={exportInternals} style={[styles.textLabel2, stylesHook.textLabel2, styles.optionsSubheader]}>
-                  {loc.transactions.list_title}
-                </Text>
-                <ListItem
-                  containerStyle={stylesHook.listItemContainerBorder}
-                  title={loc.wallets.details_display}
-                  switch={{
-                    value: hideTransactionsInWalletsList,
-                    onValueChange: async (value: boolean) => {
-                      if (wallet.setHideTransactionsInWalletsList) {
-                        wallet.setHideTransactionsInWalletsList(!value);
-                        triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
-                        setHideTransactionsInWalletsList(!wallet.getHideTransactionsInWalletsList());
-                      }
-                      try {
-                        await saveToDisk();
-                      } catch (error: any) {
-                        triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
-                        console.error(error.message);
-                      }
-                    },
-                  }}
-                  bottomDivider
-                />
-                {wallet.allowBIP47 && wallet.allowBIP47() && (
-                  <>
-                    <Text style={[styles.textLabel2, stylesHook.textLabel2, styles.optionsSubheader]}>{loc.bip47.payment_code}</Text>
-                    <ListItem
-                      containerStyle={stylesHook.listItemContainerBorder}
-                      title={loc.bip47.purpose}
-                      switch={{
-                        value: isBIP47Enabled,
-                        onValueChange: async (value: boolean) => {
-                          setIsBIP47Enabled(value);
-                          if (wallet.switchBIP47) {
-                            wallet.switchBIP47(value);
-                            triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
-                          }
-                          try {
-                            await saveToDisk();
-                          } catch (error: unknown) {
-                            triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
-                            console.error((error as Error).message);
-                          }
-                        },
-                      }}
-                      switchTestID="BIP47Switch"
-                      bottomDivider
-                    />
-                  </>
-                )}
-                {wallet.allowXpub && wallet.allowXpub() && (
-                  <ListItem
-                    containerStyle={stylesHook.listItemContainerBorder}
-                    onPress={navigateToXPub}
-                    title={loc.wallets.details_show_xpub}
-                    chevron
-                    testID="XpubButton"
+            <SettingsSection title={loc.wallets.details_options}>
+              {wallet.type === WatchOnlyWallet.type && wallet.isHd && wallet.isHd() && (
+                <>
+                  <Text style={[styles.textLabel2, stylesHook.textLabel2, styles.optionsSubheader]}>{loc.wallets.details_advanced}</Text>
+                  <SettingsListItem
+                    title={loc.wallets.details_use_with_hardware_wallet}
+                    switch={{
+                      value: walletUseWithHardwareWallet,
+                      onValueChange: async (value: boolean) => {
+                        setWalletUseWithHardwareWallet(value);
+                        if (wallet.setUseWithHardwareWalletEnabled) {
+                          wallet.setUseWithHardwareWalletEnabled(value);
+                          triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
+                        }
+                        try {
+                          await saveToDisk();
+                        } catch (error: unknown) {
+                          triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+                          console.error((error as Error).message);
+                        }
+                      },
+                    }}
                     bottomDivider
                   />
-                )}
-                {wallet.allowSignVerifyMessage && wallet.allowSignVerifyMessage() && (
-                  <ListItem
-                    containerStyle={stylesHook.listItemContainerBorder}
-                    onPress={navigateToSignVerify}
-                    title={loc.addresses.sign_title}
-                    chevron
-                    testID="SignVerify"
-                    bottomDivider={!!(wallet.type === MultisigHDWallet.type)}
+                </>
+              )}
+              <Text onPress={exportInternals} style={[styles.textLabel2, stylesHook.textLabel2, styles.optionsSubheader]}>
+                {loc.transactions.list_title}
+              </Text>
+              <SettingsListItem
+                title={loc.wallets.details_display}
+                switch={{
+                  value: hideTransactionsInWalletsList,
+                  onValueChange: async (value: boolean) => {
+                    if (wallet.setHideTransactionsInWalletsList) {
+                      wallet.setHideTransactionsInWalletsList(!value);
+                      if (!value) removeRecentMenuItemsForWallets(new Set([walletID]));
+                      triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
+                      setHideTransactionsInWalletsList(!wallet.getHideTransactionsInWalletsList());
+                    }
+                    try {
+                      await saveToDisk();
+                    } catch (error) {
+                      triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+                      console.error(errorMessage(error));
+                    }
+                  },
+                }}
+                bottomDivider
+              />
+              {wallet.allowBIP47 && wallet.allowBIP47() && (
+                <>
+                  <Text style={[styles.textLabel2, stylesHook.textLabel2, styles.optionsSubheader]}>{loc.bip47.payment_code}</Text>
+                  <SettingsListItem
+                    title={loc.bip47.purpose}
+                    switch={{
+                      value: isBIP47Enabled,
+                      onValueChange: async (value: boolean) => {
+                        setIsBIP47Enabled(value);
+                        if (wallet.switchBIP47) {
+                          wallet.switchBIP47(value);
+                          triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
+                        }
+                        try {
+                          await saveToDisk();
+                        } catch (error: unknown) {
+                          triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+                          console.error((error as Error).message);
+                        }
+                      },
+                    }}
+                    switchTestID="BIP47Switch"
+                    bottomDivider
                   />
-                )}
-                {wallet.type === MultisigHDWallet.type && (
-                  <>
-                    <ListItem
-                      containerStyle={stylesHook.listItemContainerBorder}
-                      onPress={navigateToMultisigCoordinationSetup}
-                      title={loc.multisig.export_coordination_setup.replace(/^\w/, (c: string) => c.toUpperCase())}
-                      chevron
-                      testID="MultisigCoordinationSetup"
-                      bottomDivider
-                    />
-                    <ListItem
-                      containerStyle={stylesHook.listItemContainerBorder}
-                      onPress={navigateToViewEditCosigners}
-                      title={loc.multisig.view_edit_cosigners}
-                      chevron
-                      testID="ViewEditCosigners"
-                      bottomDivider={false}
-                    />
-                  </>
-                )}
-              </View>
-            </View>
+                </>
+              )}
+              {wallet.allowXpub && wallet.allowXpub() && (
+                <SettingsListItem onPress={navigateToXPub} title={loc.wallets.details_show_xpub} testID="XpubButton" bottomDivider />
+              )}
+              {wallet.allowSignVerifyMessage && wallet.allowSignVerifyMessage() && (
+                <SettingsListItem
+                  onPress={navigateToSignVerify}
+                  title={loc.addresses.sign_title}
+                  testID="SignVerify"
+                  bottomDivider={!!(wallet.type === MultisigHDWallet.type)}
+                />
+              )}
+              {wallet.type === MultisigHDWallet.type && (
+                <>
+                  <SettingsListItem
+                    onPress={navigateToMultisigCoordinationSetup}
+                    title={loc.multisig.export_coordination_setup.replace(/^\w/, (c: string) => c.toUpperCase())}
+                    chevron
+                    testID="MultisigCoordinationSetup"
+                    bottomDivider
+                  />
+                  <SettingsListItem
+                    onPress={navigateToViewEditCosigners}
+                    title={loc.multisig.view_edit_cosigners}
+                    chevron
+                    testID="ViewEditCosigners"
+                    bottomDivider={false}
+                  />
+                </>
+              )}
+            </SettingsSection>
 
             {/* Advanced */}
-            <View style={[styles.detailsCard, stylesHook.detailsCard]}>
-              <TouchableOpacity
-                onPress={() => setIsAdvancedExpanded(prev => !prev)}
-                style={[styles.sectionTitle, stylesHook.sectionTitle, styles.sectionTitleRowContainer]}
-                activeOpacity={0.85}
-              >
-                <BlueText style={[styles.sectionTitleText, stylesHook.sectionTitleText]}>{loc.wallets.details_advanced}</BlueText>
+            <SettingsSection
+              title={loc.wallets.details_advanced}
+              onHeaderPress={() => setIsAdvancedExpanded(prev => !prev)}
+              headerRight={
                 <Icon
                   name={isAdvancedExpanded ? 'chevron-up' : 'chevron-down'}
                   type="font-awesome"
                   size={16}
                   color={colors.alternativeTextColor}
                 />
-              </TouchableOpacity>
+              }
+            >
               {isAdvancedExpanded && (
-                <View style={[styles.advancedContent, stylesHook.advancedContent]}>
-                  <ListItem
-                    containerStyle={stylesHook.listItemContainerBorder}
+                <>
+                  <SettingsListItem
                     title={loc.wallets.details_type}
                     titleStyle={stylesHook.advancedListItemTitle}
                     rightTitle={wallet.typeReadable}
                     rightTitleStyle={stylesHook.advancedListItemRightTitle}
+                    rightTitleSelectable
                     bottomDivider={
                       !!(
                         wallet.type === MultisigHDWallet.type ||
@@ -850,8 +995,7 @@ const WalletDetails: React.FC = () => {
                   />
                   {wallet.type === MultisigHDWallet.type && (
                     <>
-                      <ListItem
-                        containerStyle={stylesHook.listItemContainerBorder}
+                      <SettingsListItem
                         title={loc.wallets.details_multisig_type}
                         titleStyle={stylesHook.advancedListItemTitle}
                         rightTitle={`${wallet.getM()} / ${wallet.getN()} (${
@@ -860,8 +1004,7 @@ const WalletDetails: React.FC = () => {
                         rightTitleStyle={stylesHook.advancedListItemRightTitle}
                         bottomDivider={!!(derivationPath || (wallet.allowMasterFingerprint && wallet.allowMasterFingerprint()))}
                       />
-                      <ListItem
-                        containerStyle={stylesHook.listItemContainerBorder}
+                      <SettingsListItem
                         title={loc.multisig.how_many_signatures_can_bluewallet_make}
                         titleStyle={stylesHook.advancedListItemTitle}
                         rightTitle={String(wallet.howManySignaturesCanWeMake())}
@@ -871,32 +1014,33 @@ const WalletDetails: React.FC = () => {
                     </>
                   )}
                   {wallet.allowMasterFingerprint && wallet.allowMasterFingerprint() && (
-                    <ListItem
-                      containerStyle={stylesHook.listItemContainerBorder}
-                      onPress={isMasterFingerPrintVisible ? undefined : onViewMasterFingerPrintPress}
+                    <SettingsListItem
+                      onPress={onMasterFingerprintPress}
                       title={loc.wallets.details_master_fingerprint}
                       titleStyle={stylesHook.advancedListItemTitle}
                       rightTitle={
                         isMasterFingerPrintVisible ? (masterFingerprint ?? loc.wallets.import_derivation_loading) : loc.multisig.view
                       }
                       rightTitleStyle={stylesHook.advancedListItemRightTitle}
+                      rightTitleSelectable={isMasterFingerPrintVisible}
                       bottomDivider={!!derivationPath}
                     />
                   )}
                   {derivationPath && (
-                    <ListItem
-                      containerStyle={stylesHook.listItemContainerBorder}
+                    <SettingsListItem
+                      onPress={isWatchOnlyHd ? onEditDerivationPathPress : undefined}
                       title={loc.wallets.details_derivation_path}
                       titleStyle={stylesHook.advancedListItemTitle}
                       rightTitle={derivationPath}
                       rightTitleStyle={stylesHook.advancedListItemRightTitle}
+                      rightTitleSelectable
                       bottomDivider={false}
                       testID="DerivationPath"
                     />
                   )}
-                </View>
+                </>
               )}
-            </View>
+            </SettingsSection>
 
             <BlueCard style={styles.address}>
               <View>
@@ -931,12 +1075,143 @@ const WalletDetails: React.FC = () => {
             </BlueCard>
           </>
         )}
+        <Modal
+          animationType="slide"
+          presentationStyle="formSheet"
+          visible={pendingNoteUpdates.size > 0 || importedNoteResults.size > 0}
+          onRequestClose={closeImportNotesModal}
+        >
+          <View style={[styles.importResultsModal, { backgroundColor: colors.modal }]} testID="ImportedNotesModal">
+            <Text style={[styles.importResultsTitle, { color: colors.foregroundColor }]}>
+              {pendingNoteUpdates.size > 0 ? loc.wallets.details_import_notes : loc._.success}
+            </Text>
+            <Text style={[styles.importResultsSummary, { color: colors.alternativeTextColor }]}>
+              {pendingNoteUpdates.size > 0
+                ? loc.wallets.details_import_notes_review
+                : loc.formatString(loc.wallets.details_import_notes_success, { count: importedNoteResults.size })}
+            </Text>
+            <FlatList
+              data={[...(pendingNoteUpdates.size > 0 ? pendingNoteUpdates : importedNoteResults)]}
+              keyExtractor={item => item[0]}
+              testID="ImportedNotesList"
+              style={styles.importResultsList}
+              ItemSeparatorComponent={Divider}
+              renderItem={({ item: [transactionId, memo] }) => (
+                <Pressable
+                  style={({ pressed }) => [styles.importResultRow, pressed && styles.pressablePressed]}
+                  onPress={pendingNoteUpdates.size > 0 ? () => toggleNoteOverwrite(transactionId) : undefined}
+                  accessibilityRole={pendingNoteUpdates.size > 0 ? 'checkbox' : undefined}
+                  accessibilityState={pendingNoteUpdates.size > 0 ? { checked: selectedNoteOverwrites.has(transactionId) } : undefined}
+                  testID={`ImportedNote-${transactionId}`}
+                >
+                  <View style={styles.importResultContent}>
+                    {pendingNoteUpdates.size > 0 && (
+                      <Icon
+                        name={selectedNoteOverwrites.has(transactionId) ? 'check-box' : 'check-box-outline-blank'}
+                        type="material"
+                        size={24}
+                        color={colors.alternativeTextColor2}
+                      />
+                    )}
+                    <View style={[styles.importResultText, pendingNoteUpdates.size > 0 && styles.importResultTextWithCheckbox]}>
+                      {pendingNoteUpdates.size > 0 ? (
+                        <>
+                          <Text style={[styles.importResultMemo, { color: colors.foregroundColor }]} selectable>
+                            {loc.wallets.details_import_notes_before}: {txMetadata[transactionId]?.memo}
+                          </Text>
+                          <Text style={[styles.importResultMemo, { color: colors.foregroundColor }]} selectable>
+                            {loc.wallets.details_import_notes_after}: {memo || '—'}
+                          </Text>
+                        </>
+                      ) : (
+                        <Text style={[styles.importResultMemo, { color: colors.foregroundColor }]} selectable>
+                          {memo || '—'}
+                        </Text>
+                      )}
+                      <Text style={[styles.importResultTransactionId, { color: colors.alternativeTextColor }]} selectable>
+                        {transactionId}
+                      </Text>
+                    </View>
+                  </View>
+                </Pressable>
+              )}
+            />
+            {pendingNoteUpdates.size > 0 ? (
+              <View style={styles.importResultsButtons}>
+                <SecondButton title={loc._.cancel} onPress={closeImportNotesModal} testID="CancelImportNotes" />
+                <View style={styles.importResultsButtonSpacer} />
+                <SecondButton
+                  title={loc.wallets.import_do_import}
+                  onPress={() => applyNoteUpdates(selectedNoteUpdates)}
+                  backgroundColor={colors.mainColor}
+                  textColor={colors.buttonTextColor}
+                  disabled={selectedNoteUpdates.size === 0}
+                  testID="ConfirmImportNotes"
+                />
+              </View>
+            ) : (
+              <SecondButton
+                title={loc._.close}
+                onPress={closeImportNotesModal}
+                backgroundColor={colors.mainColor}
+                textColor={colors.buttonTextColor}
+                testID="CloseImportedNotesModal"
+              />
+            )}
+          </View>
+        </Modal>
       </>
     </SafeAreaScrollView>
   );
 };
 
 const styles = StyleSheet.create({
+  importResultsModal: {
+    flex: 1,
+    paddingHorizontal: 20,
+    paddingTop: 24,
+    paddingBottom: 20,
+  },
+  importResultsTitle: {
+    fontSize: 24,
+    fontWeight: '700',
+  },
+  importResultsSummary: {
+    fontSize: 15,
+    marginTop: 8,
+    marginBottom: 16,
+  },
+  importResultsList: {
+    flex: 1,
+    marginBottom: 16,
+  },
+  importResultRow: {
+    paddingVertical: 14,
+  },
+  importResultContent: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+  },
+  importResultText: {
+    flex: 1,
+  },
+  importResultTextWithCheckbox: {
+    marginLeft: 12,
+  },
+  importResultMemo: {
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 5,
+  },
+  importResultTransactionId: {
+    fontSize: 12,
+  },
+  importResultsButtons: {
+    flexDirection: 'row',
+  },
+  importResultsButtonSpacer: {
+    width: 12,
+  },
   address: {
     alignItems: 'center',
     flex: 1,
@@ -988,20 +1263,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     overflow: 'hidden',
   },
-  sectionTitle: {
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-  },
-  sectionTitleRowContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  sectionTitleText: {
-    fontSize: 17,
-    fontWeight: '600',
+  pressablePressed: {
+    opacity: 0.75,
   },
   optionsSubheader: {
     paddingTop: 8,
@@ -1025,30 +1288,21 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
   },
-  optionsSectionHeader: {
-    width: '100%',
-    alignSelf: 'stretch',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  statsMenuButton: {
+    width: 44,
+    height: 44,
     alignItems: 'center',
-    paddingVertical: 0,
-    minHeight: 44,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-    overflow: 'hidden',
+    justifyContent: 'center',
+  },
+  statsMenuIcon: {
+    width: 20,
+    height: 20,
+    lineHeight: 20,
+    textAlign: 'center',
   },
   statsBoxNumber: {
     fontSize: 32,
     fontWeight: '700',
-  },
-  advancedContent: {
-    marginTop: 0,
-    paddingTop: 0,
-    paddingBottom: 0,
-  },
-  listItemContainerBorderLight: {
-    backgroundColor: 'transparent',
-    borderBottomColor: 'rgba(255, 255, 255, 0.1)',
   },
 });
 

@@ -1,8 +1,6 @@
 import React, { useEffect, useLayoutEffect, useReducer, useCallback, useMemo, useRef, useState, startTransition } from 'react';
 import {
   StyleSheet,
-  TouchableOpacity,
-  Image,
   Animated,
   Keyboard,
   Text,
@@ -15,35 +13,19 @@ import {
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocale } from '@react-navigation/native';
+import { useNavigation, useLocale } from '@react-navigation/native';
 import { useTheme } from '../../components/themes';
-import { useExtendedNavigation } from '../../hooks/useExtendedNavigation';
 import loc from '../../loc';
 import { useStorage } from '../../hooks/context/useStorage';
 import { TTXMetadata } from '../../class/blue-app';
 import { ExtendedTransaction, LightningTransaction, Transaction, TWallet } from '../../class/wallets/types';
 import useBounceAnimation from '../../hooks/useBounceAnimation';
 import DraggableFlatList, { RenderItemParams, DragEndParams } from 'react-native-draggable-flatlist';
-import { ItemType, AddressItemData } from '../../models/itemTypes';
+import { ItemType, AddressItem, TransactionItem, WalletItem } from '../../models/itemTypes';
 import ManageWalletsListItem, { WalletGroupComponent } from '../../components/ManageWalletsListItem';
 import HighlightedText from '../../components/HighlightedText';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import DragIcon from '../../img/Search/drag';
-
-interface WalletItem {
-  type: ItemType.WalletSection;
-  data: TWallet;
-}
-
-interface TransactionItem {
-  type: ItemType.TransactionSection;
-  data: ExtendedTransaction & LightningTransaction;
-}
-
-interface AddressItem {
-  type: ItemType.AddressSection;
-  data: Omit<AddressItemData, 'label'>;
-}
 
 interface WalletGroupItem {
   type: ItemType.WalletGroupSection;
@@ -125,10 +107,10 @@ const reducer = (state: State, action: Action): State => {
 };
 
 const ManageWallets: React.FC = () => {
-  const { colors, closeImage, dark } = useTheme();
+  const { colors, dark } = useTheme();
   const { wallets: persistedWallets, setWalletsWithNewOrder, txMetadata } = useStorage();
   const initialWalletsRef = useRef<TWallet[]>(deepCopyWallets(persistedWallets));
-  const { navigate, setOptions, goBack } = useExtendedNavigation();
+  const { navigate, setOptions, goBack } = useNavigation();
   const { direction } = useLocale();
   const [state, dispatch] = useReducer(reducer, initialState);
   const bounceAnim = useBounceAnimation(state.searchQuery);
@@ -296,15 +278,7 @@ const ManageWallets: React.FC = () => {
 
                 for (let i = 0; i < addressLimit; i++) {
                   const address = addresses[i];
-                  const addressValue =
-                    typeof address === 'string'
-                      ? address
-                      : address &&
-                          typeof address === 'object' &&
-                          'address' in (address as any) &&
-                          typeof (address as any).address === 'string'
-                        ? ((address as any).address as string)
-                        : '';
+                  const addressValue = typeof address === 'string' ? address : '';
 
                   if (addressValue.toLowerCase().includes(lowerQuery)) {
                     if (!walletsWithMatches.has(walletID)) {
@@ -408,36 +382,19 @@ const ManageWallets: React.FC = () => {
     }
   }, [listData.length, state.searchQuery, noResultsOpacity]);
 
-  const HeaderLeftButton = useMemo(
-    () => (
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityLabel={loc._.close}
-        style={styles.button}
-        onPress={goBack}
-        testID="NavigationCloseButton"
-      >
-        <Image source={closeImage} />
-      </TouchableOpacity>
-    ),
-    [goBack, closeImage],
-  );
-
   useLayoutEffect(() => {
     const searchBarOptions = {
       hideWhenScrolling: false,
-      onChangeText: (event: { nativeEvent: { text: any } }) => debouncedSearch(event.nativeEvent.text),
+      onChangeText: (event: { nativeEvent: { text: string } }) => debouncedSearch(event.nativeEvent.text),
       onClear: () => debouncedSearch(''),
       onFocus: () => dispatch({ type: SET_IS_SEARCH_FOCUSED, payload: true }),
       onBlur: () => dispatch({ type: SET_IS_SEARCH_FOCUSED, payload: false }),
       placeholder: loc.wallets.manage_wallets_search_placeholder,
     };
     setOptions({
-      headerLeft: () => HeaderLeftButton,
-      headerRight: undefined,
       headerSearchBarOptions: searchBarOptions,
     });
-  }, [setOptions, HeaderLeftButton, debouncedSearch]);
+  }, [setOptions, debouncedSearch]);
 
   const renderHighlightedText = useCallback(
     (text: string, query: string) => {
@@ -722,9 +679,6 @@ const styles = StyleSheet.create({
   },
   clearSearchText: {
     fontWeight: '600',
-  },
-  button: {
-    padding: 16,
   },
   noResultsText: {
     textAlign: 'center',

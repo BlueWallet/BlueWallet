@@ -1,4 +1,5 @@
-import { RouteProp, StackActions, useIsFocused, useRoute } from '@react-navigation/native';
+import { useNavigation, RouteProp, StackActions, useIsFocused, useRoute } from '@react-navigation/native';
+import { secretInputProps, secretTextStyle } from '../../helpers/secretsOnScreen';
 import * as bitcoin from 'bitcoinjs-lib';
 import { sha256 } from '@noble/hashes/sha256';
 import React, { useEffect, useRef, useState } from 'react';
@@ -12,13 +13,14 @@ import Button from '../../components/Button';
 import { useTheme } from '../../components/themes';
 import { isCameraAuthorizationStatusGranted } from '../../helpers/scan-qr';
 import loc from '../../loc';
-import { useExtendedNavigation } from '../../hooks/useExtendedNavigation';
 import CameraScreen from '../../components/CameraScreen';
+import type { OnReadCodeData } from 'react-native-camera-kit-no-google/dist/CameraProps';
 import SafeArea from '../../components/SafeArea';
 import { SendDetailsStackParamList } from '../../navigation/SendDetailsStackParamList.ts';
 import { BlueSpacing40 } from '../../components/BlueSpacing';
 import { BlueLoading } from '../../components/BlueLoading.tsx';
 import { hexToUint8Array, uint8ArrayToBase64, uint8ArrayToHex, uint8ArrayToString } from '../../blue_modules/uint8array-extras/index.js';
+import { errorMessage } from '../../helpers/errorMessage';
 
 let decoder: BlueURDecoder | undefined;
 
@@ -58,10 +60,10 @@ const styles = StyleSheet.create({
 
 const ScanQRCode = () => {
   const [isLoading, setIsLoading] = useState(false);
-  const navigation = useExtendedNavigation();
+  const navigation = useNavigation();
   const route = useRoute<RouteProps>();
   const navigationState = navigation.getState();
-  const previousRoute = navigationState.routes[navigationState.routes.length - 2];
+  const previousRoute = navigationState?.routes?.at(-2);
   const defaultLaunchedBy = previousRoute ? previousRoute.name : undefined;
 
   const { launchedBy = defaultLaunchedBy, showFileImportButton, onBarScanned } = route.params || {};
@@ -114,8 +116,9 @@ const ScanQRCode = () => {
         setUrTotal(100);
         setUrHave(Math.floor(decoder.estimatedPercentComplete() * 100));
       }
-    } catch (error: any) {
-      console.log('Invalid animated qr code fragment: ' + error.message + ' (continuing scanning)');
+    } catch (error) {
+      console.log('Invalid animated qr code fragment: ' + errorMessage(error) + ' (continuing scanning)');
+      decoder = undefined;
     }
   };
 
@@ -149,8 +152,8 @@ const ScanQRCode = () => {
       } else {
         setAnimatedQRCodeData(animatedQRCodeData);
       }
-    } catch (error: any) {
-      console.log('Invalid animated qr code fragment: ' + error.message + ' (continuing scanning)');
+    } catch (error) {
+      console.log('Invalid animated qr code fragment: ' + errorMessage(error) + ' (continuing scanning)');
     }
   };
 
@@ -171,6 +174,14 @@ const ScanQRCode = () => {
     }
 
     if (ret.data.toUpperCase().startsWith('UR:CRYPTO-OUTPUT')) {
+      return _onReadUniformResourceV2(ret.data);
+    }
+
+    if (ret.data.toUpperCase().startsWith('UR:CRYPTO-HDKEY')) {
+      return _onReadUniformResourceV2(ret.data);
+    }
+
+    if (ret.data.toUpperCase().startsWith('UR:CRYPTO-MULTI-ACCOUNTS')) {
       return _onReadUniformResourceV2(ret.data);
     }
 
@@ -243,7 +254,7 @@ const ScanQRCode = () => {
     navigation.goBack();
   };
 
-  const handleReadCode = (event: any) => {
+  const handleReadCode = (event: OnReadCodeData) => {
     onBarCodeRead({ data: event?.nativeEvent?.codeStringValue });
   };
 
@@ -304,14 +315,16 @@ const ScanQRCode = () => {
             testID="scanQrBackdoorInput"
             multiline
             underlineColorAndroid="transparent"
-            style={[styles.backdoorInput, stylesHook.backdoorInput]}
+            style={[styles.backdoorInput, stylesHook.backdoorInput, secretTextStyle()]}
+            {...secretInputProps()}
             autoCorrect={false}
             autoCapitalize="none"
             spellCheck={false}
             selectTextOnFocus={false}
             keyboardType={Platform.OS === 'android' ? 'visible-password' : 'default'}
             value={backdoorText}
-            onChangeText={setBackdoorText}
+            // iOS smart punctuation turns straight quotes into curly ones, which breaks JSON payloads
+            onChangeText={text => setBackdoorText(text.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'"))}
           />
           <Button title="OK" testID="scanQrBackdoorOkButton" onPress={handleBackdoorOkPress} />
         </View>

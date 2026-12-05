@@ -9,12 +9,15 @@ import loc from '../loc';
 import { ActionIcons } from '../typings/ActionIcons';
 import ToolTipMenu from './TooltipMenu';
 import { Action } from './types';
+import { hideSecretQRCodes } from '../helpers/secretsOnScreen';
 
 type ErrorCorrectionLevel = 'H' | 'Q' | 'M' | 'L';
 
 interface QRCodeProps {
   value: string;
   size: number;
+  /** A seed or private key: end-to-end builds render a blank square instead. */
+  isSecret?: boolean;
   isLogoRendered?: boolean;
   isMenuAvailable?: boolean;
   logoSize?: number;
@@ -69,7 +72,7 @@ const getCachedMatrix = (value: string, ecl: ErrorCorrectionLevel): boolean[][] 
     matrixCache.set(key, hit);
     return hit;
   }
-  const m = encodeQR(value, 'raw', { ecc: eclMap[ecl], border: 0 });
+  const m = encodeQR(value, 'raw', { ecc: eclMap[ecl], border: 1 });
   matrixCache.set(key, m);
   if (matrixCache.size > MATRIX_CACHE_MAX) {
     const first = matrixCache.keys().next().value;
@@ -101,7 +104,7 @@ const getCachedPlan = (value: string, ecl: ErrorCorrectionLevel, size: number, i
 
   const matrix = getCachedMatrix(value, ecl);
   const N = matrix.length;
-  const cell = size / (N + 2);
+  const cell = size / N;
 
   let logoCells = 0;
   let logoStart = 0;
@@ -113,11 +116,11 @@ const getCachedPlan = (value: string, ecl: ErrorCorrectionLevel, size: number, i
   const logoEnd = logoStart + logoCells;
 
   const finderOrigins: Array<[number, number]> =
-    N >= 7
+    N >= 9
       ? [
-          [0, 0],
-          [0, N - 7],
-          [N - 7, 0],
+          [1, 1],
+          [1, N - 8],
+          [N - 8, 1],
         ]
       : [];
   const isInsideFinder = (r: number, c: number): boolean =>
@@ -129,7 +132,7 @@ const getCachedPlan = (value: string, ecl: ErrorCorrectionLevel, size: number, i
       if (!matrix[r][c]) continue;
       if (isLogoRendered && r >= logoStart && r < logoEnd && c >= logoStart && c < logoEnd) continue;
       if (isInsideFinder(r, c)) continue;
-      dataPath += `M${(c + 1) * cell} ${(r + 1) * cell}h${cell}v${cell}h-${cell}z`;
+      dataPath += `M${c * cell} ${r * cell}h${cell}v${cell}h-${cell}z`;
     }
   }
 
@@ -143,6 +146,7 @@ const getCachedPlan = (value: string, ecl: ErrorCorrectionLevel, size: number, i
 };
 
 const QRCode: React.FC<QRCodeProps> = ({
+  isSecret = false,
   value = '',
   size,
   isLogoRendered = true,
@@ -216,24 +220,11 @@ const QRCode: React.FC<QRCodeProps> = ({
     const gradFill = `url(#${GRADIENT_ID})`;
 
     const finderShapes: React.ReactElement[] = [];
-    const outerR = 2 * cell;
-    const holeR = 1.25 * cell;
-    const dotR = 0.9 * cell;
     finderOrigins.forEach(([fr, fc], i) => {
-      const x = (fc + 1) * cell;
-      const y = (fr + 1) * cell;
+      const x = fc * cell;
+      const y = fr * cell;
       finderShapes.push(
-        <Rect
-          key={`finder-frame-${i}`}
-          testID="qr-finder-frame"
-          x={x}
-          y={y}
-          width={7 * cell}
-          height={7 * cell}
-          rx={outerR}
-          ry={outerR}
-          fill={gradFill}
-        />,
+        <Rect key={`finder-frame-${i}`} testID="qr-finder-frame" x={x} y={y} width={7 * cell} height={7 * cell} fill={gradFill} />,
         <Rect
           key={`finder-hole-${i}`}
           testID="qr-finder-hole"
@@ -241,8 +232,6 @@ const QRCode: React.FC<QRCodeProps> = ({
           y={y + cell}
           width={5 * cell}
           height={5 * cell}
-          rx={holeR}
-          ry={holeR}
           fill={BACKGROUND}
         />,
         <Rect
@@ -252,15 +241,13 @@ const QRCode: React.FC<QRCodeProps> = ({
           y={y + 2 * cell}
           width={3 * cell}
           height={3 * cell}
-          rx={dotR}
-          ry={dotR}
           fill={gradFill}
         />,
       );
     });
 
-    const backdropX = (logoStart + 1) * cell;
-    const backdropY = (logoStart + 1) * cell;
+    const backdropX = logoStart * cell;
+    const backdropY = logoStart * cell;
     const backdropSize = logoCells * cell;
     const logoCenter = size / 2;
 
@@ -277,16 +264,7 @@ const QRCode: React.FC<QRCodeProps> = ({
         {finderShapes}
         {isLogoRendered && logoCells > 0 && (
           <>
-            <Rect
-              testID="qr-logo-backdrop"
-              x={backdropX}
-              y={backdropY}
-              width={backdropSize}
-              height={backdropSize}
-              rx={cell * 0.5}
-              ry={cell * 0.5}
-              fill={LOGO_BACKGROUND}
-            />
+            <Rect testID="qr-logo-backdrop" x={backdropX} y={backdropY} width={backdropSize} height={backdropSize} fill={LOGO_BACKGROUND} />
             <SvgImage
               testID="qr-logo-image"
               href={require('../img/qr-code.png')}
@@ -302,7 +280,13 @@ const QRCode: React.FC<QRCodeProps> = ({
     );
   }, [plan, size, isLogoRendered, logoSize]);
 
-  const content = renderQR ?? <View testID="qr-placeholder" style={stylesHook.placeholder} />;
+  // End-to-end builds upload failure videos and screenshots as they are: a secret's code stays blank.
+  const content =
+    isSecret && hideSecretQRCodes() ? (
+      <View testID="qr-placeholder" style={stylesHook.placeholder} />
+    ) : (
+      (renderQR ?? <View testID="qr-placeholder" style={stylesHook.placeholder} />)
+    );
 
   return (
     <View

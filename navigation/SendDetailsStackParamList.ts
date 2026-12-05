@@ -1,14 +1,33 @@
 import { Psbt } from 'bitcoinjs-lib';
+import type { NavigationProp } from '@react-navigation/native';
+import type { RootParamList } from './RootParamList';
 import { CreateTransactionTarget, CreateTransactionUtxo, TWallet, Utxo } from '../class/wallets/types';
 import { BitcoinUnit, Chain } from '../models/bitcoinUnits';
-import { ScanQRCodeParamList } from './DetailViewStackParamList';
+import { DetailViewStackParamList, HeaderRightRenderer, ScanQRCodeParamList } from './DetailViewStackParamList';
 import { IFee } from '../screen/send/SendDetails';
 import { NetworkTransactionFeeType } from '../models/networkTransactionFees';
 
+export const CoinControlSortDirection = {
+  ASC: 'asc',
+  DESC: 'desc',
+} as const;
+export type CoinControlSortDirection = (typeof CoinControlSortDirection)[keyof typeof CoinControlSortDirection];
+
+export const CoinControlSortType = {
+  HEIGHT: 'height',
+  LABEL: 'label',
+  VALUE: 'value',
+  FROZEN: 'frozen',
+} as const;
+export type CoinControlSortType = (typeof CoinControlSortType)[keyof typeof CoinControlSortType];
+
 export type SendDetailsParams = {
+  openScanner?: boolean;
   transactionMemo?: string;
   isTransactionReplaceable?: boolean;
   payjoinUrl?: string;
+  payjoinAddress?: string;
+  payjoinDisableOutputSubstitution?: boolean;
   feeUnit?: BitcoinUnit;
   frozenBalance?: number;
   amountUnit?: BitcoinUnit;
@@ -23,7 +42,6 @@ export type SendDetailsParams = {
   utxos?: CreateTransactionUtxo[] | null;
   isEditable?: boolean;
   uri?: string;
-  paymentCode?: string;
   selectedFeeRate?: string | undefined;
   selectedFeeType?: NetworkTransactionFeeType;
   addRecipientParams?: {
@@ -35,15 +53,36 @@ export type SendDetailsParams = {
 
 export type TNavigation = {
   pop: () => void;
-  navigate: () => void;
+  navigate: NavigationProp<RootParamList>['navigate'];
 };
 
 export type TNavigationWrapper = {
   navigation: TNavigation;
 };
 
+export type SelectWalletParams = {
+  chainType?: Chain;
+  onWalletSelect?: (wallet: TWallet, navigationWrapper: TNavigationWrapper) => void;
+  availableWallets?: TWallet[];
+  noWalletExplanationText?: string;
+  onChainRequireSend?: boolean;
+  selectedWalletID?: string; // scroll to this wallet
+};
+
+export type SuccessParams = {
+  fee?: number;
+  amount?: number;
+  amountUnit?: BitcoinUnit;
+  txid?: string;
+  invoiceDescription?: string;
+  walletID?: string;
+  walletType?: string;
+};
+
 export type SendDetailsStackParamList = {
-  SendDetails: SendDetailsParams;
+  SendDetails: SendDetailsParams & {
+    headerRight?: HeaderRightRenderer;
+  };
   CoinControlOutput: {
     walletID: string;
     utxo: Utxo;
@@ -69,16 +108,22 @@ export type SendDetailsStackParamList = {
     recipients: CreateTransactionTarget[];
     satoshiPerByte: number;
     payjoinUrl?: string | null;
+    payjoinAddress?: string;
+    payjoinDisableOutputSubstitution?: boolean;
     psbt: Psbt;
+    headerRight?: HeaderRightRenderer;
   };
   PsbtWithHardwareWallet: {
     memo?: string;
-    walletID: string;
+    walletID?: string;
     launchedBy?: string;
     psbt?: Psbt;
     txhex?: string;
     deepLinkPSBT?: string;
     onBarScanned?: string;
+  };
+  PsbtRaw: {
+    psbtBase64: string;
   };
   CreateTransaction: {
     memo?: string;
@@ -90,12 +135,15 @@ export type SendDetailsStackParamList = {
     recipients: CreateTransactionTarget[];
     satoshiPerByte: number;
     feeSatoshi?: number;
+    headerRight?: HeaderRightRenderer;
   };
   PsbtMultisig: {
     memo?: string;
     psbtBase64: string;
     walletID: string;
     launchedBy?: string;
+    receivedPSBTBase64?: string;
+    txhex?: string;
   };
   PsbtMultisigQRCode: {
     memo?: string;
@@ -105,27 +153,14 @@ export type SendDetailsStackParamList = {
     isShowOpenScanner?: boolean;
     onBarScanned?: string;
   };
-  Success: {
-    fee?: number;
-    amount: number;
-    amountUnit?: BitcoinUnit;
-    txid?: string;
-    invoiceDescription?: string;
-  };
-  SelectWallet: {
-    chainType?: Chain;
-    onWalletSelect?: (wallet: TWallet, navigationWrapper: TNavigationWrapper) => void;
-    availableWallets?: TWallet[];
-    noWalletExplanationText?: string;
-    onChainRequireSend?: boolean;
-    selectedWalletID?: string; // Add this parameter to scroll to a specific wallet
-  };
+  Success: SuccessParams;
+  SelectWallet: SelectWalletParams;
   CoinControl: {
     walletID: string;
+    sortDirection?: CoinControlSortDirection;
+    sortType?: CoinControlSortType;
+    hasUtxos?: boolean;
   };
-  PaymentCodeList: {
-    walletID: string;
-    merge?: boolean;
-  };
+  PaymentCodeList: DetailViewStackParamList['PaymentCodeList'];
   ScanQRCode: ScanQRCodeParamList;
 };

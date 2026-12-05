@@ -1,10 +1,14 @@
 import assert from 'assert';
 
 import { ArkRealmSchemas, ARK_REALM_SCHEMA_VERSION } from '@arkade-os/sdk/repositories/realm';
-import { BoltzRealmSchemas } from '@arkade-os/boltz-swap/repositories/realm';
+import { BoltzRealmSchemas, RealmSwapRepository } from '@arkade-os/boltz-swap/repositories/realm';
+import type Realm from 'realm';
 
 import { LightningArkWallet, __testing__ as walletTesting } from '../../class/wallets/lightning-ark-wallet.ts';
+import { getArkadeRealm } from '../../blue_modules/arkade-adapters/realm/realmInstance';
+import { hexToUint8Array } from '../../blue_modules/uint8array-extras/index';
 import { resetArkadeTestState } from '../helpers/arkadeMocks';
+import { SENDER, storedSend } from '../helpers/strandedSend';
 
 const TEST_MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 
@@ -146,6 +150,35 @@ describe('LightningArkWallet — getTransactions mapping', () => {
     // The enriched leg carries the swap's invoice payload. TransactionListItem
     // routes a row that has `payment_request` to LNDViewInvoice (the Lightning
     // detail), not the on-chain TransactionStatus, despite its 'bitcoind_tx' type.
+    assert.strictEqual(txs[0].payment_request, 'lnbc1234...send');
+  });
+
+  it.each(['invoice.paid', 'transaction.claim.pending'])('shows a send Boltz paid but never claimed (%s) as paid, not pending', status => {
+    // Boltz is gone, so these sends never reach transaction.claimed.
+    (w as any)._swapHistory = [
+      {
+        id: 'sub-paid',
+        type: 'submarine',
+        status,
+        createdAt: 1700000000,
+        request: { invoice: 'lnbc1234...send', invoiceAmount: 1234 },
+        response: { expectedAmount: 1234 },
+      },
+    ];
+    (w as any)._transactionsHistory = [
+      {
+        key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'sub-leg' },
+        type: 'SENT',
+        settled: true,
+        amount: 1234,
+        createdAt: 1700000000_000,
+      },
+    ];
+
+    const txs = w.getTransactions();
+    assert.strictEqual(txs.length, 1, 'no pending swap- row next to the lockup leg');
+    assert.strictEqual(txs[0].txid, 'ark-sub-leg');
+    assert.strictEqual(txs[0].ispaid, true);
     assert.strictEqual(txs[0].payment_request, 'lnbc1234...send');
   });
 
@@ -1160,6 +1193,7 @@ describe('LightningArkWallet — addInvoice + payInvoice (mocked SDK runtime)', 
     // Real BOLT11 with amount = 0.0001 BTC (10000 sat) so it passes the limits assertion.
     const invoice =
       'lnbc100u1p50528cpp5rhy4fgs0ff23asecxtxt9zvc3apn0p8h7fxsj0d5k7j3x92zwhlqdq5w3jhxapqd9h8vmmfvdjscqrp80xqyf8ucsp5vcsrzye432n9wh0zwuv5z8y5n9zvkwpctr685e80utzc2yueccms9qxpqysgqd87swq3hput9k6llp0wxg098hc7ge3e5nrtnvak6zreywzaf4k9s8d3u4hrmt3m22kf0jt7ruqj0caknk5ykzdenjdphz50t7xrstnqqn6aw0m';
+    const expectedPaymentHash = w.decodeInvoice(invoice).payment_hash;
     fakeArkadeSwaps.sendLightningPayment.mockResolvedValue({ amount: 10_000, preimage: 'pre', txid: 'tx' });
 
     await w.payInvoice(invoice);
@@ -1167,6 +1201,11 @@ describe('LightningArkWallet — addInvoice + payInvoice (mocked SDK runtime)', 
     assert.strictEqual(fakeArkadeSwaps.sendLightningPayment.mock.calls.length, 1);
     assert.strictEqual(fakeArkadeSwaps.sendLightningPayment.mock.calls[0][0].invoice, invoice);
     assert.strictEqual(fakeWallet.sendBitcoin.mock.calls.length, 0, 'Ark sendBitcoin must not run for BOLT11');
+    assert.deepStrictEqual(w.last_paid_invoice_result, {
+      payment_preimage: 'pre',
+      payment_hash: expectedPaymentHash,
+      payment_request: invoice,
+    });
   });
 
   it('payInvoice routes a valid Ark address through Wallet.sendBitcoin', async () => {
@@ -1446,5 +1485,85 @@ describe('LightningArkWallet — per-swap claim/refund + restore', () => {
     fakeArkadeSwaps.restoreSwaps.mockResolvedValueOnce({ chainSwaps: [], reverseSwaps: [], submarineSwaps: [] });
     await w.restoreSwaps();
     assert.strictEqual(fakeArkadeSwaps.restoreSwaps.mock.calls.length, 2);
+  });
+});
+
+describe('LightningArkWallet — _refundStrandedSends (#8804)', () => {
+  // The real refund runs against the wallet's Realm and is read back through
+  // fetchBalance / fetchTransactions. Only the Ark SDK is faked.
+  let w: LightningArkWallet;
+  let realm: Realm;
+
+  // Registered lockups hold their coin until recoverVtxos() settles it.
+  const fakeSdkWallet = (recoverable: bigint) => {
+    const registered = new Set<string>();
+    let recovered = false;
+    return {
+      identity: { xOnlyPublicKey: async () => hexToUint8Array(SENDER) },
+      getContractManager: async () => ({
+        createContract: async ({ script }: { script: string }) => registered.add(script),
+        getContractsWithVtxos: async () => (recovered ? [] : [...registered].map(script => ({ contract: { script }, vtxos: [{}] }))),
+      }),
+      getVtxoManager: async () => ({
+        getRecoverableBalance: async () => ({ recoverable }),
+        recoverVtxos: async () => {
+          recovered = true;
+        },
+      }),
+      getBalance: async () => ({ available: recovered ? Number(recoverable) : 0, recoverable: 0 }),
+      getBoardingUtxos: async () => [],
+      getTransactionHistory: async () => [],
+    };
+  };
+  const strandedRow = () => w.getTransactions().find(tx => tx.txid === 'swap-send-1');
+
+  beforeEach(async () => {
+    w = new LightningArkWallet();
+    w.setSecret('arkade://' + TEST_MNEMONIC);
+    realm = await getArkadeRealm(w.getNamespace());
+    const swapRepository = new RealmSwapRepository(realm);
+    await swapRepository.saveSwap(storedSend() as any);
+    (w as any)._arkadeSwaps = { getSwapHistory: () => swapRepository.getAllSwaps() };
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('shows a send as refunded, and its sats back in the balance, once the refund settles', async () => {
+    const sdkWallet = fakeSdkWallet(19_000n);
+    (w as any)._wallet = sdkWallet;
+    await w.fetchTransactions();
+    assert.strictEqual(strandedRow()?.failed, false, 'an in-flight send before the refund');
+
+    await (w as any)._refundStrandedSends(realm, sdkWallet);
+
+    assert.strictEqual(strandedRow()?.failed, true, 'no longer an in-flight send');
+    assert.ok(strandedRow()?.memo?.startsWith('Refunded: '));
+    assert.strictEqual(w.getBalance(), 19_000);
+  });
+
+  it('leaves the send in flight while nothing has matured', async () => {
+    const sdkWallet = fakeSdkWallet(0n);
+    (w as any)._wallet = sdkWallet;
+
+    await (w as any)._refundStrandedSends(realm, sdkWallet);
+    await w.fetchTransactions();
+
+    assert.strictEqual(strandedRow()?.failed, false);
+  });
+
+  it("records the refund but skips the refresh if the wallet has since been re-init'd (stale wallet ref)", async () => {
+    const sdkWallet = fakeSdkWallet(19_000n);
+    (w as any)._wallet = { different: true }; // simulate onDelete/re-init happening mid-refund
+    const fetchBalance = jest.spyOn(w, 'fetchBalance');
+    const fetchTransactions = jest.spyOn(w, 'fetchTransactions');
+
+    await (w as any)._refundStrandedSends(realm, sdkWallet);
+
+    assert.strictEqual(fetchBalance.mock.calls.length, 0, 'must not touch a stale instance state');
+    assert.strictEqual(fetchTransactions.mock.calls.length, 0, 'must not touch a stale instance state');
+    const [swap] = await new RealmSwapRepository(realm).getAllSwaps();
+    assert.strictEqual((swap as any).refunded, true);
   });
 });

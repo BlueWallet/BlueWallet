@@ -1,10 +1,22 @@
 import React, { forwardRef, ReactNode, useEffect, useRef, useState, useCallback, useMemo } from 'react';
-import { Animated, PixelRatio, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View, StyleProp, TextStyle } from 'react-native';
+import {
+  Animated,
+  LayoutChangeEvent,
+  PixelRatio,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+  StyleProp,
+  TextStyle,
+  ViewStyle,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import { useTheme } from './themes';
-import { useSizeClass, SizeClass } from '../blue_modules/sizeClass';
 import { isDesktop } from '../blue_modules/environment';
+import { shouldUseWideLayout } from '../blue_modules/layout';
 import debounce from '../blue_modules/debounce';
 import { withAlpha } from './color';
 
@@ -32,6 +44,7 @@ const LAYOUT = {
 
 const BUTTON_SCALE_PRESSED = 0.96;
 const BUTTON_SCALE_ANIMATION_DURATION_MS = 110;
+const REGULAR_LAYOUT_MIN_WIDTH = 667;
 
 const useFloatButtonAnimation = (initialHeight: number) => {
   const slideAnimation = useRef(new Animated.Value(isDesktop ? 0 : initialHeight)).current;
@@ -52,12 +65,37 @@ const useFloatButtonAnimation = (initialHeight: number) => {
   };
 };
 
-const useFloatButtonLayout = (width: number, sizeClass: SizeClass) => {
+const getScaledButtonHeight = (fontScale: number): number => Math.round(LAYOUT.BUTTON_HEIGHT * fontScale);
+
+/** Gap between list content and the top of the float buttons. */
+const FLOAT_BUTTON_LIST_CLEARANCE = 18;
+
+const getFloatButtonBottomOffset = (bottomInset: number): number => (bottomInset ? bottomInset + 10 : 30);
+
+export const getFloatingButtonReservedHeight = (fontScale = 1, bottomInset = 0): number =>
+  getScaledButtonHeight(fontScale) + FLOAT_BUTTON_LIST_CLEARANCE + getFloatButtonBottomOffset(bottomInset) - bottomInset;
+
+// Prefer the measured parent width: in Catalyst/iPad sheets it is much narrower than the window.
+const getFloatButtonAvailableWidth = (windowWidth: number, isWideLayout: boolean, parentWidth?: number): number => {
+  if (parentWidth !== undefined && parentWidth > 0) {
+    return Math.max(0, Math.ceil(parentWidth - LAYOUT.CONTAINER_SIDE_MARGIN * 2));
+  }
+  const drawerOffset = isWideLayout ? LAYOUT.DRAWER_WIDTH : 0;
+  return Math.max(0, Math.ceil(windowWidth - drawerOffset - LAYOUT.CONTAINER_SIDE_MARGIN * 2));
+};
+
+const useFloatButtonLayout = (
+  width: number,
+  availableWidth: number,
+  isWideLayout: boolean,
+  isCompactLayout: boolean,
+  fontScale: number,
+) => {
   const lastVerticalDecision = useRef(false);
 
   const shouldUseVerticalLayout = useCallback(
-    (totalWidthNeeded: number, availableWidth: number, totalChildren: number) => {
-      if (sizeClass !== SizeClass.Large || totalChildren <= 1) return false;
+    (totalWidthNeeded: number, totalChildren: number) => {
+      if (!isWideLayout || totalChildren <= 1) return false;
 
       const minWidthPerButton = 130;
       const totalButtonsWidth = minWidthPerButton * totalChildren;
@@ -80,15 +118,12 @@ const useFloatButtonLayout = (width: number, sizeClass: SizeClass) => {
 
       return lastVerticalDecision.current;
     },
-    [sizeClass],
+    [isWideLayout, availableWidth],
   );
 
   const calculateButtonWidth = useCallback(
     (containerWidth: number, totalChildren: number): number => {
       if (containerWidth <= 0) return 0;
-
-      const drawerOffset = sizeClass === SizeClass.Large ? LAYOUT.DRAWER_WIDTH : 0;
-      const availableWidth = width - drawerOffset - LAYOUT.CONTAINER_SIDE_MARGIN * 2;
 
       const contentWidth = Math.ceil(containerWidth);
       const buttonWidth = contentWidth + LAYOUT.PADDINGS * 2;
@@ -96,19 +131,18 @@ const useFloatButtonLayout = (width: number, sizeClass: SizeClass) => {
       const totalSpacersWidth = (totalChildren - 1) * LAYOUT.BUTTON_MARGIN;
       const totalWidthNeeded = totalButtonWidth + totalSpacersWidth + LAYOUT.SAFETY_MARGIN;
 
-      const effectiveMinButtonWidth =
-        sizeClass === SizeClass.Large
-          ? LAYOUT.MIN_BUTTON_WIDTH_LARGE
-          : sizeClass === SizeClass.Regular
-            ? LAYOUT.MIN_BUTTON_WIDTH
-            : LAYOUT.MIN_BUTTON_WIDTH * 0.85;
+      const effectiveMinButtonWidth = isWideLayout
+        ? LAYOUT.MIN_BUTTON_WIDTH_LARGE
+        : isCompactLayout
+          ? LAYOUT.MIN_BUTTON_WIDTH * 0.85
+          : LAYOUT.MIN_BUTTON_WIDTH;
 
-      const shouldBeVertical = shouldUseVerticalLayout(totalWidthNeeded, availableWidth, totalChildren);
+      const shouldBeVertical = shouldUseVerticalLayout(totalWidthNeeded, totalChildren);
 
       let calculatedWidth;
 
       if (shouldBeVertical) {
-        calculatedWidth = sizeClass === SizeClass.Large ? availableWidth - LAYOUT.CONTAINER_SIDE_MARGIN * 2 : availableWidth;
+        calculatedWidth = isWideLayout ? availableWidth - LAYOUT.CONTAINER_SIDE_MARGIN * 2 : availableWidth;
       } else {
         if (totalWidthNeeded > availableWidth) {
           const availableWidthPerButton = (availableWidth - totalSpacersWidth) / totalChildren;
@@ -119,8 +153,8 @@ const useFloatButtonLayout = (width: number, sizeClass: SizeClass) => {
       }
 
       if (totalChildren === 1 && !shouldBeVertical) {
-        const singleButtonMaxWidth = availableWidth * (sizeClass === SizeClass.Compact ? 0.7 : LAYOUT.SINGLE_BUTTON_WIDTH_FACTOR);
-        const effectiveSingleMinWidth = sizeClass === SizeClass.Large ? LAYOUT.MIN_BUTTON_WIDTH * 1.2 : LAYOUT.MIN_BUTTON_WIDTH;
+        const singleButtonMaxWidth = availableWidth * (isCompactLayout ? 0.7 : LAYOUT.SINGLE_BUTTON_WIDTH_FACTOR);
+        const effectiveSingleMinWidth = isWideLayout ? LAYOUT.MIN_BUTTON_WIDTH * 1.2 : LAYOUT.MIN_BUTTON_WIDTH;
 
         calculatedWidth = Math.max(
           effectiveSingleMinWidth - LAYOUT.PADDINGS * 2,
@@ -130,43 +164,44 @@ const useFloatButtonLayout = (width: number, sizeClass: SizeClass) => {
 
       return Math.floor(calculatedWidth);
     },
-    [width, sizeClass, shouldUseVerticalLayout],
+    [availableWidth, isCompactLayout, isWideLayout, shouldUseVerticalLayout],
   );
 
   const calculateVisualParameters = useCallback(
     (calculatedWidth: number, totalChildren: number) => {
-      const drawerOffset = sizeClass === SizeClass.Large ? LAYOUT.DRAWER_WIDTH : 0;
-      const availableWidth = width - drawerOffset - LAYOUT.CONTAINER_SIDE_MARGIN * 2;
-
       const buttonWidth = Math.max(calculatedWidth, LAYOUT.MIN_BUTTON_WIDTH_LARGE) + LAYOUT.PADDINGS * 2;
       const totalButtonWidth = buttonWidth * totalChildren;
       const totalSpacersWidth = (totalChildren - 1) * LAYOUT.BUTTON_MARGIN;
       const totalWidthNeeded = totalButtonWidth + totalSpacersWidth;
 
-      const shouldBeVertical = shouldUseVerticalLayout(totalWidthNeeded, availableWidth, totalChildren);
+      const shouldBeVertical = shouldUseVerticalLayout(totalWidthNeeded, totalChildren);
 
       const buttonRadius = LAYOUT.PILL_BORDER_RADIUS;
 
       return { buttonRadius, shouldBeVertical };
     },
-    [width, sizeClass, shouldUseVerticalLayout],
+    [shouldUseVerticalLayout],
   );
 
-  const calculateContainerHeight = useCallback((childrenCount: number, isVerticalLayout: boolean) => {
-    if (!isVerticalLayout) return { height: '8%', minHeight: LAYOUT.BUTTON_HEIGHT };
+  const calculateContainerHeight = useCallback(
+    (childrenCount: number, isVerticalLayout: boolean) => {
+      const buttonHeight = getScaledButtonHeight(fontScale);
+      if (!isVerticalLayout) return { height: '8%', minHeight: buttonHeight };
 
-    const totalButtonsHeight = childrenCount * LAYOUT.BUTTON_HEIGHT;
-    const totalMarginsHeight = (childrenCount - 1) * LAYOUT.BUTTON_MARGIN;
-    const calculatedHeight = totalButtonsHeight + totalMarginsHeight;
+      const totalButtonsHeight = childrenCount * buttonHeight;
+      const totalMarginsHeight = (childrenCount - 1) * LAYOUT.BUTTON_MARGIN;
+      const calculatedHeight = totalButtonsHeight + totalMarginsHeight;
 
-    return { height: calculatedHeight };
-  }, []);
+      return { height: calculatedHeight };
+    },
+    [fontScale],
+  );
 
   const calculateButtonFontSize = useMemo(() => {
-    const divisor = sizeClass === SizeClass.Large ? 22 : sizeClass === SizeClass.Regular ? 24 : 28;
+    const divisor = isWideLayout ? 22 : isCompactLayout ? 28 : 24;
     const baseSize = PixelRatio.roundToNearestPixel(width / divisor);
     return Math.min(LAYOUT.MAX_BUTTON_FONT_SIZE, baseSize);
-  }, [width, sizeClass]);
+  }, [width, isCompactLayout, isWideLayout]);
 
   return {
     calculateButtonWidth,
@@ -177,6 +212,16 @@ const useFloatButtonLayout = (width: number, sizeClass: SizeClass) => {
 };
 
 const containerStyles = StyleSheet.create({
+  measureAbsolute: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  measureInline: {
+    alignSelf: 'stretch',
+  },
   root: {
     alignSelf: 'center',
     height: '8%',
@@ -267,6 +312,7 @@ interface FButtonProps {
   isVertical?: boolean;
   borderRadius?: number;
   fontSize?: number;
+  buttonHeight?: number;
   disabled?: boolean;
   testID?: string;
   onPress: () => void;
@@ -277,13 +323,14 @@ interface ButtonContentProps {
   icon: ReactNode;
   text: string;
   textStyle: StyleProp<TextStyle>;
+  buttonHeight: number;
 }
 
 const getScaledIconSize = (fontSize: number): number => {
   return Math.max(Math.round(fontSize * 1.2), 16);
 };
 
-const ButtonContent = ({ icon, text, textStyle }: ButtonContentProps) => {
+const ButtonContent = ({ icon, text, textStyle, buttonHeight }: ButtonContentProps) => {
   const computedStyle = StyleSheet.flatten(textStyle);
   const fontSize = computedStyle.fontSize || LAYOUT.MAX_BUTTON_FONT_SIZE;
   const iconSize = getScaledIconSize(Number(fontSize));
@@ -293,23 +340,25 @@ const ButtonContent = ({ icon, text, textStyle }: ButtonContentProps) => {
   if (React.isValidElement(icon)) {
     const iconElement = icon as React.ReactElement;
 
-    scaledIcon = React.cloneElement(
-      iconElement as React.ReactElement<any>,
-      {
-        ...(iconElement.props as Record<string, unknown>),
-        size: iconSize,
-        width: iconSize,
-        height: iconSize,
-      } as any,
-    );
+    scaledIcon = React.cloneElement(iconElement as React.ReactElement<Record<string, unknown>>, {
+      ...(iconElement.props as Record<string, unknown>),
+      size: iconSize,
+      width: iconSize,
+      height: iconSize,
+    });
   } else {
     scaledIcon = icon;
   }
 
   return (
-    <View style={buttonContentStaticStyles.contentContainer}>
+    <View style={[buttonContentStaticStyles.contentContainer, { minHeight: buttonHeight }]}>
       <View style={buttonStyles.iconContainer}>{scaledIcon}</View>
-      <Text numberOfLines={1} adjustsFontSizeToFit style={[textStyle, buttonStyles.centeredText, { lineHeight: fontSize * 1.2 }]}>
+      <Text
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.8}
+        style={[textStyle, buttonStyles.centeredText, { lineHeight: fontSize * 1.2 }]}
+      >
         {text}
       </Text>
     </View>
@@ -325,6 +374,7 @@ export const FButton = ({
   isVertical,
   borderRadius = LAYOUT.PILL_BORDER_RADIUS,
   fontSize = LAYOUT.MAX_BUTTON_FONT_SIZE,
+  buttonHeight = LAYOUT.BUTTON_HEIGHT,
   testID,
   ...props
 }: FButtonProps) => {
@@ -347,6 +397,8 @@ export const FButton = ({
     return {
       root: {
         ...baseStyles,
+        height: buttonHeight,
+        minHeight: buttonHeight,
         backgroundColor: colors.buttonBackgroundColor,
       },
       text: {
@@ -360,9 +412,9 @@ export const FButton = ({
       marginBottom: buttonContentStaticStyles.marginBottom,
       textBase: buttonContentStaticStyles.textBase,
     };
-  }, [colors, fontSize]);
+  }, [colors, fontSize, buttonHeight]);
 
-  const style: Record<string, any> = {};
+  const style: ViewStyle = {};
   const additionalStyles = !last ? (isVertical ? customButtonStyles.marginBottom : customButtonStyles.marginRight) : {};
 
   if (width) {
@@ -397,7 +449,7 @@ export const FButton = ({
         style={[buttonStyles.root, customButtonStyles.root, style, { borderRadius }]}
         {...props}
       >
-        <ButtonContent icon={icon} text={text} textStyle={textStyle} />
+        <ButtonContent icon={icon} text={text} textStyle={textStyle} buttonHeight={buttonHeight} />
       </TouchableOpacity>
     </Animated.View>
   );
@@ -405,36 +457,39 @@ export const FButton = ({
 
 export const FContainer = forwardRef<View, FContainerProps>((props, ref) => {
   const insets = useSafeAreaInsets();
-  const { height, width } = useWindowDimensions();
-  const { sizeClass } = useSizeClass();
+  const { height, width, fontScale } = useWindowDimensions();
+  const isWideLayout = shouldUseWideLayout(width, height);
+  const isCompactLayout = width < REGULAR_LAYOUT_MIN_WIDTH;
+  const scaledButtonHeight = getScaledButtonHeight(fontScale);
 
   const childrenCount = React.Children.toArray(props.children).filter(Boolean).length;
 
-  const initialLayoutWidth = useMemo(() => {
-    const drawerOffset = sizeClass === SizeClass.Large ? LAYOUT.DRAWER_WIDTH : 0;
-    return Math.max(0, Math.ceil(width - drawerOffset - LAYOUT.CONTAINER_SIDE_MARGIN * 2));
-  }, [width, sizeClass]);
+  const [parentWidth, setParentWidth] = useState<number | undefined>();
+  const availableWidth = useMemo(() => getFloatButtonAvailableWidth(width, isWideLayout, parentWidth), [width, isWideLayout, parentWidth]);
 
-  const [layoutReady, setLayoutReady] = useState<boolean>(() => initialLayoutWidth > 0);
+  const [layoutReady, setLayoutReady] = useState<boolean>(() => availableWidth > 0);
   const { calculateButtonWidth, calculateVisualParameters, calculateContainerHeight, buttonFontSize } = useFloatButtonLayout(
     width,
-    sizeClass,
+    availableWidth,
+    isWideLayout,
+    isCompactLayout,
+    fontScale,
   );
 
   // Compute initial geometry up-front so the slide-in animation starts at the final (computed) size,
   // avoiding a visible "big-to-small" jump during the entrance animation.
   const initialGeometry = useMemo(() => {
-    if (initialLayoutWidth <= 0) {
+    if (availableWidth <= 0) {
       return {
         calculatedWidth: undefined as number | undefined,
         shouldBeVertical: false,
         buttonRadius: LAYOUT.PILL_BORDER_RADIUS,
       };
     }
-    const calculatedWidth = calculateButtonWidth(initialLayoutWidth, childrenCount);
+    const calculatedWidth = calculateButtonWidth(availableWidth, childrenCount);
     const { buttonRadius, shouldBeVertical } = calculateVisualParameters(calculatedWidth, childrenCount);
     return { calculatedWidth, shouldBeVertical, buttonRadius };
-  }, [initialLayoutWidth, calculateButtonWidth, calculateVisualParameters, childrenCount]);
+  }, [availableWidth, calculateButtonWidth, calculateVisualParameters, childrenCount]);
 
   const [newWidth, setNewWidth] = useState<number | undefined>(() => initialGeometry.calculatedWidth);
   const [isVertical, setIsVertical] = useState<boolean>(() => initialGeometry.shouldBeVertical);
@@ -443,14 +498,16 @@ export const FContainer = forwardRef<View, FContainerProps>((props, ref) => {
   const latest = useRef({ newWidth, isVertical, buttonBorderRadius });
   latest.current = { newWidth, isVertical, buttonBorderRadius };
 
-  const layoutWidth = useRef<number>(initialLayoutWidth);
+  const layoutWidth = useRef<number>(availableWidth);
+  const availableWidthRef = useRef(availableWidth);
+  availableWidthRef.current = availableWidth;
   // Avoid running the animation on the very first layout calculation.
   // We already set initial geometry, so we can skip this first pass to prevent redundant state churn.
   const isFirstLayoutCalculation = useRef(true);
 
   const bottomInsets = useMemo(
     () => ({
-      bottom: insets.bottom ? insets.bottom + 10 : 30,
+      bottom: getFloatButtonBottomOffset(insets.bottom),
     }),
     [insets.bottom],
   );
@@ -467,6 +524,8 @@ export const FContainer = forwardRef<View, FContainerProps>((props, ref) => {
     if (!layoutReady || layoutWidth.current <= 0) return;
 
     scheduleInNextFrame(() => {
+      // Stale frame: available width changed since this pass was scheduled.
+      if (availableWidthRef.current !== availableWidth) return;
       const calculatedWidth = calculateButtonWidth(layoutWidth.current, childrenCount);
       const { buttonRadius, shouldBeVertical } = calculateVisualParameters(calculatedWidth, childrenCount);
 
@@ -495,6 +554,7 @@ export const FContainer = forwardRef<View, FContainerProps>((props, ref) => {
     });
   }, [
     layoutReady,
+    availableWidth,
     calculateButtonWidth,
     calculateVisualParameters,
     handleBorderRadiusAnimation,
@@ -508,9 +568,30 @@ export const FContainer = forwardRef<View, FContainerProps>((props, ref) => {
 
   useEffect(() => {
     debouncedCalculateLayout();
-  }, [debouncedCalculateLayout, width, height, childrenCount, sizeClass]);
+    return () => debouncedCalculateLayout.cancel();
+  }, [debouncedCalculateLayout, width, height, childrenCount, fontScale]);
 
-  const onLayout = (event: { nativeEvent: { layout: { width: number } } }) => {
+  // Re-fit without debounce when the layout inputs change (first measurement, resize, children).
+  const layoutInputs = `${availableWidth}:${isWideLayout}:${isCompactLayout}:${childrenCount}`;
+  const appliedLayoutInputs = useRef(layoutInputs);
+  useEffect(() => {
+    if (appliedLayoutInputs.current === layoutInputs) return;
+    appliedLayoutInputs.current = layoutInputs;
+    if (availableWidth <= 0) return;
+
+    const calculatedWidth = calculateButtonWidth(availableWidth, childrenCount);
+    const { buttonRadius, shouldBeVertical } = calculateVisualParameters(calculatedWidth, childrenCount);
+    handleBorderRadiusAnimation(buttonRadius, shouldBeVertical, calculatedWidth);
+  }, [layoutInputs, availableWidth, calculateButtonWidth, calculateVisualParameters, handleBorderRadiusAnimation, childrenCount]);
+
+  const onMeasureLayout = (event: LayoutChangeEvent) => {
+    const { width: measured } = event.nativeEvent.layout;
+    if (measured > 0 && Math.abs((parentWidth ?? 0) - measured) > 1) {
+      setParentWidth(measured);
+    }
+  };
+
+  const onLayout = (event: LayoutChangeEvent) => {
     const { width: currentLayoutWidth } = event.nativeEvent.layout;
 
     if (currentLayoutWidth > 0) {
@@ -537,7 +618,7 @@ export const FContainer = forwardRef<View, FContainerProps>((props, ref) => {
 
     const isSingleChild = array.length === 1;
 
-    return React.cloneElement(child as React.ReactElement<any>, {
+    return React.cloneElement(child as React.ReactElement<Record<string, unknown>>, {
       width: effectiveNewWidth,
       key: index,
       last: index === array.length - 1,
@@ -545,6 +626,7 @@ export const FContainer = forwardRef<View, FContainerProps>((props, ref) => {
       isVertical,
       borderRadius: buttonBorderRadius,
       fontSize: buttonFontSize,
+      buttonHeight: scaledButtonHeight,
     });
   };
 
@@ -554,23 +636,31 @@ export const FContainer = forwardRef<View, FContainerProps>((props, ref) => {
   );
 
   const effectiveNewWidth = newWidth ?? layoutWidth.current;
+  const isPositioned = Boolean(effectiveNewWidth) && parentWidth !== undefined;
 
   const combinedStyles = useMemo(
     () => [
       containerStyles.root,
       props.inline ? containerStyles.rootInline : containerStyles.rootAbsolute,
       bottomInsets,
-      effectiveNewWidth ? (isVertical ? containerStyles.rootPostVertical : containerStyles.rootPost) : containerStyles.rootPre,
-      isVertical ? containerHeight : null,
+      isPositioned ? (isVertical ? containerStyles.rootPostVertical : containerStyles.rootPost) : containerStyles.rootPre,
+      isVertical ? containerHeight : { minHeight: scaledButtonHeight },
       { transform: [{ translateY: slideAnimation }] },
     ],
-    [props.inline, bottomInsets, effectiveNewWidth, isVertical, containerHeight, slideAnimation],
+    [props.inline, bottomInsets, isPositioned, isVertical, containerHeight, slideAnimation, scaledButtonHeight],
   );
 
   return (
-    <Animated.View ref={ref} onLayout={onLayout} style={combinedStyles}>
-      {layoutReady ? React.Children.toArray(props.children).filter(Boolean).map(renderChild) : props.children}
-    </Animated.View>
+    <View
+      style={props.inline ? containerStyles.measureInline : containerStyles.measureAbsolute}
+      pointerEvents="box-none"
+      onLayout={onMeasureLayout}
+      testID="FContainerMeasure"
+    >
+      <Animated.View ref={ref} onLayout={onLayout} style={combinedStyles}>
+        {layoutReady ? React.Children.toArray(props.children).filter(Boolean).map(renderChild) : props.children}
+      </Animated.View>
+    </View>
   );
 });
 

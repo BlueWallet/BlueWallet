@@ -13,9 +13,12 @@ import * as RNLocalize from 'react-native-localize';
 import { satoshiToLocalCurrency } from '../blue_modules/currency';
 import { BitcoinUnit } from '../models/bitcoinUnits';
 import { AvailableLanguages, LangCode } from './languages';
+import { resolveLangCodeFromRnLocales, RnLocale } from './resolveDeviceLangCode';
 import enJson from './en.json';
 
 export const STORAGE_KEY = 'lang';
+/** LangCode we last picked from the device locale; while `lang` still equals it the device keeps winning. */
+export const AUTODETECTED_LANG_KEY = 'langAutodetected';
 
 dayjs.extend(relativeTime);
 dayjs.extend(localizedFormat);
@@ -50,6 +53,25 @@ const languageLoaders: Record<Exclude<LangCode, 'en'>, () => LanguageDict> = {
   he: () => require('./he.json'),
   hr_hr: () => require('./hr_hr.json'),
   hu_hu: () => require('./hu_hu.json'),
+  fil_PH: () => require('./fil_PH.json'),
+  hy: () => require('./hy.json'),
+  ak: () => require('./ak.json'),
+  st_ZA: () => require('./st_ZA.json'),
+  hi: () => require('./hi.json'),
+  bn: () => require('./bn.json'),
+  ur: () => require('./ur.json'),
+  sw: () => require('./sw.json'),
+  pa: () => require('./pa.json'),
+  am: () => require('./am.json'),
+  ff: () => require('./ff.json'),
+  az: () => require('./az.json'),
+  zu_ZA: () => require('./zu_ZA.json'),
+  km: () => require('./km.json'),
+  hak: () => require('./hak.json'),
+  lv: () => require('./lv.json'),
+  eu: () => require('./eu.json'),
+  gug_PY: () => require('./gug_PY.json'),
+  ka: () => require('./ka.json'),
   id_id: () => require('./id_id.json'),
   it: () => require('./it.json'),
   jp_jp: () => require('./jp_jp.json'),
@@ -172,6 +194,58 @@ const setDateTimeLocale = async () => {
     case 'hu_hu':
       require('dayjs/locale/hu');
       break;
+    case 'fil_PH':
+      lang = 'tl-ph';
+      require('dayjs/locale/tl-ph');
+      break;
+    case 'hy':
+      lang = 'hy-am';
+      require('dayjs/locale/hy-am');
+      break;
+    // Akan, Sesotho, Fula, Zulu, Hakka, Guaraní — no dayjs locale available, using English as closest match
+    case 'ak':
+    case 'st_ZA':
+    case 'ff':
+    case 'zu_ZA':
+    case 'hak':
+    case 'gug_PY':
+      lang = 'en';
+      require('dayjs/locale/en');
+      break;
+    case 'hi':
+      require('dayjs/locale/hi');
+      break;
+    case 'bn':
+      require('dayjs/locale/bn');
+      break;
+    case 'ur':
+      require('dayjs/locale/ur');
+      break;
+    case 'sw':
+      require('dayjs/locale/sw');
+      break;
+    case 'pa':
+      lang = 'pa-in';
+      require('dayjs/locale/pa-in');
+      break;
+    case 'am':
+      require('dayjs/locale/am');
+      break;
+    case 'az':
+      require('dayjs/locale/az');
+      break;
+    case 'km':
+      require('dayjs/locale/km');
+      break;
+    case 'lv':
+      require('dayjs/locale/lv');
+      break;
+    case 'eu':
+      require('dayjs/locale/eu');
+      break;
+    case 'ka':
+      require('dayjs/locale/ka');
+      break;
     case 'id_id':
       require('dayjs/locale/id');
       break;
@@ -245,8 +319,8 @@ const setDateTimeLocale = async () => {
       require('dayjs/locale/sl');
       break;
     case 'sr_rs':
-      lang = 'sr-cyrl';
-      require('dayjs/locale/sr-cyrl');
+      lang = 'sr';
+      require('dayjs/locale/sr');
       break;
     case 'sv_se':
       require('dayjs/locale/sv');
@@ -290,22 +364,54 @@ const setDateTimeLocale = async () => {
   }
 };
 
-// Fire-and-forget; `loc` starts as `{en}` until this resolves, so synchronous reads on a cold launch with non-en saved preference render English briefly.
-const init = async () => {
-  const lang = await AsyncStorage.getItem(STORAGE_KEY);
-  if (lang) {
-    await saveLanguage(lang);
-  } else {
-    const locales = RNLocalize.getLocales();
-    const detected = locales[0]?.languageCode;
-    if (detected && AvailableLanguages.some(language => language.value === detected)) {
-      await saveLanguage(detected);
-    } else {
-      await saveLanguage('en');
-    }
-  }
+/** Autodetect from before AUTODETECTED_LANG_KEY existed: exact `languageCode` match, else `en`. */
+const legacyAutodetectLangCode = (locales: readonly RnLocale[]): string => {
+  const detected = locales[0]?.languageCode;
+  return detected && AvailableLanguages.some(language => language.value === detected) ? detected : 'en';
 };
-init();
+
+/**
+ * Device language wins unless the user picked something else in-app, i.e. the stored value
+ * differs from what we last autodetected. Installs predating AUTODETECTED_LANG_KEY compare
+ * against the legacy autodetect result instead.
+ */
+export const pickLaunchLanguage = (params: {
+  stored: string | null;
+  lastAutodetected: string | null;
+  device: string;
+  legacyAutodetect: string;
+}): { lang: string; autodetected: boolean } => {
+  const { stored, lastAutodetected, device, legacyAutodetect } = params;
+  if (!stored || stored === (lastAutodetected ?? legacyAutodetect)) {
+    return { lang: device, autodetected: true };
+  }
+  return { lang: stored, autodetected: false };
+};
+
+/** `I18nManager.isRTL` is frozen at process start, so an RTL/LTR change only lands after a restart. */
+export const isRtlLayoutStale = (lang: string): boolean => {
+  const desiredRtl = AvailableLanguages.find(language => language.value === lang)?.isRTL ?? false;
+  return desiredRtl !== I18nManager.isRTL;
+};
+
+// Fire-and-forget; `loc` starts as `{en}` until this resolves, so synchronous reads on a cold launch with non-en saved preference render English briefly.
+const init = async (): Promise<string> => {
+  const locales = RNLocalize.getLocales();
+  const [stored, lastAutodetected] = await Promise.all([AsyncStorage.getItem(STORAGE_KEY), AsyncStorage.getItem(AUTODETECTED_LANG_KEY)]);
+  const { lang, autodetected } = pickLaunchLanguage({
+    stored,
+    lastAutodetected,
+    device: resolveLangCodeFromRnLocales(locales),
+    legacyAutodetect: legacyAutodetectLangCode(locales),
+  });
+  await saveLanguage(lang);
+  if (autodetected) {
+    // Strings are already applied; a failed bookkeeping write must not reject `languageReady`.
+    await AsyncStorage.setItem(AUTODETECTED_LANG_KEY, lang).catch(console.error);
+  }
+  return lang;
+};
+export const languageReady = init();
 
 export const saveLanguage = async (lang: string) => {
   await AsyncStorage.setItem(STORAGE_KEY, lang);

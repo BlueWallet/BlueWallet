@@ -3,12 +3,15 @@ import Realm from 'realm';
 import Keychain, { ACCESSIBLE, SECURITY_LEVEL } from 'react-native-keychain';
 
 import { ArkRealmSchemas, ARK_REALM_SCHEMA_VERSION, runArkRealmMigrations } from '@arkade-os/sdk/repositories/realm';
-import { BoltzRealmSchemas } from '@arkade-os/boltz-swap/repositories/realm';
 import { randomBytes } from '../../../class/rng';
 import { uint8ArrayToHex, hexToUint8Array } from '../../uint8array-extras';
 import { ArkSwapNotificationSuppressionSchema } from './notificationSuppressionRepository';
+import { errorMessage } from '../../../helpers/errorMessage';
+import { BoltzSwapSchema } from './boltzSwapSchema';
 
-const AllArkadeSchemas = [...ArkRealmSchemas, ...BoltzRealmSchemas, ArkSwapNotificationSuppressionSchema];
+// BoltzSwap is app-owned so the stored sends outlive the boltz-swap package:
+// they are the only record of lockups the wallet may still refund.
+const AllArkadeSchemas = [...ArkRealmSchemas, BoltzSwapSchema, ArkSwapNotificationSuppressionSchema];
 
 // App-owned schemas added on top of the SDK's. Bump when an app-owned schema
 // changes; SDK bumps are handled by ARK_REALM_SCHEMA_VERSION. Realm requires
@@ -159,8 +162,8 @@ export async function deleteArkadeRealm(namespace: string): Promise<void> {
       Realm.deleteFile({ path });
     }
     realmRemoved = true;
-  } catch (e: any) {
-    console.log(`[ArkadeRealm] Realm.deleteFile failed for ${path}:`, e?.message ?? e);
+  } catch (e) {
+    console.log(`[ArkadeRealm] Realm.deleteFile failed for ${path}:`, errorMessage(e));
   }
 
   // Best-effort sweep of any sibling files Realm.deleteFile might have left
@@ -169,8 +172,8 @@ export async function deleteArkadeRealm(namespace: string): Promise<void> {
     const sibling = `${path}${suffix}`;
     try {
       if (await RNFS.exists(sibling)) await RNFS.unlink(sibling);
-    } catch (e: any) {
-      console.log(`[ArkadeRealm] failed to delete ${sibling}:`, e?.message ?? e);
+    } catch (e) {
+      console.log(`[ArkadeRealm] failed to delete ${sibling}:`, errorMessage(e));
     }
   }
 
@@ -183,8 +186,8 @@ export async function deleteArkadeRealm(namespace: string): Promise<void> {
 
   try {
     await Keychain.resetGenericPassword({ service: keychainServiceFor(namespace) });
-  } catch (e: any) {
-    console.log(`[ArkadeRealm] failed to reset keychain for ${namespace}:`, e?.message ?? e);
+  } catch (e) {
+    console.log(`[ArkadeRealm] failed to reset keychain for ${namespace}:`, errorMessage(e));
   }
 }
 

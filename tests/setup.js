@@ -7,7 +7,8 @@ console.warn = (...args) => {
   if (
     typeof args[0] === 'string' &&
     (args[0].startsWith('WARNING: Sending to a future segwit version address can lead to loss of funds') ||
-      args[0].startsWith('only compressed public keys are good'))
+      args[0].startsWith('only compressed public keys are good') ||
+      args[0].startsWith('Using standard fetch instead of expo/fetch'))
   ) {
     return;
   }
@@ -36,7 +37,9 @@ console.debug = console.log = (...args) => {
 
 global.net = require('net'); // needed by Electrum client. For RN it is proviced in shim.js
 global.tls = require('tls'); // needed by Electrum client. For RN it is proviced in shim.js
-global.fetch = require('node-fetch');
+if (typeof globalThis.fetch !== 'function') {
+  throw new Error('Native fetch missing; Node >= 22.11 is required (see package.json engines)');
+}
 
 jest.mock('@react-native-clipboard/clipboard', () => mockClipboard);
 
@@ -46,6 +49,7 @@ jest.mock('@react-native-clipboard/clipboard', () => mockClipboard);
 // src/*.ts (which has its own type errors) under allowJs.
 const workletsMockPath = 'react-native-worklets/src/mock';
 jest.mock('react-native-worklets', () => require(workletsMockPath));
+jest.mock('react-native-reanimated/src/css/native/proxy', () => ({ setCSSEventHandler: jest.fn() }));
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 
 jest.mock('react-native-capture-protection', () => ({
@@ -55,14 +59,6 @@ jest.mock('react-native-capture-protection', () => ({
     isScreenRecording: jest.fn(() => Promise.resolve(false)),
   },
 }));
-
-jest.mock('react-native-watch-connectivity', () => {
-  return {
-    getIsWatchAppInstalled: jest.fn(() => Promise.resolve(false)),
-    subscribeToMessages: jest.fn(),
-    updateApplicationContext: jest.fn(),
-  };
-});
 
 jest.mock('react-native-secure-key-store', () => {
   return {};
@@ -110,14 +106,6 @@ jest.mock('react-native-device-info', () => {
     hasGmsSync: jest.fn().mockReturnValue(true),
     hasHmsSync: jest.fn().mockReturnValue(false),
     isTablet: jest.fn().mockReturnValue(false),
-  };
-});
-
-jest.mock('react-native-quick-actions', () => {
-  return {
-    clearShortcutItems: jest.fn(),
-    setQuickActions: jest.fn(),
-    isSupported: jest.fn(),
   };
 });
 
@@ -257,7 +245,12 @@ jest.mock('react-native-fs', () => {
   };
 });
 
-jest.mock('@react-native-documents/picker', () => ({}));
+jest.mock('@react-native-documents/picker', () => ({
+  saveDocuments: jest.fn(async ({ sourceUris }) => {
+    const sourceUri = Array.isArray(sourceUris) && sourceUris.length > 0 ? sourceUris[0] : 'file:///mock/unknown';
+    return [{ uri: sourceUri, name: 'mock', error: null }];
+  }),
+}));
 
 jest.mock('react-native-haptic-feedback', () => ({}));
 
@@ -281,6 +274,7 @@ jest.mock('realm', () => {
   // Primary-key field per Realm object type. Used by create() to key the
   // in-memory store and by delete() to remove individual objects.
   const PK_FIELD = {
+    Cache: 'cache_key',
     ArkContract: 'script',
     ArkVtxo: 'pk',
     ArkUtxo: 'pk',
@@ -508,6 +502,17 @@ jest.mock('../blue_modules/analytics', () => {
   const ret = jest.fn();
   ret.ENUM = { CREATED_WALLET: '' };
   return ret;
+});
+
+// addInvoice() registers a fire-and-forget payment-push callback; disable the
+// URI in unit tests so node-fetch does not leave in-flight handles after the
+// suite exits (which makes Jest fail with "did not exit one second after").
+jest.mock('../blue_modules/constants', () => {
+  const actual = jest.requireActual('../blue_modules/constants');
+  return {
+    ...actual,
+    arkadePaymentPushUri: '',
+  };
 });
 
 jest.mock('react-native-share', () => {

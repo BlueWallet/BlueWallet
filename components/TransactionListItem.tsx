@@ -1,7 +1,8 @@
+import { useNavigation } from '@react-navigation/native';
 import React, { memo, useCallback, useMemo, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Clipboard from '@react-native-clipboard/clipboard';
-import { Animated, Easing, Linking, Pressable, Text, TextStyle, ViewStyle, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Linking, Pressable, Text, TextStyle, ViewStyle, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Lnurl from '../class/lnurl';
 import { LightningArkWallet } from '../class/wallets/lightning-ark-wallet';
 import { LightningTransaction, Transaction } from '../class/wallets/types';
@@ -17,7 +18,6 @@ import { BitcoinUnit } from '../models/bitcoinUnits';
 import { useSettings } from '../hooks/context/useSettings';
 import { useTheme } from './themes';
 import { Action } from './types';
-import { useExtendedNavigation } from '../hooks/useExtendedNavigation';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { DetailViewStackParamList } from '../navigation/DetailViewStackParamList';
 import { useStorage } from '../hooks/context/useStorage';
@@ -29,9 +29,6 @@ import { uint8ArrayToHex } from '../blue_modules/uint8array-extras';
 import ListItem from './ListItem';
 
 const styles = StyleSheet.create({
-  dateLine: {
-    fontSize: 13,
-  },
   fullWidthButton: {
     width: '100%',
     alignSelf: 'stretch',
@@ -129,10 +126,11 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   disableNavigation = false,
 }: TransactionListItemProps) => {
   const { colors } = useTheme();
-  const { navigate } = useExtendedNavigation<NavigationProps>();
-  const { txMetadata, counterpartyMetadata, wallets } = useStorage();
+  const { navigate } = useNavigation<NavigationProps>();
+  const { txMetadata, counterpartyMetadata, addressMetadata, wallets } = useStorage();
   const { language, selectedBlockExplorer } = useSettings();
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
   const containerStyle = useMemo(
     () => ({
       backgroundColor: colors.background,
@@ -152,8 +150,27 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   if (item.counterparty) {
     counterparty = counterpartyMetadata?.[item.counterparty]?.label ?? item.counterparty;
   }
-  const txMemo = (counterparty ? `[${shortenContactName(counterparty)}] ` : '') + (txMetadata[item.hash]?.memo ?? '');
+  const txMemo = (counterparty ? `[${shortenContactName(counterparty)}] ` : '') + (txMetadata?.[item.hash]?.memo ?? '');
   const noteForCopy = (txMemo || item.memo || '').trim() || undefined;
+
+  // Labels of every address in this tx, comma separated. Not memoized: addressMetadata is mutated in
+  // place, so a useMemo keyed on it would return a stale label after every edit.
+  const addressLabel = ((): string | undefined => {
+    if (!addressMetadata || Object.keys(addressMetadata).length === 0) return undefined;
+    const labels = new Set<string>();
+    const txAddresses = [
+      ...(item.outputs ?? []).flatMap(o => o?.scriptPubKey?.addresses ?? []),
+      ...(item.inputs ?? []).flatMap(i => i?.addresses ?? (i?.address ? [i.address] : [])),
+    ];
+    for (const addr of txAddresses) {
+      const label = addressMetadata[addr]?.label;
+      if (label) labels.add(label);
+    }
+    return labels.size > 0 ? [...labels].join(', ') : undefined;
+  })();
+
+  // Priority: contact > memo/note > address label > empty.
+  const rightSubtitle = counterparty ? noteForCopy : (txMetadata?.[item.hash]?.memo || item.memo || '').trim() || addressLabel;
 
   // For LightningArkWallet rows, prepend a kind tag to the date subtitle. Such a
   // wallet transacts entirely via Boltz swaps, so every row is Lightning; the
@@ -213,7 +230,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
     if (item.type === 'user_invoice' || item.type === 'payment_request') {
       const currentDate = new Date();
       const now = Math.floor(currentDate.getTime() / 1000);
-      const invoiceExpiration = item.timestamp! + item.expire_time!;
+      const invoiceExpiration = item.timestamp + (item.expire_time ?? 3600);
       if (invoiceExpiration > now || item.ispaid) {
         return formattedAmount;
       } else {
@@ -229,7 +246,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
     if (item.type === 'user_invoice' || item.type === 'payment_request') {
       const currentDate = new Date();
       const now = (currentDate.getTime() / 1000) | 0; // eslint-disable-line no-bitwise
-      const invoiceExpiration = item.timestamp! + item.expire_time!;
+      const invoiceExpiration = item.timestamp + (item.expire_time ?? 3600);
 
       if (invoiceExpiration > now) {
         color = colors.successColor;
@@ -248,6 +265,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
       color,
       fontSize: 14,
       fontWeight: '600' as TextStyle['fontWeight'],
+      lineHeight: Math.round(20 * fontScale),
       textAlign: 'right',
       paddingRight: insets.right,
       paddingLeft: insets.left,
@@ -262,6 +280,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
     item.ispaid,
     insets.right,
     insets.left,
+    fontScale,
   ]);
 
   const determineTransactionTypeAndAvatar = () => {
@@ -305,7 +324,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
     if (item.type === 'user_invoice' || item.type === 'payment_request') {
       const currentDate = new Date();
       const now = (currentDate.getTime() / 1000) | 0; // eslint-disable-line no-bitwise
-      const invoiceExpiration = item.timestamp! + item.expire_time!;
+      const invoiceExpiration = item.timestamp + (item.expire_time ?? 3600);
       if (!item.ispaid && invoiceExpiration < now) {
         return {
           label: loc.transactions.expired_transaction,
@@ -374,7 +393,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
           const rawPaymentHash = item.payment_hash;
           if (!rawPaymentHash) throw new Error('Missing payment hash');
           const normalizedPaymentHash =
-            typeof rawPaymentHash === 'string' ? rawPaymentHash : uint8ArrayToHex(new Uint8Array((rawPaymentHash as any).data));
+            typeof rawPaymentHash === 'string' ? rawPaymentHash : uint8ArrayToHex(new Uint8Array(rawPaymentHash.data));
           const loaded = await LN.loadSuccessfulPayment(normalizedPaymentHash);
           if (loaded) {
             navigate('ScanLNDInvoiceRoot', {
@@ -447,7 +466,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   }, [item.hash, selectedBlockExplorer]);
 
   const onToolTipPress = useCallback(
-    (id: any) => {
+    (id: string) => {
       if (id === CommonToolTipActions.CopyAmount.id) {
         handleOnCopyAmountTap();
       } else if (id === CommonToolTipActions.CopyNote.id) {
@@ -549,11 +568,11 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
         <ListItem
           leftAvatar={avatar}
           title={listTitle}
-          subtitle={<Text style={styles.dateLine}>{dateLine}</Text>}
+          subtitle={dateLine}
           chevron={false}
           rightTitle={rowTitle}
           rightTitleStyle={rowTitleStyle}
-          rightSubtitle={noteForCopy}
+          rightSubtitle={rightSubtitle}
           rightSubtitleStyle={styles.rightColumn}
           containerStyle={combinedStyle}
           testID="TransactionListItem"

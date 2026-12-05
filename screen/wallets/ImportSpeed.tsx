@@ -1,4 +1,5 @@
 import { useNavigation } from '@react-navigation/native';
+import { secretInputProps, secretTextStyle } from '../../helpers/secretsOnScreen';
 import React, { useState } from 'react';
 import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -13,6 +14,7 @@ import { useTheme } from '../../components/themes';
 import { useStorage } from '../../hooks/context/useStorage';
 import { AddWalletStackParamList } from '../../navigation/AddWalletStack';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
+import { errorMessage } from '../../helpers/errorMessage';
 
 type NavigationProp = NativeStackNavigationProp<AddWalletStackParamList, 'ImportSpeed'>;
 
@@ -78,8 +80,8 @@ const ImportSpeed = () => {
       await wallet.fetchBalance();
       navigation.getParent()?.goBack();
       addAndSaveWallet(wallet);
-    } catch (e: any) {
-      presentAlert({ message: e.message });
+    } catch (e) {
+      presentAlert({ message: errorMessage(e) });
     } finally {
       setLoading(false);
     }
@@ -90,11 +92,20 @@ const ImportSpeed = () => {
       <BlueSpacing20 />
       <BlueFormLabel>Mnemonic</BlueFormLabel>
       <BlueSpacing20 />
-      <BlueFormMultiInput testID="SpeedMnemonicInput" value={importText} onChangeText={setImportText} />
+      {/* SecretsHidden exists only when the app was launched hiding secrets; e2e refuses to type the seed otherwise */}
+      <View testID={secretTextStyle() ? 'SecretsHidden' : undefined}>
+        <BlueFormMultiInput testID="SpeedMnemonicInput" value={importText} onChangeText={setImportText} />
+      </View>
       <BlueFormLabel>Wallet type</BlueFormLabel>
       <TextInput testID="SpeedWalletTypeInput" value={walletType} style={styles.pathInput} onChangeText={setWalletType} />
       <BlueFormLabel>Passphrase</BlueFormLabel>
-      <TextInput testID="SpeedPassphraseInput" value={passphrase} style={styles.pathInput} onChangeText={setPassphrase} />
+      <TextInput
+        testID="SpeedPassphraseInput"
+        value={passphrase}
+        style={[styles.pathInput, secretTextStyle()]}
+        onChangeText={setPassphrase}
+        {...secretInputProps()}
+      />
       <BlueSpacing20 />
       <View style={styles.center}>
         {loading ? <ActivityIndicator /> : <Button testID="SpeedDoImport" title="Import" onPress={importMnemonic} />}

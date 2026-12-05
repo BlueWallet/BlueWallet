@@ -1,52 +1,72 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Linking, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  BackHandler,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+  StyleProp,
+  TextStyle,
+} from 'react-native';
 import { sha256 } from '@noble/hashes/sha256';
-import { RouteProp, useRoute } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useNavigation, RouteProp, useRoute } from '@react-navigation/native';
+import { NativeStackNavigationOptions, NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Icon from '../../components/Icon';
 import dayjs from 'dayjs';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import * as BlueElectrum from '../../blue_modules/BlueElectrum';
+import type { ElectrumTransaction } from '../../blue_modules/BlueElectrum';
 import { satoshiToLocalCurrency } from '../../blue_modules/currency';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import { uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
+import AddressLabelBadge from '../../components/AddressLabelBadge';
 import BlueText from '../../components/BlueText';
 import { HDSegwitBech32Transaction } from '../../class/hd-segwit-bech32-transaction';
 import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-wallet';
 import { Transaction, TWallet } from '../../class/wallets/types';
 import presentAlert from '../../components/Alert';
 import { BlueLoading } from '../../components/BlueLoading';
-import { BlueSpacing10, BlueSpacing20 } from '../../components/BlueSpacing';
-import Button from '../../components/Button';
-import CopyTextToClipboard from '../../components/CopyTextToClipboard';
-import TransactionIncomingIcon from '../../components/icons/TransactionIncomingIcon';
-import TransactionOutgoingIcon from '../../components/icons/TransactionOutgoingIcon';
+import CopyTextToClipboard, { CopyTextToClipboardHandle } from '../../components/CopyTextToClipboard';
+import useScreenMenuActions from '../../hooks/useScreenMenuActions';
 import TransactionPendingIcon from '../../components/icons/TransactionPendingIcon';
+import BlocksAccordion from '../../components/BlocksAccordion';
+import TransactionStateHeader from '../../components/TransactionStateHeader';
+import { SettingsSection } from '../../components/SettingsSection';
 import SafeAreaScrollView from '../../components/SafeAreaScrollView';
 import { useTheme } from '../../components/themes';
 import prompt from '../../helpers/prompt';
 import { useSettings } from '../../hooks/context/useSettings';
 import { useStorage } from '../../hooks/context/useStorage';
-import { useExtendedNavigation } from '../../hooks/useExtendedNavigation';
 import useWalletSubscribe from '../../hooks/useWalletSubscribe';
-import loc, { formatBalanceWithoutSuffix } from '../../loc';
+import loc, { formatBalance, formatBalanceWithoutSuffix } from '../../loc';
 import { BitcoinUnit } from '../../models/bitcoinUnits';
 import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
 import { isOnChainTransaction, resolveTxDisplayState } from '../../blue_modules/transactionDisplayState';
+import { isWatchOnlySegwitBech32 } from '../../util/isWatchOnlySegwitBech32';
+import { AbstractHDElectrumWallet } from '../../class/wallets/abstract-hd-electrum-wallet';
 
 dayjs.extend(relativeTime);
 
-/** Mutates Electrum `vin` entries with `value` from previous outputs so fee = sum(inputs) − sum(outputs) works. */
-async function populateVinValuesFromPrevTxs(fetchedTx: any): Promise<void> {
+/** Mutates Electrum `vin` entries with `value` and `addresses` from previous outputs so fee = sum(inputs) − sum(outputs) works. */
+async function populateVinValuesFromPrevTxs(fetchedTx: ElectrumTransaction): Promise<void> {
   if (!fetchedTx?.vin?.length) return;
-  const vinTxids = fetchedTx.vin.map((vin: any) => vin.txid).filter((tid: string) => !!tid);
+  const vinTxids = fetchedTx.vin.map(vin => vin.txid).filter((tid): tid is string => !!tid);
   if (vinTxids.length === 0) return;
   try {
     const prevTransactions = await BlueElectrum.multiGetTransactionByTxid(vinTxids, true, 10);
     for (let i = 0; i < fetchedTx.vin.length; i++) {
       const vin = fetchedTx.vin[i];
-      if (prevTransactions[vin.txid]?.vout?.[vin.vout]) {
-        vin.value = prevTransactions[vin.txid].vout[vin.vout].value;
+      if (vin.txid === undefined || vin.vout === undefined) continue;
+      const prevOut = prevTransactions[vin.txid]?.vout?.[vin.vout];
+      if (prevOut) {
+        vin.value = prevOut.value;
+        if (prevOut.scriptPubKey?.addresses) vin.addresses = prevOut.scriptPubKey.addresses;
       }
     }
   } catch (err) {
@@ -62,6 +82,10 @@ enum ButtonStatus {
 
 type RouteProps = RouteProp<DetailViewStackParamList, 'TransactionStatus'>;
 type NavigationProps = NativeStackNavigationProp<DetailViewStackParamList, 'TransactionStatus'>;
+
+type TransactionStatusHeaderOptions = NativeStackNavigationOptions & {
+  headerTitleContainerStyle?: { flex: number; maxWidth: number };
+};
 
 enum ActionType {
   SetCPFPPossible,
@@ -80,7 +104,7 @@ interface State {
   isCPFPPossible: ButtonStatus;
   isRBFBumpFeePossible: ButtonStatus;
   isRBFCancelPossible: ButtonStatus;
-  tx: any;
+  tx: Transaction | undefined;
   isLoading: boolean;
   eta: string;
   intervalMs: number;
@@ -100,7 +124,21 @@ const initialState: State = {
   loadingError: false,
 };
 
-const reducer = (state: State, action: { type: ActionType; payload?: any }): State => {
+type Action =
+  | {
+      type: ActionType.SetCPFPPossible | ActionType.SetRBFBumpFeePossible | ActionType.SetRBFCancelPossible | ActionType.SetAllButtonStatus;
+      payload: ButtonStatus;
+    }
+  | { type: ActionType.SetTransaction; payload: Transaction | undefined }
+  | {
+      type: ActionType.SetLoading | ActionType.SetLoadingError;
+      payload: boolean;
+    }
+  | { type: ActionType.SetEta; payload: string }
+  | { type: ActionType.SetIntervalMs; payload: number }
+  | { type: ActionType.SetWallet; payload: TWallet | null };
+
+const reducer = (state: State, action: Action): State => {
   switch (action.type) {
     case ActionType.SetCPFPPossible:
       return { ...state, isCPFPPossible: action.payload };
@@ -130,14 +168,18 @@ const reducer = (state: State, action: { type: ActionType; payload?: any }): Sta
 type TransactionDetailHeaderTitleProps = {
   direction: string;
   date: string;
-  directionStyle: any;
-  dateStyle: any;
+  directionStyle: StyleProp<TextStyle>;
+  dateStyle: StyleProp<TextStyle>;
 };
 
 const TransactionDetailHeaderTitle: React.FC<TransactionDetailHeaderTitleProps> = ({ direction, date, directionStyle, dateStyle }) => (
   <View style={styles.headerTitleContainer}>
-    <BlueText style={directionStyle}>{direction}</BlueText>
-    <BlueText style={dateStyle}>{date}</BlueText>
+    <BlueText style={directionStyle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+      {direction}
+    </BlueText>
+    <BlueText style={dateStyle} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
+      {date}
+    </BlueText>
   </View>
 );
 
@@ -149,17 +191,112 @@ const TransactionStatus: React.FC = () => {
     isLoading: !initialTx,
   });
   const { isCPFPPossible, isRBFBumpFeePossible, isRBFCancelPossible, tx, isLoading, eta, intervalMs, wallet, loadingError } = state;
-  const { wallets, txMetadata, counterpartyMetadata, fetchAndSaveWalletTransactions, saveToDisk } = useStorage();
+  // a tx that is already in state wins over a stale loading error (watchdog or a failed enrichment)
+  const showLoadingError = loadingError && !tx;
+  const transactionId = tx?.hash || tx?.txid;
+  const transactionIdCopyRef = useRef<CopyTextToClipboardHandle>(null);
+  const { wallets, txMetadata, counterpartyMetadata, addressMetadata, fetchAndSaveWalletTransactions, saveToDisk } = useStorage();
   const subscribedWallet = useWalletSubscribe(walletID);
-  const { navigate, goBack, setOptions } = useExtendedNavigation<NavigationProps>();
+  const recentOwningWallet = wallet ?? subscribedWallet ?? wallets.find(candidate => candidate.getID() === walletID);
+  const hideBalanceInRecentMenu = recentOwningWallet?.hideBalance;
+  const hideFromRecentMenu = recentOwningWallet?.getHideTransactionsInWalletsList?.() ?? false;
+  const recentBalanceUnit = recentOwningWallet ? (recentOwningWallet.preferredBalanceUnit ?? BitcoinUnit.BTC) : undefined;
+  const recentWalletLabel = recentOwningWallet?.getLabel?.();
+  const recentTransaction = useMemo(() => {
+    const id = transactionId ?? hash;
+    const value = Number(tx?.value);
+    const formattedValue =
+      !hideBalanceInRecentMenu && recentBalanceUnit && Number.isFinite(value) ? formatBalance(value, recentBalanceUnit, true) : '';
+    const label = txMetadata?.[id]?.memo || `Transaction ${id.slice(0, 12)}…`;
+    return {
+      id: `transaction:${walletID}:${id}`,
+      kind: 'transaction' as const,
+      title: [label, formattedValue, recentWalletLabel].filter(Boolean).join(' — '),
+      walletID,
+      transactionID: id,
+    };
+  }, [hash, hideBalanceInRecentMenu, recentBalanceUnit, recentWalletLabel, transactionId, tx?.value, txMetadata, walletID]);
+  const showMempoolSpeedUp =
+    Boolean(tx?.hash) && isRBFBumpFeePossible === ButtonStatus.NotPossible && isCPFPPossible === ButtonStatus.NotPossible;
+  const handleOpenMempoolAccelerator = useCallback(() => {
+    if (!tx?.hash) return;
+    Linking.openURL(`https://mempool.space/tx/${tx.hash}#accelerate&partnerCode=bluewallet`).catch(e => {
+      triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+      presentAlert({ message: e.message });
+    });
+  }, [tx?.hash]);
+  useScreenMenuActions(
+    {
+      copyTransactionId: transactionId && !showLoadingError ? () => transactionIdCopyRef.current?.copy() : undefined,
+      accelerateTransaction: showMempoolSpeedUp ? handleOpenMempoolAccelerator : undefined,
+    },
+    hideFromRecentMenu ? undefined : recentTransaction,
+  );
+  const { navigate, goBack, setOptions } = useNavigation<NavigationProps>();
   const { colors } = useTheme();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const { selectedBlockExplorer } = useSettings();
   const fetchTxInterval = useRef<NodeJS.Timeout | undefined>(undefined);
+
+  const scaledStyles = useMemo(() => {
+    const valueLineHeight = Math.round(48 * fontScale);
+    const valuePaddingTop = Math.round(8 * fontScale);
+
+    return {
+      value: {
+        lineHeight: valueLineHeight,
+        paddingTop: valuePaddingTop,
+        minHeight: valueLineHeight + valuePaddingTop,
+      },
+      localCurrency: {
+        lineHeight: Math.round(20 * fontScale),
+        marginTop: Math.round(6 * fontScale),
+      },
+      headerTitleDirection: {
+        lineHeight: Math.round(22 * fontScale),
+      },
+      headerTitleDate: {
+        lineHeight: Math.round(18 * fontScale),
+      },
+      stateLabel: {
+        lineHeight: Math.round(22 * fontScale),
+      },
+      stateValue: {
+        lineHeight: Math.round(18 * fontScale),
+      },
+      explorerButton: {
+        paddingVertical: Math.round(6 * fontScale),
+        paddingHorizontal: Math.round(12 * fontScale),
+      },
+      addButton: {
+        paddingVertical: Math.round(4 * fontScale),
+        paddingHorizontal: Math.round(12 * fontScale),
+      },
+      detailRow: {
+        minHeight: Math.round(24 * fontScale),
+        paddingVertical: Math.round(12 * fontScale),
+      },
+    };
+  }, [fontScale]);
 
   // Explicit width for To/ID text so Android StaticLayout can apply ellipsis (flex alone often fails on Android)
   const detailValueMaxWidth = useMemo(() => Math.max(0, Math.floor((windowWidth - 48) / 2)), [windowWidth]);
   const detailValueWidthStyle = useMemo(() => ({ width: detailValueMaxWidth }), [detailValueMaxWidth]);
+
+  // Blocks accordion state
+  const [isBlocksExpanded, setIsBlocksExpanded] = useState(false);
+  const stateCardScale = useSharedValue(1);
+  const stateCardAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: stateCardScale.value }],
+  }));
+  const toggleBlocksExpanded = useCallback(() => {
+    setIsBlocksExpanded(prev => !prev);
+    stateCardScale.value = withSequence(withTiming(0.98, { duration: 100 }), withTiming(1, { duration: 150 }));
+  }, [stateCardScale]);
+
+  useEffect(() => {
+    setIsBlocksExpanded(false);
+  }, [hash]);
 
   // Advanced section state
   const [isAdvancedExpanded, setIsAdvancedExpanded] = useState(false);
@@ -167,7 +304,7 @@ const TransactionStatus: React.FC = () => {
   const [isLoadingHex, setIsLoadingHex] = useState(false);
   const [from, setFrom] = useState<string[]>([]);
   const [to, setTo] = useState<string[]>([]);
-  const [txFromElectrum, setTxFromElectrum] = useState<any>(null);
+  const [txFromElectrum, setTxFromElectrum] = useState<ElectrumTransaction | null>(null);
   const [mempoolFee, setMempoolFee] = useState<number | null>(null);
   const [counterpartyLabel, setCounterpartyLabel] = useState<string | null>(null);
   const [paymentCode, setPaymentCode] = useState<string | null>(null);
@@ -198,9 +335,6 @@ const TransactionStatus: React.FC = () => {
     stateCardSent: { backgroundColor: colors.outgoingBackgroundColor },
     stateCardReceived: { backgroundColor: colors.incomingBackgroundColor },
     card: { backgroundColor: colors.elevated || colors.background },
-    sectionTitle: { backgroundColor: colors.cardSectionHeaderBackground },
-    sectionTitleText: { color: colors.foregroundColor },
-    detailsCard: { borderColor: colors.cardBorderColor },
     detailRow: {
       backgroundColor: colors.cardSectionBackground,
       borderBottomColor: colors.cardBorderColor,
@@ -213,12 +347,14 @@ const TransactionStatus: React.FC = () => {
     speedUpButtonText: { color: colors.transactionPendingColor },
     cancelButton: { backgroundColor: colors.transactionStateCancelButtonBackground },
     cancelButtonText: { color: colors.transactionPendingColor },
-    advancedHeader: { borderColor: colors.cardBorderColor },
     advancedContent: { borderTopColor: colors.cardBorderColor },
     rowValue: { color: colors.alternativeTextColor },
   });
 
-  const setTX = (value: any) => {
+  // mirrors tx state synchronously: the watchdog timeout and the fetch catch may run before the dispatch commits
+  const txRef = useRef<Transaction | undefined>(undefined);
+  const setTX = (value: Transaction | undefined) => {
+    txRef.current = value;
     dispatch({ type: ActionType.SetTransaction, payload: value });
   };
 
@@ -394,7 +530,7 @@ const TransactionStatus: React.FC = () => {
             setMempoolFee(txFromMempool.fee);
           }
 
-          const satPerVbyte = txFromMempool.fee && fetchedTx.vsize ? Math.round(txFromMempool.fee / fetchedTx.vsize) : 0;
+          const satPerVbyte = txFromMempool.fee && fetchedTx.vsize ? txFromMempool.fee / fetchedTx.vsize : 0;
           const fees = await BlueElectrum.estimateFees();
 
           // Only set ETA if we have valid fee data
@@ -443,13 +579,14 @@ const TransactionStatus: React.FC = () => {
 
           // Populate vin.value for fee calculation when transaction becomes confirmed
           if (fetchedTx.vin && fetchedTx.vin.length > 0) {
-            const vinTxids = fetchedTx.vin.map((vin: any) => vin.txid).filter((tid: string) => !!tid);
+            const vinTxids = fetchedTx.vin.map(vin => vin.txid).filter((tid): tid is string => !!tid);
             if (vinTxids.length > 0) {
               try {
                 const prevTxs = await BlueElectrum.multiGetTransactionByTxid(vinTxids, true, 10);
                 // Populate vin.value from previous transaction outputs
                 for (let i = 0; i < fetchedTx.vin.length; i++) {
                   const vin = fetchedTx.vin[i];
+                  if (vin.txid === undefined || vin.vout === undefined) continue;
                   if (prevTxs[vin.txid]?.vout?.[vin.vout]) {
                     vin.value = prevTxs[vin.txid].vout[vin.vout].value;
                   }
@@ -555,7 +692,23 @@ const TransactionStatus: React.FC = () => {
           const transactions = await BlueElectrum.multiGetTransactionByTxid([hash], true, 10);
           const fetchedTx = transactions[hash];
           if (fetchedTx) {
-            setTX(fetchedTx);
+            const asTransaction = () => ({
+              ...fetchedTx,
+              inputs: fetchedTx.vin,
+              outputs: fetchedTx.vout,
+              timestamp: fetchedTx.time ?? fetchedTx.blocktime ?? 0,
+            });
+            // store before the prev-output round trip: the 10 s watchdog only disarms once a tx is on screen, and it may
+            // already have fired during a slow fetch, so its error flag is cleared here too
+            setTX(asTransaction());
+            setIsLoading(false);
+            dispatch({ type: ActionType.SetLoadingError, payload: false });
+            // same normalization BlueElectrum applies to wallet transactions: input values and addresses from prev outputs
+            await populateVinValuesFromPrevTxs(fetchedTx);
+            setFrom((fetchedTx.vin ?? []).flatMap(vin => vin.addresses ?? []));
+            setTo((fetchedTx.vout ?? []).flatMap(vout => vout.scriptPubKey?.addresses ?? []));
+            setTX(asTransaction());
+            dispatch({ type: ActionType.SetLoadingError, payload: false });
             // Raw Electrum tx has no top-level .value; refetch wallet so it computes value and we can show balance
             if (subscribedWallet) {
               fetchAndSaveWalletTransactions(subscribedWallet.getID()).then(() => {
@@ -573,7 +726,7 @@ const TransactionStatus: React.FC = () => {
           }
         } catch (error) {
           console.error('Error fetching transaction:', error);
-          dispatch({ type: ActionType.SetLoadingError, payload: true });
+          if (!txRef.current) dispatch({ type: ActionType.SetLoadingError, payload: true });
           dispatch({ type: ActionType.SetLoading, payload: false });
         }
       };
@@ -582,10 +735,10 @@ const TransactionStatus: React.FC = () => {
   }, [tx, hash, subscribedWallet, fetchAndSaveWalletTransactions]);
 
   useEffect(() => {
-    if (isLoading) {
+    if (isLoading && !tx) {
       let isComponentMounted = true;
       const loadingTimeout = setTimeout(() => {
-        if (isComponentMounted && isLoading) {
+        if (isComponentMounted && !txRef.current) {
           dispatch({ type: ActionType.SetLoadingError, payload: true });
           dispatch({ type: ActionType.SetLoading, payload: false });
           console.error('Loading timed out. There was an issue fetching the transaction.');
@@ -597,17 +750,18 @@ const TransactionStatus: React.FC = () => {
         clearTimeout(loadingTimeout);
       };
     }
-  }, [isLoading]);
+  }, [isLoading, tx]);
 
   const checkPossibilityOfCPFP = async () => {
     if (!wallet || !tx?.hash) {
       return setIsCPFPPossible(ButtonStatus.Unknown);
     }
-    if (!wallet?.allowRBF()) {
+    if (!wallet?.allowRBF() || isWatchOnlySegwitBech32(wallet)) {
       return setIsCPFPPossible(ButtonStatus.NotPossible);
     }
 
     const cpfbTx = new HDSegwitBech32Transaction(null, tx.hash, wallet as HDSegwitBech32Wallet);
+
     if ((await cpfbTx.isToUsTransaction()) && (await cpfbTx.getRemoteConfirmationsNum()) === 0) {
       return setIsCPFPPossible(ButtonStatus.Possible);
     } else {
@@ -623,7 +777,12 @@ const TransactionStatus: React.FC = () => {
       return setIsRBFBumpFeePossible(ButtonStatus.NotPossible);
     }
 
-    const rbfTx = new HDSegwitBech32Transaction(null, tx.hash, wallet as HDSegwitBech32Wallet);
+    let rbfTx: HDSegwitBech32Transaction;
+    if (isWatchOnlySegwitBech32(wallet)) {
+      rbfTx = new HDSegwitBech32Transaction(null, tx.hash, wallet._hdWalletInstance);
+    } else {
+      rbfTx = new HDSegwitBech32Transaction(null, tx.hash, wallet as HDSegwitBech32Wallet);
+    }
     if (
       (await rbfTx.isOurTransaction()) &&
       (await rbfTx.getRemoteConfirmationsNum()) === 0 &&
@@ -644,7 +803,12 @@ const TransactionStatus: React.FC = () => {
       return setIsRBFCancelPossible(ButtonStatus.NotPossible);
     }
 
-    const rbfTx = new HDSegwitBech32Transaction(null, tx.hash, wallet as HDSegwitBech32Wallet);
+    let rbfTx: HDSegwitBech32Transaction;
+    if (isWatchOnlySegwitBech32(wallet)) {
+      rbfTx = new HDSegwitBech32Transaction(null, tx.hash, wallet._hdWalletInstance);
+    } else {
+      rbfTx = new HDSegwitBech32Transaction(null, tx.hash, wallet as HDSegwitBech32Wallet);
+    }
     if (
       (await rbfTx.isOurTransaction()) &&
       (await rbfTx.getRemoteConfirmationsNum()) === 0 &&
@@ -657,18 +821,37 @@ const TransactionStatus: React.FC = () => {
     }
   };
 
-  const navigateToRBFBumpFee = (transaction: Transaction, w: TWallet) => {
-    navigate('RBFBumpFee', {
-      txid: transaction.hash,
-      wallet: w,
-    });
-  };
-
-  const navigateToRBFCancel = (transaction: Transaction, w: TWallet) => {
-    navigate('RBFCancel', {
-      txid: transaction.hash,
-      wallet: w,
-    });
+  const navigateToRBF = (route: 'RBFBumpFee' | 'RBFCancel', transaction: Transaction, w: TWallet) => {
+    if (isWatchOnlySegwitBech32(w) && !w.useWithHardwareWalletEnabled()) {
+      return Alert.alert(
+        loc.wallets.details_title,
+        loc.transactions.enable_offline_signing,
+        [
+          {
+            text: loc._.ok,
+            onPress: async () => {
+              w.setUseWithHardwareWalletEnabled(true);
+              await saveToDisk();
+              navigate(route, {
+                txid: transaction.hash,
+                wallet: w,
+              });
+            },
+            style: 'default',
+          },
+          {
+            text: loc._.cancel,
+            style: 'cancel',
+          },
+        ],
+        { cancelable: false },
+      );
+    } else {
+      navigate(route, {
+        txid: transaction.hash,
+        wallet: w,
+      });
+    }
   };
 
   const navigateToCPFP = (transaction: Transaction, w: TWallet) => {
@@ -679,12 +862,13 @@ const TransactionStatus: React.FC = () => {
   };
 
   const handleNotePress = useCallback(async () => {
+    if (!tx) return;
     // Ark rows have no on-chain hash; use their synthetic txid as fallback key.
     const metadataKey = tx.hash ?? (tx as { txid?: string }).txid;
-    const currentMemo = (metadataKey && txMetadata[metadataKey]?.memo) || '';
+    const currentMemo = (metadataKey && txMetadata?.[metadataKey]?.memo) || '';
     try {
       const newMemo = await prompt(loc.send.details_note_placeholder, '', { type: 'plain-text', defaultValue: currentMemo });
-      if (newMemo !== undefined && metadataKey) {
+      if (newMemo !== undefined && metadataKey && txMetadata) {
         txMetadata[metadataKey] = { memo: newMemo };
         await saveToDisk();
         triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
@@ -693,6 +877,13 @@ const TransactionStatus: React.FC = () => {
       // User cancelled
     }
   }, [tx, txMetadata, saveToDisk]);
+
+  const handleAddressLabelPress = useCallback(
+    (address: string) => {
+      navigate('ReceiveAddressLabel', { address });
+    },
+    [navigate],
+  );
 
   const handleOpenBlockExplorer = useCallback(() => {
     if (!tx?.hash || !selectedBlockExplorer) return;
@@ -720,24 +911,6 @@ const TransactionStatus: React.FC = () => {
       });
   }, [tx?.hash, selectedBlockExplorer]);
 
-  const renderCPFP = (transaction: Transaction, w: TWallet) => {
-    if (isCPFPPossible === ButtonStatus.Unknown) {
-      return (
-        <>
-          <ActivityIndicator />
-          <BlueSpacing20 />
-        </>
-      );
-    } else if (isCPFPPossible === ButtonStatus.Possible) {
-      return (
-        <>
-          <Button onPress={() => navigateToCPFP(transaction, w)} title={loc.transactions.status_bump} />
-          <BlueSpacing10 />
-        </>
-      );
-    }
-  };
-
   const shortenCounterpartyName = (addr: string): string => {
     if (addr.length < 20) return addr;
     return addr.substr(0, 10) + '...' + addr.substr(addr.length - 10, 10);
@@ -752,12 +925,12 @@ const TransactionStatus: React.FC = () => {
     return null;
   };
 
-  const onlyUnique = (value: any, index: number, self: any[]) => {
+  const onlyUnique = <T,>(value: T, index: number, self: T[]) => {
     return self.indexOf(value) === index;
   };
 
-  const arrDiff = (a1: any[], a2: any[]) => {
-    const ret = [];
+  const arrDiff = (a1: string[], a2: string[]) => {
+    const ret: string[] = [];
     for (const v of a2) {
       if (a1.indexOf(v) === -1) {
         ret.push(v);
@@ -766,17 +939,25 @@ const TransactionStatus: React.FC = () => {
     return ret;
   };
 
-  const renderSection = (array: any[]) => {
+  const renderSection = (array: string[]) => {
     const fromArray = [];
 
-    for (const [index, address] of array.entries()) {
+    for (const address of array) {
       const isWeOwnAddress = weOwnAddress(address);
       const addressStyle = isWeOwnAddress ? [styles.weOwnAddress, stylesHook.rowValue] : [stylesHook.rowValue];
+      const label = addressMetadata[address]?.label;
 
       fromArray.push(
         <View key={address} style={styles.addressRow}>
-          <CopyTextToClipboard text={address} style={StyleSheet.flatten(addressStyle)} />
-          {index !== array.length - 1 && <BlueText style={addressStyle}>,</BlueText>}
+          <CopyTextToClipboard text={address} style={StyleSheet.flatten(addressStyle)} interactive={false} selectable />
+          {label ? (
+            <AddressLabelBadge
+              label={label}
+              style={styles.addressLabelPill}
+              onPress={() => handleAddressLabelPress(address)}
+              accessibilityLabel={`${loc.receive.option_label}: ${label}`}
+            />
+          ) : null}
         </View>,
       );
     }
@@ -837,13 +1018,20 @@ const TransactionStatus: React.FC = () => {
   const isOnChainTx = isOnChainTransaction(tx);
   const isPending = resolveTxDisplayState(tx) === 'pending';
   const preferredBalanceUnit = wallet?.preferredBalanceUnit ?? BitcoinUnit.BTC;
+  const showBlocksAccordion = isOnChainTx && !isPending && parsedConfirmations > 0;
+
+  const onBlocksHeaderPress = useCallback(() => {
+    if (!showBlocksAccordion) return;
+    triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
+    toggleBlocksExpanded();
+  }, [showBlocksAccordion, toggleBlocksExpanded]);
 
   // Get transaction direction and date
   const transactionDirection = txValue !== null && txValue < 0 ? loc.transactions.details_sent : loc.transactions.details_received;
   const transactionDate = tx?.timestamp ? dayjs(tx.timestamp * 1000).format('LLL') : '-';
 
   // Get memo
-  const memo = tx?.hash ? txMetadata[tx.hash]?.memo || '' : '';
+  const memo = tx?.hash ? txMetadata?.[tx.hash]?.memo || '' : '';
 
   const shortenContactName = (name: string): string => {
     if (name.length < 20) return name;
@@ -865,18 +1053,13 @@ const TransactionStatus: React.FC = () => {
     }
 
     try {
-      const maybeWallet: any = wallet;
-      if (
-        typeof maybeWallet.allowBIP47 === 'function' &&
-        typeof maybeWallet.isBIP47Enabled === 'function' &&
-        'getBip47CounterpartyByTxid' in maybeWallet
-      ) {
-        if (!maybeWallet.allowBIP47() || !maybeWallet.isBIP47Enabled()) {
+      if (wallet instanceof AbstractHDElectrumWallet) {
+        if (!wallet.allowBIP47() || !wallet.isBIP47Enabled()) {
           setCounterpartyLabel(null);
           setPaymentCode(null);
           return;
         }
-        const foundPaymentCode = maybeWallet.getBip47CounterpartyByTxid(tx.hash);
+        const foundPaymentCode = wallet.getBip47CounterpartyByTxid(tx.hash);
         if (foundPaymentCode) {
           const meta = counterpartyMetadata[foundPaymentCode];
           setPaymentCode(foundPaymentCode);
@@ -921,17 +1104,22 @@ const TransactionStatus: React.FC = () => {
           <TransactionDetailHeaderTitle
             direction={transactionDirection}
             date={transactionDate}
-            directionStyle={[styles.headerTitleDirection, stylesHook.headerTitleDirection]}
-            dateStyle={[styles.headerTitleDate, stylesHook.titleDate]}
+            directionStyle={[styles.headerTitleDirection, stylesHook.headerTitleDirection, scaledStyles.headerTitleDirection]}
+            dateStyle={[styles.headerTitleDate, stylesHook.titleDate, scaledStyles.headerTitleDate]}
           />
         ),
-      });
+        headerTitleAlign: 'left',
+        headerTitleContainerStyle: {
+          flex: 1,
+          maxWidth: Math.max(0, windowWidth - 96),
+        },
+      } as TransactionStatusHeaderOptions);
     }
     // stylesHook is derived from colors; omitting to avoid unnecessary effect runs
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tx, transactionDirection, transactionDate, setOptions, colors]);
+  }, [tx, transactionDirection, transactionDate, setOptions, colors, windowWidth, scaledStyles]);
 
-  if (loadingError) {
+  if (showLoadingError) {
     return (
       <SafeAreaScrollView>
         <View style={[styles.card, stylesHook.card]}>
@@ -962,15 +1150,20 @@ const TransactionStatus: React.FC = () => {
       {/* Value Section */}
       <View style={styles.valueCard}>
         <View style={styles.valueContent}>
-          <Text style={[styles.value, stylesHook.value]} selectable numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.55}>
+          <Text
+            style={[styles.value, stylesHook.value, scaledStyles.value, styles.valueFullWidth]}
+            selectable
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.55}
+          >
             {txValue !== null ? formatBalanceWithoutSuffix(txValue, preferredBalanceUnit, true) : '-'}
-            {` `}
             {preferredBalanceUnit !== BitcoinUnit.LOCAL_CURRENCY && (
-              <Text style={[styles.valueUnit, stylesHook.valueUnit]}>{preferredBalanceUnit}</Text>
+              <Text style={[styles.valueUnit, stylesHook.valueUnit]}>{` ${preferredBalanceUnit}`}</Text>
             )}
           </Text>
           {txValue !== null && (
-            <Text style={[styles.localCurrency, stylesHook.localCurrency]}>
+            <Text style={[styles.localCurrency, stylesHook.localCurrency, scaledStyles.localCurrency]}>
               {preferredBalanceUnit === BitcoinUnit.LOCAL_CURRENCY
                 ? `${formatBalanceWithoutSuffix(Math.abs(txValue), BitcoinUnit.BTC, true)} ${BitcoinUnit.BTC}`
                 : satoshiToLocalCurrency(Math.abs(txValue))}
@@ -980,7 +1173,7 @@ const TransactionStatus: React.FC = () => {
       </View>
 
       {/* State Section */}
-      <View
+      <Animated.View
         style={[
           styles.stateCard,
           isPending
@@ -988,6 +1181,7 @@ const TransactionStatus: React.FC = () => {
             : txValue !== null && txValue < 0
               ? stylesHook.stateCardSent
               : stylesHook.stateCardReceived,
+          stateCardAnimatedStyle,
         ]}
       >
         <View style={styles.stateSection}>
@@ -996,66 +1190,95 @@ const TransactionStatus: React.FC = () => {
               <View style={styles.stateIndicator}>
                 <TransactionPendingIcon />
                 <View style={styles.stateLabelContainer}>
-                  <BlueText style={[styles.stateLabel, stylesHook.stateLabelPending]}>{loc.transactions.pending}</BlueText>
-                  <BlueText style={[styles.stateValue, stylesHook.stateValuePending, styles.stateValueInline]}>
+                  <BlueText style={[styles.stateLabel, stylesHook.stateLabelPending, scaledStyles.stateLabel]}>
+                    {loc.transactions.pending}
+                  </BlueText>
+                  <BlueText style={[styles.stateValue, stylesHook.stateValuePending, styles.stateValueInline, scaledStyles.stateValue]}>
                     {eta || loc.transactions.details_eta_analyzing}
                   </BlueText>
                 </View>
               </View>
-              {wallet && (isRBFBumpFeePossible === ButtonStatus.Possible || isRBFCancelPossible === ButtonStatus.Possible) && (
-                <View style={styles.stateButtons}>
-                  {isRBFBumpFeePossible === ButtonStatus.Possible && (
-                    <TouchableOpacity
-                      onPress={() => navigateToRBFBumpFee(tx, wallet)}
-                      style={[styles.speedUpButton, stylesHook.speedUpButton]}
-                      accessibilityRole="button"
-                    >
-                      <BlueText style={[styles.speedUpButtonText, stylesHook.speedUpButtonText]}>{loc.transactions.status_bump}</BlueText>
-                    </TouchableOpacity>
-                  )}
-                  {isRBFCancelPossible === ButtonStatus.Possible && (
-                    <TouchableOpacity
-                      onPress={() => navigateToRBFCancel(tx, wallet)}
-                      style={[styles.cancelButton, stylesHook.cancelButton]}
-                      accessibilityRole="button"
-                    >
-                      <BlueText style={[styles.cancelButtonText, stylesHook.cancelButtonText]}>{loc.transactions.status_cancel}</BlueText>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              )}
+              {wallet &&
+                (isRBFBumpFeePossible === ButtonStatus.Possible ||
+                  isRBFCancelPossible === ButtonStatus.Possible ||
+                  isCPFPPossible === ButtonStatus.Possible ||
+                  showMempoolSpeedUp) && (
+                  <View style={styles.stateButtons}>
+                    {isRBFBumpFeePossible === ButtonStatus.Possible && (
+                      <TouchableOpacity
+                        onPress={() => navigateToRBF('RBFBumpFee', tx, wallet)}
+                        style={[styles.speedUpButton, stylesHook.speedUpButton]}
+                        accessibilityRole="button"
+                      >
+                        <BlueText style={[styles.speedUpButtonText, stylesHook.speedUpButtonText]}>{loc.transactions.status_bump}</BlueText>
+                      </TouchableOpacity>
+                    )}
+                    {isCPFPPossible === ButtonStatus.Possible && (
+                      <TouchableOpacity
+                        onPress={() => navigateToCPFP(tx, wallet)}
+                        style={[styles.speedUpButton, stylesHook.speedUpButton]}
+                        accessibilityRole="button"
+                      >
+                        <BlueText style={[styles.speedUpButtonText, stylesHook.speedUpButtonText]}>{loc.transactions.status_bump}</BlueText>
+                      </TouchableOpacity>
+                    )}
+                    {showMempoolSpeedUp && (
+                      <Pressable
+                        onPress={handleOpenMempoolAccelerator}
+                        style={[styles.speedUpButton, stylesHook.speedUpButton]}
+                        accessibilityRole="button"
+                      >
+                        <BlueText style={[styles.speedUpButtonText, stylesHook.speedUpButtonText]}>{loc.transactions.status_bump}</BlueText>
+                      </Pressable>
+                    )}
+                    {isRBFCancelPossible === ButtonStatus.Possible && (
+                      <TouchableOpacity
+                        onPress={() => navigateToRBF('RBFCancel', tx, wallet)}
+                        style={[styles.cancelButton, stylesHook.cancelButton]}
+                        accessibilityRole="button"
+                      >
+                        <BlueText style={[styles.cancelButtonText, stylesHook.cancelButtonText]}>{loc.transactions.status_cancel}</BlueText>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
             </>
           ) : txValue !== null && txValue < 0 ? (
-            <View style={styles.stateIndicator}>
-              <TransactionOutgoingIcon />
-              <View style={styles.stateLabelContainer}>
-                <BlueText style={[styles.stateLabel, stylesHook.stateLabelSent]}>{loc.transactions.details_sent}</BlueText>
-                {isOnChainTx && (
-                  <BlueText style={[styles.stateValue, stylesHook.stateValueSent, styles.stateValueInline]}>
-                    {loc.formatString(loc.transactions.confirmations_lowercase, {
-                      confirmations: parsedConfirmations > 6 ? '6+' : parsedConfirmations,
-                    })}
-                  </BlueText>
-                )}
-              </View>
-            </View>
+            <TransactionStateHeader
+              direction="sent"
+              confirmations={parsedConfirmations}
+              isOnChainTx={isOnChainTx}
+              isExpanded={isBlocksExpanded}
+              onPress={showBlocksAccordion ? onBlocksHeaderPress : undefined}
+              labelStyle={[stylesHook.stateLabelSent, scaledStyles.stateLabel]}
+              valueStyle={[stylesHook.stateValueSent, scaledStyles.stateValue]}
+              accentColor={colors.transactionSentColor}
+            />
           ) : (
-            <View style={styles.stateIndicator}>
-              <TransactionIncomingIcon />
-              <View style={styles.stateLabelContainer}>
-                <BlueText style={[styles.stateLabel, stylesHook.stateLabelReceived]}>{loc.transactions.details_received}</BlueText>
-                {isOnChainTx && (
-                  <BlueText style={[styles.stateValue, stylesHook.stateValueReceived, styles.stateValueInline]}>
-                    {loc.formatString(loc.transactions.confirmations_lowercase, {
-                      confirmations: parsedConfirmations > 6 ? '6+' : parsedConfirmations,
-                    })}
-                  </BlueText>
-                )}
-              </View>
-            </View>
+            <TransactionStateHeader
+              direction="received"
+              confirmations={parsedConfirmations}
+              isOnChainTx={isOnChainTx}
+              isExpanded={isBlocksExpanded}
+              onPress={showBlocksAccordion ? onBlocksHeaderPress : undefined}
+              labelStyle={[stylesHook.stateLabelReceived, scaledStyles.stateLabel]}
+              valueStyle={[stylesHook.stateValueReceived, scaledStyles.stateValue]}
+              accentColor={colors.transactionReceivedColor}
+            />
           )}
         </View>
-      </View>
+        {showBlocksAccordion && tx?.hash && (
+          <BlocksAccordion
+            txHash={tx.hash}
+            isSent={txValue !== null && txValue < 0}
+            isExpanded={isBlocksExpanded}
+            vsize={tx.vsize}
+            feeSats={calculatedFee}
+            feeRate={feeRate}
+            onPress={onBlocksHeaderPress}
+          />
+        )}
+      </Animated.View>
 
       {/* Counterparty badge (read-only, matches contact list style) */}
       {counterpartyDisplayName && (
@@ -1078,22 +1301,30 @@ const TransactionStatus: React.FC = () => {
       )}
 
       {/* Details Section */}
-      <View style={[styles.detailsCard, stylesHook.detailsCard]}>
-        {/* Details Title */}
-        <View style={[styles.sectionTitle, styles.sectionTitleWithButton, stylesHook.sectionTitle]}>
-          <BlueText style={[styles.sectionTitleText, stylesHook.sectionTitleText]}>{loc.transactions.details_section}</BlueText>
-          {tx?.hash && (
+      <SettingsSection
+        title={loc.transactions.details_section}
+        containerStyle={styles.sectionMargins}
+        headerRight={
+          tx?.hash ? (
             <TouchableOpacity
               onPress={handleOpenBlockExplorer}
-              style={[styles.explorerButton, stylesHook.explorerButton]}
+              style={[styles.explorerButton, stylesHook.explorerButton, scaledStyles.explorerButton]}
               activeOpacity={0.7}
             >
-              <BlueText style={[styles.explorerButtonText, stylesHook.explorerButtonText]}>{loc.transactions.details_explorer}</BlueText>
+              <BlueText
+                style={[styles.explorerButtonText, stylesHook.explorerButtonText]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                {loc.transactions.details_explorer}
+              </BlueText>
             </TouchableOpacity>
-          )}
-        </View>
+          ) : undefined
+        }
+      >
         {/* Network Fee */}
-        <View style={[styles.detailRow, stylesHook.detailRow]}>
+        <View style={[styles.detailRow, stylesHook.detailRow, scaledStyles.detailRow]}>
           <BlueText style={[styles.detailLabel, stylesHook.detailLabel]}>{loc.transactions.details_network_fee}</BlueText>
           <View style={styles.detailValueContainer}>
             <CopyTextToClipboard
@@ -1104,6 +1335,8 @@ const TransactionStatus: React.FC = () => {
               }
               style={StyleSheet.flatten([styles.detailValue, stylesHook.detailValue])}
               textAlign="right"
+              interactive={false}
+              selectable
             />
           </View>
         </View>
@@ -1117,7 +1350,7 @@ const TransactionStatus: React.FC = () => {
             const displayText = externalAddresses.map(shortenCounterpartyName).join(', ');
             const copyText = externalAddresses.join(', ');
             return (
-              <View style={[styles.detailRow, stylesHook.detailRow]}>
+              <View style={[styles.detailRow, stylesHook.detailRow, scaledStyles.detailRow]}>
                 <BlueText style={[styles.detailLabel, stylesHook.detailLabel]}>{loc.transactions.details_to_address}</BlueText>
                 <View style={styles.detailValueContainer}>
                   <View style={styles.detailValueCopyContainer}>
@@ -1134,6 +1367,8 @@ const TransactionStatus: React.FC = () => {
                       numberOfLines={1}
                       ellipsizeMode="middle"
                       textAlign="right"
+                      interactive={false}
+                      selectable
                     />
                   </View>
                 </View>
@@ -1142,16 +1377,17 @@ const TransactionStatus: React.FC = () => {
           })()}
 
         {/* Transaction ID - display shortened so it stays on one line on Android; copy still gets full hash */}
-        {tx.hash && (
-          <View style={[styles.detailRow, stylesHook.detailRow]}>
+        {transactionId && (
+          <View style={[styles.detailRow, stylesHook.detailRow, scaledStyles.detailRow]}>
             <BlueText style={[styles.detailLabel, stylesHook.detailLabel]}>{loc.transactions.details_id}</BlueText>
             <View style={styles.detailValueContainer}>
               <View style={styles.detailValueCopyContainer}>
                 <CopyTextToClipboard
                   containerStyle={StyleSheet.flatten([styles.detailValueEllipsisContainer, detailValueWidthStyle])}
-                  text={tx.hash}
-                  displayText={shortenTxHash(tx.hash)}
-                  accessibilityLabel={tx.hash}
+                  ref={transactionIdCopyRef}
+                  text={transactionId}
+                  displayText={shortenTxHash(transactionId)}
+                  accessibilityLabel={transactionId}
                   buttonTestID="TransactionIdCopyButton"
                   textTestID="TransactionIdDisplayText"
                   style={StyleSheet.flatten([
@@ -1163,6 +1399,7 @@ const TransactionStatus: React.FC = () => {
                   numberOfLines={1}
                   ellipsizeMode="middle"
                   textAlign="right"
+                  selectable
                 />
               </View>
             </View>
@@ -1170,7 +1407,7 @@ const TransactionStatus: React.FC = () => {
         )}
 
         {/* Note/Memo */}
-        <View style={[styles.detailRow, styles.detailRowLast, stylesHook.detailRow]}>
+        <View style={[styles.detailRow, styles.detailRowLast, stylesHook.detailRow, scaledStyles.detailRow]}>
           <BlueText style={[styles.detailLabel, stylesHook.detailLabel]}>{loc.transactions.details_note}</BlueText>
           <View style={styles.detailValueContainer}>
             {memo ? (
@@ -1180,72 +1417,88 @@ const TransactionStatus: React.FC = () => {
                 </BlueText>
               </TouchableOpacity>
             ) : (
-              <TouchableOpacity onPress={handleNotePress} style={[styles.addButton, stylesHook.addButton]} activeOpacity={0.7}>
-                <BlueText style={[styles.addButtonText, stylesHook.addButtonText]}>{loc.transactions.details_add_note}</BlueText>
+              <TouchableOpacity
+                onPress={handleNotePress}
+                style={[styles.addButton, stylesHook.addButton, scaledStyles.addButton]}
+                activeOpacity={0.7}
+              >
+                <BlueText
+                  style={[styles.addButtonText, stylesHook.addButtonText]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.8}
+                >
+                  {loc.transactions.details_add_note}
+                </BlueText>
               </TouchableOpacity>
             )}
           </View>
         </View>
-      </View>
+      </SettingsSection>
 
       {/* Advanced Section */}
-      <View style={[styles.detailsCard, stylesHook.detailsCard]}>
-        <TouchableOpacity
-          onPress={() => setIsAdvancedExpanded(!isAdvancedExpanded)}
-          style={[styles.advancedHeader, stylesHook.advancedHeader]}
-          activeOpacity={0.85}
-        >
-          <View style={[styles.sectionTitle, stylesHook.sectionTitle, styles.sectionTitleRow]}>
-            <BlueText style={[styles.sectionTitleText, stylesHook.sectionTitleText]}>{loc.transactions.details_advanced}</BlueText>
-            <Icon
-              name={isAdvancedExpanded ? 'chevron-up' : 'chevron-down'}
-              type="font-awesome"
-              size={16}
-              color={colors.alternativeTextColor}
-            />
-          </View>
-        </TouchableOpacity>
-
+      <SettingsSection
+        title={loc.transactions.details_advanced}
+        containerStyle={styles.sectionMargins}
+        onHeaderPress={() => {
+          triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
+          setIsAdvancedExpanded(!isAdvancedExpanded);
+        }}
+        headerRight={
+          <Icon
+            name={isAdvancedExpanded ? 'chevron-up' : 'chevron-down'}
+            type="font-awesome"
+            size={16}
+            color={colors.alternativeTextColor}
+          />
+        }
+      >
         {isAdvancedExpanded && (
           <View style={[styles.advancedContent, stylesHook.advancedContent]}>
             {/* Fee Rate */}
-            <View style={[styles.detailRow, stylesHook.detailRow]}>
+            <View style={[styles.detailRow, stylesHook.detailRow, scaledStyles.detailRow]}>
               <BlueText style={[styles.detailLabel, stylesHook.detailLabel]}>{loc.transactions.details_fee_rate}</BlueText>
               <View style={styles.detailValueContainer}>
                 <CopyTextToClipboard
                   text={feeRate != null ? `${Number(feeRate.toFixed(1))} sats/vb` : '-'}
                   style={StyleSheet.flatten([styles.detailValue, stylesHook.detailValue])}
                   textAlign="right"
+                  interactive={false}
+                  selectable
                 />
               </View>
             </View>
 
             {/* Size */}
-            <View style={[styles.detailRow, stylesHook.detailRow]}>
+            <View style={[styles.detailRow, stylesHook.detailRow, scaledStyles.detailRow]}>
               <BlueText style={[styles.detailLabel, stylesHook.detailLabel]}>{loc.transactions.details_size}</BlueText>
               <View style={styles.detailValueContainer}>
                 <CopyTextToClipboard
                   text={tx.size ? `${tx.size} B` : '-'}
                   style={StyleSheet.flatten([styles.detailValue, stylesHook.detailValue])}
                   textAlign="right"
+                  interactive={false}
+                  selectable
                 />
               </View>
             </View>
 
             {/* Virtual Size */}
-            <View style={[styles.detailRow, stylesHook.detailRow]}>
+            <View style={[styles.detailRow, stylesHook.detailRow, scaledStyles.detailRow]}>
               <BlueText style={[styles.detailLabel, stylesHook.detailLabel]}>{loc.transactions.details_virtual_size}</BlueText>
               <View style={styles.detailValueContainer}>
                 <CopyTextToClipboard
                   text={tx.vsize ? `${tx.vsize} vB` : '-'}
                   style={StyleSheet.flatten([styles.detailValue, stylesHook.detailValue])}
                   textAlign="right"
+                  interactive={false}
+                  selectable
                 />
               </View>
             </View>
 
             {/* Transaction Hex */}
-            <View style={[styles.detailRow, stylesHook.detailRow]}>
+            <View style={[styles.detailRow, stylesHook.detailRow, scaledStyles.detailRow]}>
               <BlueText style={[styles.detailLabel, stylesHook.detailLabel]}>{loc.transactions.details_tx_hex}</BlueText>
               <View style={styles.detailValueContainer}>
                 {txHex ? (
@@ -1290,10 +1543,7 @@ const TransactionStatus: React.FC = () => {
             )}
           </View>
         )}
-      </View>
-
-      {/* Action Buttons - Only show CPFP here, Speed Up and Cancel are in state section for pending */}
-      {wallet && parsedConfirmations > 0 && <View style={styles.actions}>{renderCPFP(tx, wallet)}</View>}
+      </SettingsSection>
     </SafeAreaScrollView>
   );
 };
@@ -1310,6 +1560,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'center',
     flex: 1,
+    minWidth: 0,
   },
   headerTitleDirection: {
     fontSize: 17,
@@ -1357,14 +1608,19 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'flex-start',
     overflow: 'visible',
+    width: '100%',
   },
   value: {
     fontSize: 40,
     fontWeight: '700',
     letterSpacing: -0.5,
-    lineHeight: 32,
+    lineHeight: 48,
     paddingTop: 8,
     minHeight: 38,
+  },
+  valueFullWidth: {
+    width: '100%',
+    flexShrink: 1,
   },
   valueUnit: {
     fontSize: 18,
@@ -1383,7 +1639,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginHorizontal: 24,
     marginBottom: 42,
-    overflow: 'hidden',
   },
   stateSection: {
     alignItems: 'flex-start',
@@ -1395,12 +1650,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginBottom: 6,
+    flex: 1,
   },
   stateLabelContainer: {
     flexDirection: 'column',
     alignItems: 'flex-start',
     marginLeft: 8,
     flex: 1,
+    minWidth: 0,
   },
   stateLabel: {
     fontSize: 16,
@@ -1463,40 +1720,16 @@ const styles = StyleSheet.create({
     maxWidth: '100%',
     flexShrink: 1,
   },
-  detailsCard: {
+  sectionMargins: {
     marginHorizontal: 24,
     marginBottom: 42,
-    padding: 0,
-    borderRadius: 12,
-    overflow: 'hidden',
-  },
-  sectionTitle: {
-    paddingVertical: 16,
-    paddingHorizontal: 16,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-  },
-  sectionTitleRow: {
-    flex: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  sectionTitleWithButton: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  sectionTitleText: {
-    fontSize: 17,
-    fontWeight: '600',
   },
   explorerButton: {
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: 6,
     alignSelf: 'flex-end',
-    minWidth: 50,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1507,7 +1740,7 @@ const styles = StyleSheet.create({
   detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 0,
     minHeight: 24,
     paddingVertical: 12,
@@ -1531,6 +1764,8 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '500',
     flex: 1,
+    flexShrink: 1,
+    minWidth: 0,
     lineHeight: 22,
     paddingRight: 12,
   },
@@ -1544,11 +1779,12 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     maxWidth: '100%',
-    flexWrap: 'nowrap',
-    alignItems: 'center',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: 8,
+    flexShrink: 0,
   },
   detailValueCopyContainer: {
     flex: 1,
@@ -1573,9 +1809,13 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   addressRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    marginBottom: 8,
+  },
+  addressLabelPill: {
+    maxWidth: '86%',
+    marginTop: 4,
   },
   detailValue: {
     fontSize: 15,
@@ -1596,7 +1836,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 6,
     alignSelf: 'flex-end',
-    minWidth: 50,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1605,29 +1845,11 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     lineHeight: 20,
   },
-  advancedHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 0,
-    minHeight: 44,
-    borderWidth: 1,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-    overflow: 'hidden',
-  },
   advancedContent: {
     marginTop: 0,
     paddingTop: 0,
     paddingBottom: 0,
     borderTopWidth: 1,
-  },
-  actions: {
-    alignSelf: 'center',
-    justifyContent: 'center',
-    marginVertical: 24,
-    width: '100%',
-    paddingHorizontal: 16,
   },
   weOwnAddress: {
     fontWeight: '700',

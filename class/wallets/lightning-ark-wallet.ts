@@ -17,6 +17,7 @@ import { RealmSwapRepository } from '@arkade-os/boltz-swap/repositories/realm';
 import { RestDelegatorProvider, SingleKey, Wallet, ExtendedCoin, ArkTransaction, TxType } from '@arkade-os/sdk';
 import { ExpoArkProvider, ExpoIndexerProvider } from '@arkade-os/sdk/adapters/expo';
 import { RealmContractRepository, RealmWalletRepository } from '@arkade-os/sdk/repositories/realm';
+import type Realm from 'realm';
 
 import BIP32Factory from 'bip32';
 
@@ -29,6 +30,9 @@ import assert from 'assert';
 import ecc from '../../blue_modules/noble_ecc.ts';
 import { Measure } from '../measure.ts';
 import { deleteArkadeRealm, getArkadeRealm } from '../../blue_modules/arkade-adapters/realm/realmInstance';
+import { registerArkPaymentPush } from '../../blue_modules/notifications';
+import { refundStrandedSends } from '../../blue_modules/arkade-stranded-sends';
+import { errorMessage } from '../../helpers/errorMessage';
 const { bech32m } = require('bech32');
 
 const bip32 = BIP32Factory(ecc);
@@ -66,13 +70,15 @@ export const __testing__ = {
   restoreInFlight,
 };
 
+/** display row built from SDK history / boarding utxos / swaps; see getTransactions() */
+type ArkTxRow = LightningTransaction & { txid: string; walletID: string };
+
 export class LightningArkWallet extends LightningCustodianWallet {
   static readonly type = 'lightningArkWallet';
   static readonly typeReadable = 'Lightning Arkade';
   static readonly subtitleReadable = 'Arkade';
   // @ts-ignore: override
   public readonly type = LightningArkWallet.type;
-  // @ts-ignore: override
   public readonly typeReadable = LightningArkWallet.typeReadable;
 
   // Runtime SDK objects. The constructor re-defines these as non-enumerable so
@@ -182,9 +188,9 @@ export class LightningArkWallet extends LightningCustodianWallet {
     if (!inFlight) {
       inFlight = (async () => {
         const realm = await getArkadeRealm(namespace);
-        const walletRepository = new RealmWalletRepository(realm as any);
-        const contractRepository = new RealmContractRepository(realm as any);
-        const swapRepository = new RealmSwapRepository(realm as any);
+        const walletRepository = new RealmWalletRepository(realm);
+        const contractRepository = new RealmContractRepository(realm);
+        const swapRepository = new RealmSwapRepository(realm);
 
         // Resolve the delegator URL up front and preflight it. A mismatched
         // URL silently builds the wrong offchain tapscript, and a flaky
@@ -197,8 +203,8 @@ export class LightningArkWallet extends LightningCustodianWallet {
           delegatorProvider = new RestDelegatorProvider(delegatorUrl);
           try {
             await delegatorProvider.getDelegateInfo();
-          } catch (e: any) {
-            throw new Error(`Delegate service unreachable (${delegatorUrl}): ${e?.message ?? e}`);
+          } catch (e) {
+            throw new Error(`Delegate service unreachable (${delegatorUrl}): ${errorMessage(e)}`);
           }
         }
 
@@ -228,6 +234,15 @@ export class LightningArkWallet extends LightningCustodianWallet {
         // reflect SwapManager's autonomous claim/refund actions without
         // waiting for the next user-driven fetchBalance tick.
         this._subscribeToSwapEvents(arkadeSwaps);
+
+        // Boltz has shut down, so a Lightning send it never resolved keeps the
+        // user's sats in its lockup until the wallet refunds it (#8804: "the
+        // failed invoices balance never came back"). Sweep once per fresh init
+        // so an app launch is enough. Not awaited: a best-effort background
+        // reconciliation, not a gate on wallet startup.
+        this._refundStrandedSends(realm, wallet).catch((e: unknown) => {
+          console.log('[ARK] stranded-send refund failed:', errorMessage(e));
+        });
 
         return { wallet, arkadeSwaps };
       })();
@@ -267,14 +282,24 @@ export class LightningArkWallet extends LightningCustodianWallet {
         }
         this._lastBalanceFetch = +new Date();
         this._lastTxFetch = +new Date();
-      } catch (e: any) {
-        console.log('[ARK] swap-event refresh failed:', e?.message ?? e);
+      } catch (e) {
+        console.log('[ARK] swap-event refresh failed:', errorMessage(e));
       }
     };
 
     swapManager.onSwapCompleted(refresh).catch(() => {});
     swapManager.onSwapFailed(refresh).catch(() => {});
     swapManager.onActionExecuted(refresh).catch(() => {});
+  }
+
+  // Refunds through the SDK alone, so it keeps working once boltz-swap is gone.
+  // See blue_modules/arkade-stranded-sends.ts.
+  private async _refundStrandedSends(realm: Realm, wallet: Wallet) {
+    if (!(await refundStrandedSends(realm, wallet))) return;
+    if (this._wallet === wallet) {
+      await this.fetchBalance();
+      await this.fetchTransactions();
+    }
   }
 
   private async _fetchLightningFeesAndLimits() {
@@ -290,8 +315,8 @@ export class LightningArkWallet extends LightningCustodianWallet {
       if (!fees.reverse?.percentage) {
         console.log('warning: unexpected fees response from boltz:', JSON.stringify(fees, null, 2));
       }
-    } catch (e: any) {
-      console.log('[ARK] Failed to fetch Boltz fees/limits:', e?.message ?? e);
+    } catch (e) {
+      console.log('[ARK] Failed to fetch Boltz fees/limits:', errorMessage(e));
     }
   }
 
@@ -325,7 +350,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
    *    with a live timestamp.
    *
    * 3. `_swapHistory` (Boltz) — annotation + residual. A *settled* swap (reverse
-   *    `invoice.settled`, submarine `transaction.claimed`) always has an
+   *    `invoice.settled`, submarine `invoice.paid` onward) always has an
    *    Ark-side leg in pass 1 — reverse settles by Boltz claiming into our
    *    address, submarine by our lockup being claimed. We find the unconsumed
    *    native leg matching `(direction, on-chain amount)` within ±30 min, mark
@@ -367,14 +392,14 @@ export class LightningArkWallet extends LightningCustodianWallet {
    */
   getTransactions(includeUnpaidInvoices = false): (Transaction & LightningTransaction)[] {
     const walletID = this.getID();
-    const ret: any[] = [];
+    const ret: ArkTxRow[] = [];
     const MATCH_WINDOW_SEC = 30 * 60;
 
     // Pass 1 — base rows from the SDK transaction history (single source of
     // truth). `key.boardingTxid` is set only on boarding outputs, so it is an
     // exclusive refill discriminator; every other entry is a native Ark leg a
     // settled swap may later enrich in place.
-    type NativeLeg = { row: any; arkType: TxType; absAmount: number; matched: boolean };
+    type NativeLeg = { row: ArkTxRow; arkType: TxType; absAmount: number; matched: boolean };
     const nativeLegs: NativeLeg[] = [];
 
     // Boarding txids already surfaced as a settled "Refill" (pass 1). A boarding
@@ -408,7 +433,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
       const direction = histTx.type === TxType.TxSent ? -1 : 1;
       const idKey = histTx.key.arkTxid || histTx.key.commitmentTxid || `${histTx.type}-${createdAtSec}-${absAmount}`;
       const description = histTx.type === TxType.TxSent ? 'Sent' : 'Received';
-      const row: any = {
+      const row: ArkTxRow = {
         txid: `ark-${idKey}`,
         type: 'bitcoind_tx',
         walletID,
@@ -491,7 +516,12 @@ export class LightningArkWallet extends LightningCustodianWallet {
         }
       } else if (swap.type === 'submarine') {
         direction = -1;
-        switch (swap.status) {
+        // A stranded send refunded without Boltz keeps its last Boltz status.
+        switch (swap.refunded ? 'transaction.refunded' : swap.status) {
+          // Boltz paid the invoice; with Boltz gone, a send it never claimed
+          // stays at these statuses, so they count as paid too.
+          case 'invoice.paid':
+          case 'transaction.claim.pending':
           case 'transaction.claimed':
             ispaid = true;
             type = 'paid_invoice';
@@ -516,7 +546,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
             type = 'payment_request';
             break;
           default:
-            // swap.created / invoice.pending / invoice.paid → pending send
+            // swap.created / invoice.pending → pending send
             type = 'payment_request';
         }
       } else {
@@ -531,7 +561,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
       const absValue = Math.abs(rawValue);
       value = absValue * direction;
 
-      // Settled swaps (reverse `invoice.settled` / submarine `transaction.claimed`)
+      // Settled swaps (reverse `invoice.settled` / submarine `invoice.paid` onward)
       // are represented by their Ark-side leg from pass 1 — reverse settles by
       // Boltz claiming into our address, submarine by our lockup being claimed,
       // so the leg is in `getTransactionHistory()` in virtually all cases. We
@@ -591,7 +621,8 @@ export class LightningArkWallet extends LightningCustodianWallet {
       });
     }
 
-    return ret;
+    // rows carry only the lightning fields; callers treat them as the on-chain shape too
+    return ret as (Transaction & LightningTransaction)[];
   }
 
   async fetchUserInvoices() {
@@ -648,19 +679,16 @@ export class LightningArkWallet extends LightningCustodianWallet {
 
     const invoiceDetails = decodeInvoice(invoice);
 
-    console.log('Invoice amount:', invoiceDetails.amountSats, 'sats');
-    console.log('Description:', invoiceDetails.description);
-    console.log('Payment Hash:', invoiceDetails.paymentHash);
-
     assert(invoiceDetails.amountSats > this._limitMin, `Minimum you can send is ${this._limitMin} sat`);
     assert(invoiceDetails.amountSats < this._limitMax, `Maximum you can is ${this._limitMax} sat`);
 
     const paymentResult = await this._arkadeSwaps.sendLightningPayment({ invoice });
 
-    console.log('Payment successful!');
-    console.log('Amount:', paymentResult.amount);
-    console.log('Preimage:', paymentResult.preimage);
-    console.log('Transaction ID:', paymentResult.txid);
+    this.last_paid_invoice_result = {
+      payment_preimage: paymentResult.preimage,
+      payment_hash: invoiceDetails.paymentHash,
+      payment_request: invoice,
+    };
   }
 
   /**
@@ -704,11 +732,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
       description: memo,
     });
 
-    console.log('Expiry (seconds):', result.expiry);
-    console.log('Lightning Invoice:', result.invoice);
-    console.log('Payment Hash:', result.paymentHash);
-    console.log('Pending swap', result.pendingSwap);
-    console.log('Preimage', result.preimage);
+    registerArkPaymentPush(result.paymentHash, memo, result.pendingSwap); // fire-and-forget, never throws
 
     return result.invoice;
   }
@@ -763,7 +787,8 @@ export class LightningArkWallet extends LightningCustodianWallet {
     return this._swapHistory.some(
       swap =>
         swap.type === 'reverse' &&
-        ((swap.request as any)?.invoice === paymentRequest || (swap.response as any)?.invoice === paymentRequest),
+        (('invoice' in swap.request && swap.request.invoice === paymentRequest) ||
+          ('invoice' in swap.response && swap.response.invoice === paymentRequest)),
     );
   }
 
@@ -930,19 +955,19 @@ export class LightningArkWallet extends LightningCustodianWallet {
     // Type guards: real SDK objects always have dispose; unit-test stubs may not.
     try {
       if (typeof cachedSwaps?.dispose === 'function') await cachedSwaps.dispose();
-    } catch (e: any) {
-      console.log(`[LightningArkWallet] arkadeSwaps.dispose failed for ${namespace}:`, e?.message ?? e);
+    } catch (e) {
+      console.log(`[LightningArkWallet] arkadeSwaps.dispose failed for ${namespace}:`, errorMessage(e));
     }
     try {
       if (typeof cachedWallet?.dispose === 'function') await cachedWallet.dispose();
-    } catch (e: any) {
-      console.log(`[LightningArkWallet] wallet.dispose failed for ${namespace}:`, e?.message ?? e);
+    } catch (e) {
+      console.log(`[LightningArkWallet] wallet.dispose failed for ${namespace}:`, errorMessage(e));
     }
 
     try {
       await deleteArkadeRealm(namespace);
-    } catch (e: any) {
-      console.log(`[LightningArkWallet] onDelete cleanup failed for ${namespace}:`, e?.message ?? e);
+    } catch (e) {
+      console.log(`[LightningArkWallet] onDelete cleanup failed for ${namespace}:`, errorMessage(e));
     }
   }
 }

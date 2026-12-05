@@ -1,15 +1,25 @@
 import React, { lazy, useMemo } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Platform } from 'react-native';
-import navigationStyle, { CloseButtonPosition } from '../components/navigationStyle';
+import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
+import navigationStyle, {
+  CloseButtonPosition,
+  nestedScannerPresentation,
+  withRouteParamHeaderOptions,
+} from '../components/navigationStyle';
+import { isIOS26OrHigher } from '../blue_modules/environment';
 import { useTheme } from '../components/themes';
+import { Action } from '../components/types';
 import loc from '../loc';
 import { withLazySuspense } from './LazyLoadingIndicator';
-import { SendDetailsStackParamList } from './SendDetailsStackParamList';
+import { CoinControlSortDirection, CoinControlSortType, SendDetailsStackParamList } from './SendDetailsStackParamList';
 import HeaderRightButton from '../components/HeaderRightButton';
 import { BitcoinUnit } from '../models/bitcoinUnits';
 import SelectFeeScreen from '../screen/SelectFeeScreen';
 import CoinControlOutputSheet from '../screen/send/CoinControlOutputSheet';
+import PsbtRawSheet from '../components/PsbtRawSheet';
+import { CommonToolTipActions } from '../typings/CommonToolTipActions';
+import { navigationGuardRouter } from './navigationGuard';
 
 const Stack = createNativeStackNavigator<SendDetailsStackParamList>();
 
@@ -44,16 +54,80 @@ const SendDetailsStack = () => {
     [],
   );
 
+  const coinControlOptions = navigationStyle<SendDetailsStackParamList, 'CoinControl'>(
+    {
+      title: loc.cc.header,
+      closeButtonIfFirstInStack: CloseButtonPosition.Left,
+      headerStyle: {
+        backgroundColor: theme.colors.background,
+      },
+      contentStyle: {
+        backgroundColor: theme.colors.background,
+      },
+    },
+    (options, { navigation, route }) => {
+      const sortDirection = route.params?.sortDirection ?? CoinControlSortDirection.ASC;
+      const sortType = route.params?.sortType ?? CoinControlSortType.HEIGHT;
+      const hasUtxos = route.params?.hasUtxos ?? false;
+
+      const onPressMenuItem = (menuItem: string) => {
+        if (menuItem === CommonToolTipActions.SortASC.id) {
+          navigation.setParams({ sortDirection: CoinControlSortDirection.DESC });
+        } else if (menuItem === CommonToolTipActions.SortDESC.id) {
+          navigation.setParams({ sortDirection: CoinControlSortDirection.ASC });
+        } else if (menuItem === CommonToolTipActions.SortHeight.id) {
+          navigation.setParams({ sortType: CoinControlSortType.HEIGHT });
+        } else if (menuItem === CommonToolTipActions.SortValue.id) {
+          navigation.setParams({ sortType: CoinControlSortType.VALUE });
+        } else if (menuItem === CommonToolTipActions.SortLabel.id) {
+          navigation.setParams({ sortType: CoinControlSortType.LABEL });
+        } else if (menuItem === CommonToolTipActions.SortStatus.id) {
+          navigation.setParams({ sortType: CoinControlSortType.FROZEN });
+        }
+      };
+
+      const actions: Action[] | Action[][] = [
+        [
+          { ...CommonToolTipActions.SortHeight, menuState: sortType === CoinControlSortType.HEIGHT },
+          { ...CommonToolTipActions.SortValue, menuState: sortType === CoinControlSortType.VALUE },
+          { ...CommonToolTipActions.SortLabel, menuState: sortType === CoinControlSortType.LABEL },
+          { ...CommonToolTipActions.SortStatus, menuState: sortType === CoinControlSortType.FROZEN },
+        ],
+        [sortDirection === CoinControlSortDirection.ASC ? CommonToolTipActions.SortASC : CommonToolTipActions.SortDESC],
+      ];
+
+      const headerMenuOptions = createEllipsisHeaderMenuOptions({
+        actions,
+        onPressMenuItem,
+        preserveGroups: true,
+        title: loc.cc.sort_by,
+      });
+
+      return {
+        ...options,
+        headerRight: hasUtxos ? headerMenuOptions.headerRight : undefined,
+        ...(isIOS26OrHigher ? { unstable_headerRightItems: hasUtxos ? headerMenuOptions.unstable_headerRightItems : undefined } : {}),
+      };
+    },
+  )(theme);
+
   return (
-    <Stack.Navigator initialRouteName="SendDetails" screenOptions={{ headerShadowVisible: false, fullScreenGestureEnabled: false }}>
+    <Stack.Navigator
+      initialRouteName="SendDetails"
+      screenOptions={{ headerShadowVisible: false, fullScreenGestureEnabled: false }}
+      UNSTABLE_router={navigationGuardRouter}
+    >
       <Stack.Screen
         name="SendDetails"
         component={SendDetailsComponent}
-        options={navigationStyle({
-          title: loc.send.header,
-          statusBarStyle: 'light',
-          closeButtonPosition: CloseButtonPosition.Left,
-        })(theme)}
+        options={navigationStyle(
+          {
+            title: loc.send.header,
+            statusBarStyle: 'light',
+            closeButtonPosition: CloseButtonPosition.Left,
+          },
+          withRouteParamHeaderOptions({ headerRight: true }),
+        )(theme)}
         initialParams={{ isEditable: true, feeUnit: BitcoinUnit.BTC, amountUnit: BitcoinUnit.BTC }} // Correctly typed now
       />
       <Stack.Screen
@@ -64,7 +138,7 @@ const SendDetailsStack = () => {
           headerTitle: '',
           sheetAllowedDetents: Platform.OS === 'ios' ? 'fitToContents' : [0.45],
           sheetGrabberVisible: true,
-          contentStyle: { flex: 1 },
+          closeButtonPosition: CloseButtonPosition.Right,
           keyboardHandlingEnabled: true,
           navigationBarTranslucent: false,
         })(theme)}
@@ -72,27 +146,43 @@ const SendDetailsStack = () => {
       <Stack.Screen
         name="Confirm"
         component={ConfirmComponent}
-        options={navigationStyle({ title: loc.send.confirm_header, headerRight: () => DetailsButton })(theme)}
+        options={navigationStyle(
+          { title: loc.send.confirm_header, headerRight: () => DetailsButton },
+          withRouteParamHeaderOptions({ headerRight: true }),
+        )(theme)}
       />
       <Stack.Screen
         name="PsbtWithHardwareWallet"
         component={PsbtWithHardwareWalletComponent}
-        options={navigationStyle({ title: loc.send.header, gestureEnabled: false, fullScreenGestureEnabled: false })(theme)}
+        options={navigationStyle({
+          title: loc.send.header,
+          closeButtonPosition: CloseButtonPosition.Right,
+          gestureEnabled: false,
+          fullScreenGestureEnabled: false,
+        })(theme)}
       />
       <Stack.Screen
         name="CreateTransaction"
         component={CreateTransactionComponent}
-        options={navigationStyle({ title: loc.send.create_details })(theme)}
+        options={navigationStyle({ title: loc.send.create_details }, withRouteParamHeaderOptions({ headerRight: true }))(theme)}
       />
       <Stack.Screen
         name="PsbtMultisig"
         component={PsbtMultisigComponent}
-        options={navigationStyle({ title: loc.multisig.header })(theme)}
+        options={navigationStyle({
+          title: loc.multisig.header,
+          headerStyle: { backgroundColor: theme.colors.elevated },
+          contentStyle: { backgroundColor: theme.colors.elevated },
+        })(theme)}
       />
       <Stack.Screen
         name="PsbtMultisigQRCode"
         component={PsbtMultisigQRCodeComponent}
-        options={navigationStyle({ title: loc.multisig.header })(theme)}
+        options={navigationStyle({
+          title: loc.multisig.header,
+          headerStyle: { backgroundColor: theme.colors.elevated },
+          contentStyle: { backgroundColor: theme.colors.elevated },
+        })(theme)}
       />
       <Stack.Screen
         name="Success"
@@ -116,13 +206,17 @@ const SendDetailsStack = () => {
         })(theme)}
       />
       <Stack.Screen
-        name="CoinControl"
-        component={CoinControlComponent}
+        name="PsbtRaw"
+        component={PsbtRawSheet}
         options={navigationStyle({
-          title: loc.cc.header,
-          closeButtonIfFirstInStack: CloseButtonPosition.Left,
+          presentation: 'formSheet',
+          sheetAllowedDetents: Platform.OS === 'ios' ? 'fitToContents' : [0.9],
+          headerTitle: '',
+          sheetGrabberVisible: true,
+          closeButtonPosition: CloseButtonPosition.Right,
         })(theme)}
       />
+      <Stack.Screen name="CoinControl" component={CoinControlComponent} options={coinControlOptions} />
       <Stack.Screen
         name="PaymentCodeList"
         component={PaymentCodesListComponent}
@@ -134,7 +228,7 @@ const SendDetailsStack = () => {
         options={navigationStyle({
           headerShown: false,
           statusBarHidden: true,
-          presentation: 'fullScreenModal',
+          presentation: nestedScannerPresentation,
           headerShadowVisible: false,
         })(theme)}
       />

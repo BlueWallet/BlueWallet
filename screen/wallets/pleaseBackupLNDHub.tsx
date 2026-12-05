@@ -5,6 +5,7 @@ import BlueTextCentered from '../../components/BlueTextCentered';
 import Button from '../../components/Button';
 import CopyTextToClipboard from '../../components/CopyTextToClipboard';
 import QRCode from '../../components/QRCode';
+import { secretTextStyle } from '../../helpers/secretsOnScreen';
 import SafeAreaScrollView from '../../components/SafeAreaScrollView';
 import { useTheme } from '../../components/themes';
 import loc from '../../loc';
@@ -12,13 +13,10 @@ import { useSettings } from '../../hooks/context/useSettings';
 import { useScreenProtect } from '../../hooks/useScreenProtect';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
 import useWalletSubscribe from '../../hooks/useWalletSubscribe.tsx';
-
-type PleaseBackupLNDHubRouteParams = {
-  walletID: string;
-};
+import { AddWalletStackParamList } from '../../navigation/AddWalletStack';
 
 const PleaseBackupLNDHub = () => {
-  const { walletID } = useRoute<RouteProp<{ params: PleaseBackupLNDHubRouteParams }, 'params'>>().params;
+  const { walletID } = useRoute<RouteProp<AddWalletStackParamList, 'PleaseBackupLNDHub'>>().params;
   const wallet = useWalletSubscribe(walletID);
   const navigation = useNavigation();
   const { colors } = useTheme();
@@ -73,9 +71,9 @@ const PleaseBackupLNDHub = () => {
         <BlueSpacing20 />
       </View>
       <BlueSpacing20 />
-      <QRCode value={wallet.getSecret()} size={qrCodeSize} />
+      <QRCode value={wallet.getSecret()} size={qrCodeSize} isSecret />
       <View style={styles.copyText}>
-        <CopyTextToClipboard text={wallet.getSecret()} />
+        <CopyTextToClipboard text={wallet.getSecret()} style={secretTextStyle()} />
       </View>
       <BlueSpacing20 />
       <Button onPress={dismiss} title={loc.pleasebackup.ok_lnd} />

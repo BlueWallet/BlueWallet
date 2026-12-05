@@ -10,6 +10,7 @@ import {
   StyleSheet,
   TouchableWithoutFeedback,
   View,
+  KeyboardEvent,
 } from 'react-native';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../blue_modules/hapticFeedback';
 import BlueTextCentered from '../components/BlueTextCentered';
@@ -95,7 +96,7 @@ const UnlockWith: React.FC = () => {
   useEffect(() => {
     const windowHeight = Dimensions.get('window').height;
 
-    const animateToKeyboardPosition = (event: any, fallbackDuration = 220) => {
+    const animateToKeyboardPosition = (event: KeyboardEvent | undefined, fallbackDuration = 220) => {
       const keyboardTop = event?.endCoordinates?.screenY ?? windowHeight;
       const keyboardHeight = Math.max(0, windowHeight - keyboardTop);
       const target = -Math.min(Math.max(keyboardHeight * 0.28, 0), 96);
@@ -108,7 +109,7 @@ const UnlockWith: React.FC = () => {
       }).start();
     };
 
-    const resetPosition = (event?: any) => {
+    const resetPosition = (event?: KeyboardEvent) => {
       Animated.timing(keyboardOffset, {
         toValue: 0,
         duration: event?.duration ?? 220,
@@ -284,7 +285,7 @@ const UnlockWith: React.FC = () => {
 
   return (
     <SafeArea style={styles.root}>
-      <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+      <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
         <View style={styles.keyboardAvoidingView}>
           <Animated.View style={[styles.contentContainer, { transform: [{ translateY: keyboardOffset }] }]}>
             <View style={styles.logoContainer}>
