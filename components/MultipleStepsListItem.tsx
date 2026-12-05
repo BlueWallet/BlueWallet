@@ -8,11 +8,11 @@ import Animated, {
   cancelAnimation,
   interpolate,
   interpolateColor,
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Circle, Line } from 'react-native-svg';
 import Icon from './Icon';
 import ActionSheet from '../screen/ActionSheet';
@@ -189,7 +189,7 @@ const MultipleStepsListItem = (props: MultipleStepsListItemProps) => {
     if (checked !== wasChecked.current) {
       setIsCheckAnimating(true);
       checkedProgress.value = withTiming(checked ? 1 : 0, CHECKED_TRANSITION, finished => {
-        if (finished) runOnJS(setIsCheckAnimating)(false);
+        if (finished) scheduleOnRN(setIsCheckAnimating, false);
       });
     } else {
       checkedProgress.value = checked ? 1 : 0;
