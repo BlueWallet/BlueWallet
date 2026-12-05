@@ -274,6 +274,7 @@ const ImportWallet = () => {
               iconName="key"
             />
             <View style={settingsCardContent}>
+              {/* A generic secure field triggers iOS password saving, so avoid that prompt for a recovery secret. */}
               <TextInput
                 autoFocus
                 value={passphrase}
@@ -281,6 +282,8 @@ const ImportWallet = () => {
                 accessibilityLabel={loc.wallets.import_passphrase}
                 testID="ImportPassphraseInput"
                 secureTextEntry
+                autoComplete="off"
+                textContentType={Platform.OS === 'ios' ? 'oneTimeCode' : 'none'}
                 autoCapitalize="none"
                 autoCorrect={false}
                 style={styles.passphraseInput}

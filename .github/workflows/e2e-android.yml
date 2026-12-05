@@ -24,7 +24,8 @@ jobs:
         sudo apt-get clean
         sudo rm -rf /opt/ghc || true
         sudo rm -rf /usr/local/share/boost || true
-        sudo rm -rf /usr/local/lib/android/sdk/ndk || true
+        # Keep the installed NDK used by Gradle; removing it forces a large,
+        # potentially flaky download during the build.
         sudo docker system prune -af || true
         sudo rm -rf /usr/local/lib/android/sdk/system-images || true
         sudo rm -rf /usr/local/lib/android/sdk/emulator || true
@@ -64,7 +65,15 @@ jobs:
         java-version: '17'
 
     - name: Build
-      run: npm run e2e:release-build || npm run e2e:release-build
+      run: |
+        if ! npm run e2e:release-build; then
+          for ndk_dir in "$ANDROID_HOME"/ndk/*; do
+            if [ -d "$ndk_dir" ] && [ ! -f "$ndk_dir/source.properties" ]; then
+              rm -rf "$ndk_dir"
+            fi
+          done
+          npm run e2e:release-build
+        fi
 
     - name: Package APKs
       run: |

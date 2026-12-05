@@ -965,7 +965,7 @@ describe('BlueWallet UI Tests - no wallets', () => {
       if (require('fs').existsSync(lockFile)) return console.warn('skipping', JSON.stringify('t6'), 'as it previously passed on Travis');
     }
     await device.clearKeychain();
-    await device.launchApp({ delete: true }); // reinstalling the app just for any case to clean up app's storage
+    await device.launchApp({ delete: true, permissions: { notifications: 'YES' } });
     await enableOfflineMode();
     await waitFor(element(by.id('CreateAWallet')))
       .toBeVisible()
@@ -1010,6 +1010,7 @@ describe('BlueWallet UI Tests - no wallets', () => {
 
     // open custom derivation path screen and import the wallet
     await element(by.id('CustomDerivationPathButton')).tap();
+    await waitForId('DerivationPathInput');
     await element(by.id('DerivationPathInput')).clearText();
     await element(by.id('DerivationPathInput')).typeText("m/44'/0'/0'\n");
     await waitForKeyboardToClose();
@@ -1025,9 +1026,20 @@ describe('BlueWallet UI Tests - no wallets', () => {
     await waitForId('ReceiveButton');
     await element(by.id('ReceiveButton')).tap();
     await waitForId('AddressValue');
-    expect((await extractTextFromElementById('AddressValue')).replace(/\s/g, '')).toBe('1A6ckqTs379iXZM4QfELFRrWSpJNYZtiZ7');
-    await goBack();
-    await element(by.id('WalletDetails')).tap();
+    assert.strictEqual((await extractTextFromElementById('AddressValue')).replace(/\s/g, ''), '1A6ckqTs379iXZM4QfELFRrWSpJNYZtiZ7');
+    if (device.getPlatform() === 'ios') {
+      await device.launchApp({ newInstance: true });
+      await waitForId('WalletsList');
+      await element(by.id('Imported HD Legacy (BIP44 P2PKH)')).tap();
+    } else {
+      await goBack();
+    }
+    if (device.getPlatform() === 'ios') {
+      const { frame } = await element(by.id('WalletDetails')).atIndex(0).getAttributes();
+      await device.tap({ x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 }, false);
+    } else {
+      await element(by.id('WalletDetails')).tap();
+    }
     await waitFor(element(by.text('Advanced')))
       .toBeVisible()
       .whileElement(by.id('WalletDetailsScroll'))
@@ -1059,7 +1071,11 @@ describe('BlueWallet UI Tests - no wallets', () => {
 
     // now, gona import second wallet (ln) and test bip21 with both onchain and offchain present
 
-    await goBack();
+    if (device.getPlatform() === 'ios') {
+      await element(by.text('Send')).swipe('down', 'fast', 0.9);
+    } else {
+      await goBack();
+    }
     await waitForId('WalletsList');
     await waitFor(element(by.id('CreateAWallet')))
       .toBeVisible()
@@ -1126,7 +1142,11 @@ describe('BlueWallet UI Tests - no wallets', () => {
     await expect(element(by.id('BitcoinAmountInput'))).toHaveText('0.000001');
 
     // let's test Azteco voucher scanning now, while we have a wallet
-    await goBack();
+    if (device.getPlatform() === 'ios') {
+      await element(by.text('Send')).swipe('down', 'fast', 0.9);
+    } else {
+      await goBack();
+    }
     await waitForId('WalletsList');
     await tapAndTapAgainIfElementIsNotVisible('HomeScreenScanButton', 'ScanQrBackdoorButton');
     await scanText('https://azte.co/redeem?code=1111222233334444');
