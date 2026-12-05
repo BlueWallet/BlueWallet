@@ -479,6 +479,18 @@ catalystSuite('BlueWallet UI Tests - no wallets', test => {
         await scanText(driver, payload);
       };
 
+      // Exercise QR routing without depending on a public Lightning service.
+      await openSettings(driver);
+      await tapId(driver, 'NetworkSettings');
+      await tapId(driver, 'ElectrumSettings');
+      const offlineSwitch = await waitForId(driver, 'ElectrumConnectionEnabledSwitch');
+      const offlineValue = String(await offlineSwitch.getAttribute('value'));
+      if (offlineValue !== '1' && offlineValue !== 'true') await offlineSwitch.click();
+      await driver.waitUntil(async () => ['1', 'true'].includes(String(await offlineSwitch.getAttribute('value'))), { timeout: 30_000 });
+      await back(driver);
+      await back(driver);
+      await back(driver);
+
       await createWallet(driver);
       await homeScan('bitcoin:bc1qzrtn3xwlunlrm0n0uu23lr00gmdx4lnlavdy75');
       await waitForText(driver, 'bc1qzrtn3xwlunlrm0n0uu23lr00gmdx4lnlavdy75');
@@ -487,7 +499,7 @@ catalystSuite('BlueWallet UI Tests - no wallets', test => {
       await relaunch(driver);
       await selectMenuItem(driver, 'File', 'Import wallet');
       await tapId(driver, 'ScanImport');
-      await scanText(driver, 'lndhub://a3b4c9109408a043d1ea:ec5a888596b2c45729d1@https://kek.lol');
+      await scanText(driver, 'lndhub://test-login:test-password@https://lndhub.invalid');
       await tapButtonWithLabel(driver, 'OK', 90_000);
       await waitForId(driver, 'Imported Lightning');
 
