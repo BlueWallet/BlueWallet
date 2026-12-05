@@ -1025,7 +1025,7 @@ describe('BlueWallet UI Tests - no wallets', () => {
     await waitForId('ReceiveButton');
     await element(by.id('ReceiveButton')).tap();
     await waitForId('AddressValue');
-    expect(await extractTextFromElementById('AddressValue')).toBe('1A6ckqTs379iXZM4QfELFRrWSpJNYZtiZ7');
+    expect((await extractTextFromElementById('AddressValue')).replace(/\s/g, '')).toBe('1A6ckqTs379iXZM4QfELFRrWSpJNYZtiZ7');
     await goBack();
     await element(by.id('WalletDetails')).tap();
     await waitFor(element(by.text('Advanced')))
