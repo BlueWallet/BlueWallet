@@ -5,12 +5,14 @@ import Animated, {
   Extrapolation,
   FadeIn,
   SharedValue,
+  cancelAnimation,
   interpolate,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Circle, Line } from 'react-native-svg';
 import Icon from './Icon';
 import ActionSheet from '../screen/ActionSheet';
@@ -182,21 +184,19 @@ const MultipleStepsListItem = (props: MultipleStepsListItemProps) => {
   // does not depend on animated props surviving later re-renders (on Fabric they can be dropped, leaving the circle
   // empty and the pill grey while the title is already green).
   const [isCheckAnimating, setIsCheckAnimating] = useState(false);
-  const settleTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     if (checked !== wasChecked.current) {
       setIsCheckAnimating(true);
-      checkedProgress.value = withTiming(checked ? 1 : 0, CHECKED_TRANSITION);
-      clearTimeout(settleTimer.current);
-      settleTimer.current = setTimeout(() => setIsCheckAnimating(false), CHECKED_TRANSITION.duration);
+      checkedProgress.value = withTiming(checked ? 1 : 0, CHECKED_TRANSITION, finished => {
+        if (finished) scheduleOnRN(setIsCheckAnimating, false);
+      });
     } else {
       checkedProgress.value = checked ? 1 : 0;
     }
     wasChecked.current = checked;
+    return () => cancelAnimation(checkedProgress);
   }, [checked, checkedProgress]);
-
-  useEffect(() => () => clearTimeout(settleTimer.current), []);
 
   const vaultKeyTitleStyle = useAnimatedStyle(() => ({
     color: interpolateColor(checkedProgress.value, [0, 1], [colors.alternativeTextColor, colors.msSuccessBG]),

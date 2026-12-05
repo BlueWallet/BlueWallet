@@ -16,13 +16,14 @@ export interface PasswordInputHandle {
 
 interface PasswordInputProps {
   onSubmit: (password: string) => void;
+  autoFocus?: boolean;
   placeholder?: string;
   disabled?: boolean;
   onChangeText?: (text: string) => void;
 }
 
 export const PasswordInput = forwardRef<PasswordInputHandle, PasswordInputProps>(
-  ({ onSubmit, placeholder = loc._.enter_password, disabled = false, onChangeText }, ref) => {
+  ({ onSubmit, placeholder = loc._.enter_password, disabled = false, onChangeText, autoFocus = false }, ref) => {
     const [password, setPassword] = useState('');
     const [isSuccess, setIsSuccess] = useState(false);
     const inputRef = useRef<TextInput>(null);
@@ -137,6 +138,7 @@ export const PasswordInput = forwardRef<PasswordInputHandle, PasswordInputProps>
         ]}
       >
         <TextInput
+          autoFocus={autoFocus}
           ref={inputRef}
           testID="PasswordInput"
           style={[styles.input, stylesHook.input]}
