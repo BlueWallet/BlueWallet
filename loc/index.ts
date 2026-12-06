@@ -14,7 +14,7 @@ import { satoshiToLocalCurrency } from '../blue_modules/currency';
 import { BitcoinUnit } from '../models/bitcoinUnits';
 import { AvailableLanguages, LangCode } from './languages';
 import { resolveLangCodeFromRnLocales, RnLocale } from './resolveDeviceLangCode';
-import enJson from './en.json' with {type: 'json'};
+import enJson from './en.json';
 
 export const STORAGE_KEY = 'lang';
 /** LangCode we last picked from the device locale; while `lang` still equals it the device keeps winning. */
@@ -533,8 +533,6 @@ export function formatBalancePlain(balance = 0, toUnit: string, withFormatting =
 }
 
 export function _leaveNumbersAndDots(newInputValue: string) {
-  // the symbol of a currency may have dots of its own (for example the one of AED): whats around the number is dropped first
-  newInputValue = newInputValue.replace(/[^\d-]+$/, '').replace(/^[^\d-]+/, '');
   newInputValue = newInputValue.replace(/[^\d.,-]/g, ''); // filtering, leaving only numbers, dots & commas
   if (newInputValue.endsWith('.00') || newInputValue.endsWith(',00')) newInputValue = newInputValue.substring(0, newInputValue.length - 3);
 

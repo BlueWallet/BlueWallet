@@ -1,5 +1,5 @@
 import { fetch } from '../util/fetch';
-import untypedFiatUnit from './fiatUnits.json' with {type: 'json'};
+import untypedFiatUnit from './fiatUnits.json';
 
 export const FiatUnitSource = {
   Coinbase: 'Coinbase',

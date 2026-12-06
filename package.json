@@ -334,6 +334,38 @@
           "replace_line": {
             "if (Platform.OS !== 'android') return null;": ""
           }
+        },
+        "./class/wallet-import.ts": {
+          "replace_line": {
+            "import bip39WalletFormatsElectrum from './bip39_wallet_formats.json'; // https://github.com/spesmilo/electrum/blob/master/electrum/bip39_wallet_formats.json": "import bip39WalletFormatsElectrum from './bip39_wallet_formats.json' with {type: 'json'};",
+            "import bip39WalletFormatsBlueWallet from './bip39_wallet_formats_bluewallet.json';": "import bip39WalletFormatsBlueWallet from './bip39_wallet_formats_bluewallet.json' with {type: 'json'};"
+          }
+        },
+        "./class/wallets/lightning-ark-wallet.ts": {
+          "replace_line": {
+            "const { bech32m } = require('bech32');": "import { bech32m } from 'bech32';"
+          }
+        },
+        "./loc/index.ts": {
+          "replace_line": {
+            "import enJson from './en.json';": "import enJson from './en.json' with {type: 'json'};",
+            "export function _leaveNumbersAndDots(newInputValue: string) {": "export function _leaveNumbersAndDots(newInputValue: string) {\nnewInputValue = newInputValue.replace(/[^\\d-]+$/, '').replace(/^[^\\d-]+/, '');"
+          }
+        },
+        "./models/fiatUnit.ts": {
+          "replace_line": {
+            "import untypedFiatUnit from './fiatUnits.json';": "import untypedFiatUnit from './fiatUnits.json' with {type: 'json'};"
+          }
+        },
+        "./screen/receive/ReceiveDetails.tsx": {
+          "replace_line": {
+            "const paymentCodeString = useMemo(() => (wallet && 'getBIP47PaymentCode' in wallet && wallet.getBIP47PaymentCode()) || '', [wallet]);": "const paymentCodeString = useMemo(() => (wallet && isBIP47Enabled && 'getBIP47PaymentCode' in wallet && wallet.getBIP47PaymentCode()) || '', [wallet, isBIP47Enabled]);"
+          }
+        },
+        "./screen/send/SendDetails.tsx": {
+          "replace_line": {
+            "const value = transaction.amountSats;\nif (Number(value) > 0) {": "const value = Number(transaction.amountSats);\nif (value > 0) {"
+          }
         }
       },
       "github:BlueWallet/SilentPayments": {
