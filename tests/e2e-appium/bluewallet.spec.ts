@@ -479,7 +479,9 @@ catalystSuite('BlueWallet UI Tests - no wallets', test => {
         await scanText(driver, payload);
       };
 
-      // Exercise QR routing without depending on a public Lightning service.
+      // Offline import saves the LNDHub credentials without authorizing or fetching
+      // balances and transactions. The placeholder server therefore need not exist:
+      // this test checks QR routing and wallet selection, not a live LNDHub connection.
       await openSettings(driver);
       await tapId(driver, 'NetworkSettings');
       await tapId(driver, 'ElectrumSettings');

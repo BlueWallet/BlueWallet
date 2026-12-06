@@ -24,8 +24,6 @@ jobs:
         sudo apt-get clean
         sudo rm -rf /opt/ghc || true
         sudo rm -rf /usr/local/share/boost || true
-        # Keep the installed NDK used by Gradle; removing it forces a large,
-        # potentially flaky download during the build.
         sudo docker system prune -af || true
         sudo rm -rf /usr/local/lib/android/sdk/system-images || true
         sudo rm -rf /usr/local/lib/android/sdk/emulator || true

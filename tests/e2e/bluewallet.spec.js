@@ -6,10 +6,10 @@ import {
   assertSecretsHidden,
   confirmPasswordDialog,
   dismissAlertByText,
+  enableOfflineMode,
   expectToBeVisible,
   extractTextFromElementById,
   goBack,
-  getSwitchValue,
   hashIt,
   helperCreateWallet,
   helperDeleteWallet,
@@ -26,7 +26,6 @@ import {
   waitForKeyboardToClose,
   waitForText,
   waitForLabel,
-  waitForSwitchValue,
 } from './helperz';
 
 // if loglevel is set to `error`, this kind of logging will still get through
@@ -41,21 +40,6 @@ console.warn = console.log = (...args) => {
  * this testsuite is for test cases that require no wallets to be present
  */
 describe('BlueWallet UI Tests - no wallets', () => {
-  async function enableOfflineMode() {
-    await waitForId('WalletsList');
-    await element(by.id('SettingsButton')).tap();
-    await element(by.id('NetworkSettings')).tap();
-    await element(by.id('ElectrumSettings')).tap();
-    await waitForId('ElectrumConnectionEnabledSwitch');
-    if (!(await getSwitchValue('ElectrumConnectionEnabledSwitch'))) {
-      await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
-    }
-    await waitForSwitchValue('ElectrumConnectionEnabledSwitch', true);
-    await goBack();
-    await goBack();
-    await goBack();
-    await waitForId('WalletsList');
-  }
   it('selftest passes', async () => {
     const lockFile = '/tmp/travislock.' + hashIt('t1');
     if (process.env.CI) {

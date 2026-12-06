@@ -123,6 +123,22 @@ export async function waitForSwitchValue(switchId, expectedValue, timeoutMs = 80
   rethrowWithCallsite(lastErr || new Error(`Timed out waiting for ${switchId} == ${expectedValue}`), callsite);
 }
 
+export async function enableOfflineMode() {
+  await waitForId('WalletsList');
+  await element(by.id('SettingsButton')).tap();
+  await element(by.id('NetworkSettings')).tap();
+  await element(by.id('ElectrumSettings')).tap();
+  await waitForId('ElectrumConnectionEnabledSwitch');
+  if (!(await getSwitchValue('ElectrumConnectionEnabledSwitch'))) {
+    await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
+  }
+  await waitForSwitchValue('ElectrumConnectionEnabledSwitch', true);
+  await goBack();
+  await goBack();
+  await goBack();
+  await waitForId('WalletsList');
+}
+
 // SecretsHidden is on the wallets list, so a launch that ignored -e2eHideSecrets (setup.js) fails before any seed screen.
 export async function assertSecretsHidden() {
   try {
