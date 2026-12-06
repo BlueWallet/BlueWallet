@@ -13,11 +13,13 @@ export let VtxoManager = placeholder('VtxoManager');
 export let DelegateVtxo = placeholder('DelegateVtxo');
 export let TxType = placeholder('TxType');
 export let networks = placeholder('networks');
+export let ArkAddress = placeholder('ArkAddress');
+export let VHTLCContractHandler = placeholder('VHTLCContractHandler');
 // types in the real package: no value
 export let ExtendedCoin, ArkTransaction;
 
 facade_add(()=>import('bw-arkade-sdk'), real=>{
   ({Wallet, SingleKey, RestDelegatorProvider, RestArkProvider,
     RestIndexerProvider, ContractManager, VtxoManager, DelegateVtxo, TxType,
-    networks} = real);
+    networks, ArkAddress, VHTLCContractHandler} = real);
 });
