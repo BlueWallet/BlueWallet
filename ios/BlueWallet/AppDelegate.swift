@@ -4,15 +4,59 @@ import React_RCTAppDelegate
 import ReactAppDependencyProvider
 import UserNotifications
 import Bugsnag
+#if CATALYST_E2E
+import Security
+#endif
 
+#if targetEnvironment(macCatalyst)
+private let sharedImageNotificationCallback: CFNotificationCallback = { _, observer, _, _, _ in
+    guard let observer else { return }
+    let appDelegate = Unmanaged<AppDelegate>.fromOpaque(observer).takeUnretainedValue()
+    DispatchQueue.main.async {
+        appDelegate.handlePendingSharedImageNotification()
+    }
+}
+#endif
 
 @main
 class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
 
+    #if targetEnvironment(macCatalyst)
+    private static let sharedImageNotificationName = SharedImageStore.notificationName
+    #endif
     private var userDefaultsGroup: UserDefaults?
     var sceneLaunchOptions: [UIApplication.LaunchOptionsKey: Any]?
 
+    deinit {
+        #if targetEnvironment(macCatalyst)
+        CFNotificationCenterRemoveObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            Self.sharedImageNotificationName,
+            nil
+        )
+        #endif
+    }
+
     override func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        #if CATALYST_E2E && targetEnvironment(macCatalyst)
+        // Compiled only by tests/e2e-appium/build-catalyst.sh into the isolated test app.
+        let e2eBundleID = Bundle.main.bundleIdentifier!
+        precondition(e2eBundleID.hasSuffix(".e2e"))
+        if ProcessInfo.processInfo.arguments.contains("-e2e-reset") {
+            // This executable has only its dedicated E2E keychain access group.
+            let status = SecItemDelete([kSecClass: kSecClassGenericPassword] as CFDictionary)
+            precondition(status == errSecSuccess || status == errSecItemNotFound, "E2E keychain reset failed: \(status)")
+            let manager = FileManager.default
+            for directory in [FileManager.SearchPathDirectory.documentDirectory, .applicationSupportDirectory, .cachesDirectory] {
+                for url in manager.urls(for: directory, in: .userDomainMask) {
+                    precondition(url.path.contains("/Containers/\(e2eBundleID)/Data/"))
+                    if manager.fileExists(atPath: url.path) { try! manager.removeItem(at: url) }
+                }
+            }
+            UserDefaults.standard.removePersistentDomain(forName: e2eBundleID)
+        }
+        #endif
         var reactLaunchOptions = launchOptions
         if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem,
            let url = appLinkURL(for: shortcutItem) {
@@ -20,6 +64,9 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             reactLaunchOptions?.removeValue(forKey: .shortcutItem)
         }
         sceneLaunchOptions = reactLaunchOptions
+        #if targetEnvironment(macCatalyst)
+        registerSharedImageNotificationObserver()
+        #endif
         automaticallyLoadReactNativeWindow = false
         clearFilesIfNeeded()
 
@@ -59,7 +106,8 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
 
         self.moduleName = "BlueWallet"
         self.dependencyProvider = RCTAppDependencyProvider()
-        self.initialProps = [:]
+        // E2e launches pass -e2eHideSecrets: JS then draws seeds in transparent ink, failure videos are uploaded.
+        self.initialProps = ["hideSecretsOnScreen": ProcessInfo.processInfo.arguments.contains("-e2eHideSecrets")]
 
         RNNotifications.startMonitorNotifications()
         RNNotifications.addNativeDelegate(self)
@@ -342,6 +390,24 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
     override func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
         return RCTLinkingManager.application(app, open: url, options: options)
     }
+
+    #if targetEnvironment(macCatalyst)
+    private func registerSharedImageNotificationObserver() {
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            sharedImageNotificationCallback,
+            Self.sharedImageNotificationName.rawValue,
+            nil,
+            .deliverImmediately
+        )
+    }
+
+    func handlePendingSharedImageNotification() {
+        guard UIApplication.shared.applicationState == .active else { return }
+        EventEmitter.shared()?.sendSharedImagePending()
+    }
+    #endif
 
     override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         RNNotifications.didRegisterForRemoteNotifications(withDeviceToken: deviceToken)
