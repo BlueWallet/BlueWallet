@@ -330,6 +330,14 @@ describe('wallet history exports', () => {
     expect(lookupId(ids, [1])).toBe(IMPORT_NOTES_ACTION_ID);
     expect(actions[0].subactions?.[0].text).toBe('Share');
     expect(actions[0].subactions?.[1].text).toBe('Save');
+    expect(actions[0].subactions?.[0].subactions?.map(category => category.subactions?.[0].text)).toEqual([
+      'Share CSV',
+      'Share BIP-329 JSONL',
+    ]);
+    expect(actions[0].subactions?.[1].subactions?.map(category => category.subactions?.[0].text)).toEqual([
+      'Save CSV',
+      'Save BIP-329 JSONL',
+    ]);
     expect(actions[1].text).toBe('Import Notes');
     expect(actions[0].subactions?.[0].subactions?.[0].subactions?.[0].subtitle).toBeUndefined();
     expect(serializedActions).toContain('Transaction records for bookkeeping');
@@ -350,8 +358,8 @@ describe('wallet history exports', () => {
 
     const android = buildMenu(actions, 'android');
     expect(android.items.map(item => item.title)).toEqual(['Accounting', 'Wallet Labels', 'Import Notes']);
-    expect(android.items[0].actions?.map(item => item.title)).toEqual(['CSV']);
-    expect(android.items[1].actions?.map(item => item.title)).toEqual(['BIP-329 JSONL']);
+    expect(android.items[0].actions?.map(item => item.title)).toEqual(['Share CSV']);
+    expect(android.items[1].actions?.map(item => item.title)).toEqual(['Share BIP-329 JSONL']);
     expect(lookupId(android.ids, [0, 0])).toBe(SHARE_ACCOUNTING_ACTION_ID);
     expect(lookupId(android.ids, [1, 0])).toBe(SHARE_BACKUP_ACTION_ID);
   });
@@ -361,8 +369,8 @@ describe('wallet history exports', () => {
       createHistoryExportMenuActions(Chain.ONCHAIN, 1, 'Export History', 'Import Notes', false, false, 'android'),
       'android',
     );
-    expect(items[0].actions?.map(item => item.title)).toEqual(['CSV', 'Save CSV']);
-    expect(items[1].actions?.map(item => item.title)).toEqual(['BIP-329 JSONL', 'Save BIP-329 JSONL']);
+    expect(items[0].actions?.map(item => item.title)).toEqual(['Share CSV', 'Save CSV']);
+    expect(items[1].actions?.map(item => item.title)).toEqual(['Share BIP-329 JSONL', 'Save BIP-329 JSONL']);
     expect(lookupId(ids, [0, 0])).toBe(SHARE_ACCOUNTING_ACTION_ID);
     expect(lookupId(ids, [0, 1])).toBe(SAVE_ACCOUNTING_ACTION_ID);
     expect(lookupId(ids, [1, 0])).toBe(SHARE_BACKUP_ACTION_ID);
