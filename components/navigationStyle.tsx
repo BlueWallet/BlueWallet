@@ -3,9 +3,13 @@ import type { ParamListBase, RouteProp } from '@react-navigation/native';
 import React from 'react';
 import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 
-import { isHandset, isIOS26OrHigher } from '../blue_modules/environment';
+import { isDesktop, isHandset, isIOS26OrHigher } from '../blue_modules/environment';
 import loc from '../loc';
 import { Theme } from './themes';
+
+// Scanner inside a nested stack. Catalyst rehosts a fullScreenModal shown from a sheet into its own window,
+// then crashes on menu validation ("rehostedVC should be in a UIWindow"); a plain modal is fine.
+export const nestedScannerPresentation: NativeStackNavigationOptions['presentation'] = isDesktop ? 'modal' : 'fullScreenModal';
 
 const styles = StyleSheet.create({
   button: {
@@ -44,10 +48,7 @@ export type OptionsFormatter<P extends ParamListBase = ParamListBase, R extends 
 ) => NativeStackNavigationOptions;
 
 type RouteParamHeaderOptions = {
-  headerLeft?: boolean;
-  headerRight?: boolean;
-  headerBackVisible?: boolean;
-  statusBarStyle?: boolean;
+  headerRight: boolean;
 };
 
 /** what Stack.Screen options={} takes; React Navigation types navigation as optional there */
@@ -56,10 +57,7 @@ export type NavigationOptionsGetter<P extends ParamListBase = ParamListBase, R e
 ) => (deps: { navigation: NativeStackNavigationProp<P, R> | undefined; route: RouteProp<P, R> }) => NativeStackNavigationOptions;
 
 /** params a screen may receive to override its header; see RouteParamHeaderOptions */
-type HeaderParams = Pick<
-  NativeStackNavigationOptions,
-  'headerLeft' | 'headerRight' | 'headerBackVisible' | 'statusBarStyle' | 'presentation'
->;
+type HeaderParams = Pick<NativeStackNavigationOptions, 'headerRight' | 'presentation'>;
 
 const withRouteParamHeaderOptions =
   <P extends ParamListBase = ParamListBase, R extends keyof P = keyof P>(config: RouteParamHeaderOptions): OptionsFormatter<P, R> =>
@@ -67,12 +65,7 @@ const withRouteParamHeaderOptions =
     const routeParams: HeaderParams = route?.params ?? {};
     return {
       ...options,
-      ...(config.headerLeft && routeParams.headerLeft !== undefined ? { headerLeft: routeParams.headerLeft } : {}),
       ...(config.headerRight && routeParams.headerRight !== undefined ? { headerRight: routeParams.headerRight } : {}),
-      ...(config.headerBackVisible && routeParams.headerBackVisible !== undefined
-        ? { headerBackVisible: routeParams.headerBackVisible }
-        : {}),
-      ...(config.statusBarStyle && routeParams.statusBarStyle !== undefined ? { statusBarStyle: routeParams.statusBarStyle } : {}),
     };
   };
 

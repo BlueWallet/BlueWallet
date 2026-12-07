@@ -1,4 +1,5 @@
 import { useNavigation, RouteProp, StackActions, useIsFocused, useRoute } from '@react-navigation/native';
+import { secretInputProps, secretTextStyle } from '../../helpers/secretsOnScreen';
 import * as bitcoin from 'bitcoinjs-lib';
 import { sha256 } from '@noble/hashes/sha256';
 import React, { useEffect, useRef, useState } from 'react';
@@ -134,7 +135,7 @@ const ScanQRCode = () => {
       if (Object.values(animatedQRCodeData).length === total) {
         const payload = decodeUR(Object.values(animatedQRCodeData));
         // lets look inside that data
-        let data: false | string = false;
+        let data: string;
         if (uint8ArrayToString(hexToUint8Array(String(payload))).startsWith('psbt')) {
           // its a psbt, and whoever requested it expects it encoded in base64
           data = uint8ArrayToBase64(hexToUint8Array(String(payload)));
@@ -314,7 +315,8 @@ const ScanQRCode = () => {
             testID="scanQrBackdoorInput"
             multiline
             underlineColorAndroid="transparent"
-            style={[styles.backdoorInput, stylesHook.backdoorInput]}
+            style={[styles.backdoorInput, stylesHook.backdoorInput, secretTextStyle()]}
+            {...secretInputProps()}
             autoCorrect={false}
             autoCapitalize="none"
             spellCheck={false}
