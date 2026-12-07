@@ -206,7 +206,6 @@ const ManageWalletsListItem: React.FC<ManageWalletsListItemProps> = ({
           item={item.data}
           itemPriceUnit={w?.getPreferredBalanceUnit() || BitcoinUnit.BTC}
           walletID={walletID}
-          searchQuery={state.searchQuery}
           renderHighlightedText={renderHighlightedText}
           style={transactionStyle}
         />
@@ -377,7 +376,6 @@ const WalletGroupComponent: React.FC<WalletGroupProps> = ({
                           item={transaction.data}
                           itemPriceUnit={wallet.getPreferredBalanceUnit() || BitcoinUnit.BTC}
                           walletID={wallet.getID()}
-                          searchQuery={state.searchQuery}
                           renderHighlightedText={renderHighlightedText}
                         />
                       </View>
