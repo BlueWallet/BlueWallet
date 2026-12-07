@@ -603,6 +603,50 @@ it('aborts save when the active encrypted bucket cannot be verified', async () =
   assert.strictEqual(RealStorage.wallets[0].getLabel(), 'testlabel');
 });
 
+const createEncryptedStorage = async () => {
+  /** @type {BlueApp} */
+  const Storage = new BlueApp();
+  const w = new SegwitP2SHWallet();
+  w.setLabel('testlabel');
+  await w.generate();
+  Storage.wallets.push(w);
+  await Storage.saveToDisk();
+  await Storage.encryptStorage('password');
+  return Storage;
+};
+
+it('save in flight does not wipe the real storage when a fake storage is created', async () => {
+  const Storage = await createEncryptedStorage();
+
+  const save = Storage.saveToDisk(); // not awaited: it is waiting for realm to open
+  assert.ok(await Storage.createFakeStorage('fakePassword'));
+  await save;
+
+  const RealStorage = new BlueApp();
+  assert.ok(await RealStorage.loadFromDisk('password'));
+  assert.strictEqual(RealStorage.wallets.length, 1);
+  assert.strictEqual(RealStorage.wallets[0].getLabel(), 'testlabel');
+
+  const FakeStorage = new BlueApp();
+  assert.ok(await FakeStorage.loadFromDisk('fakePassword'));
+  assert.strictEqual(FakeStorage.wallets.length, 0);
+});
+
+it('save in flight leaves the encryption flag in line with the data when the storage is decrypted', async () => {
+  const Storage = await createEncryptedStorage();
+
+  const save = Storage.saveToDisk();
+  const decrypt = Storage.decryptStorage('password'); // drops the password at once, its own save waits for the one in flight
+  await save;
+
+  // if the app is killed here, the next launch must read the data the way the flag says
+  const isEncrypted = await Storage.storageIsEncrypted();
+  assert.strictEqual(Array.isArray(JSON.parse(await Storage.getItem('data'))), isEncrypted);
+
+  assert.ok(await decrypt);
+  assert.strictEqual(Storage.wallets.length, 1);
+});
+
 it('Appstorage - address_metadata labels: set, persist', async () => {
   const addr = 'bc1qaxxc4gwx6rd6rymq08qwpxhesd4jqu93lvjsyt';
 

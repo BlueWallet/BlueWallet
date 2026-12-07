@@ -643,41 +643,10 @@ export class BlueApp {
     }
     savingInProgress = 1;
     let primaryStorageCommitted = false;
-    const password = this.cachedPassword;
-    let bucketIndex: number | boolean = usedBucketNum;
+
     try {
       const walletsToSave: string[] = []; // serialized wallets
       let realm;
-      let buckets: string[] = [];
-      if (password) {
-        const raw = await this.getItemWithFallbackToRealm('data');
-
-        if (raw === null) {
-          throw new Error(loc.settings.encrypt_storage_empty);
-        }
-
-        buckets = JSON.parse(raw);
-
-        let matchingBucketIndex = -1;
-
-        if (typeof bucketIndex === 'number') {
-          const bucket = buckets[bucketIndex];
-
-          if (bucket && encryption.decrypt(bucket, password)) {
-            matchingBucketIndex = bucketIndex;
-          }
-        }
-
-        if (matchingBucketIndex === -1) {
-          matchingBucketIndex = buckets.findIndex(bucket => encryption.decrypt(bucket, password));
-        }
-
-        if (matchingBucketIndex === -1) {
-          throw new Error(loc.settings.encrypt_storage_bucket_invalid);
-        }
-        bucketIndex = matchingBucketIndex;
-        usedBucketNum = matchingBucketIndex;
-      }
       try {
         realm = await this.getRealmForTransactions();
       } catch (error) {
@@ -715,22 +684,23 @@ export class BlueApp {
         address_metadata: this.address_metadata,
       };
 
+      // password and buckets are read only here, right before the write: both could have changed while this save was waiting
+      const raw = this.cachedPassword ? await this.getItemWithFallbackToRealm('data') : null;
+      const password = this.cachedPassword;
       if (password) {
-        const newData: string[] = [];
-
-        for (let i = 0; i < buckets.length; i++) {
-          if (i === bucketIndex) {
-            newData.push(encryption.encrypt(JSON.stringify(data), password));
-          } else {
-            newData.push(buckets[i]);
-          }
-        }
-
-        data = newData;
+        if (raw === null) throw new Error(loc.settings.encrypt_storage_empty);
+        const buckets: string[] = JSON.parse(raw);
+        // `usedBucketNum` is a hint only: a bucket is replaced only if it opens with the current password
+        let num = typeof usedBucketNum === 'number' && encryption.decrypt(buckets[usedBucketNum] ?? '', password) ? usedBucketNum : -1;
+        if (num === -1) num = buckets.findIndex(bucket => encryption.decrypt(bucket, password));
+        if (num === -1) throw new Error(loc.settings.encrypt_storage_bucket_invalid);
+        usedBucketNum = num;
+        buckets[num] = encryption.encrypt(JSON.stringify(data), password);
+        data = buckets;
       }
 
       await this.setItem('data', JSON.stringify(data));
-      await this.setItem(BlueApp.FLAG_ENCRYPTED, this.cachedPassword ? '1' : '');
+      await this.setItem(BlueApp.FLAG_ENCRYPTED, password ? '1' : '');
       primaryStorageCommitted = true;
 
       // Realm copy is a backup of what was just committed to secure storage.
