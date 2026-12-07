@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigation, CommonActions, RouteProp, useRoute, useLocale } from '@react-navigation/native';
+import { useNavigation, RouteProp, useRoute, useLocale } from '@react-navigation/native';
 import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '../../components/Icon';
 
@@ -28,7 +28,7 @@ import { useKeyboard } from '../../hooks/useKeyboard';
 import { BlueLoading } from '../../components/BlueLoading';
 import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet';
 import { errorMessage } from '../../helpers/errorMessage';
-import { navigationRef } from '../../NavigationService';
+import { navigateToLnurlAuth } from '../../NavigationService';
 
 type RouteProps = RouteProp<LNDStackParamsList, 'ScanLNDInvoice'>;
 type NavigationProps = NativeStackNavigationProp<RootParamList, 'ScanLNDInvoice'>;
@@ -197,18 +197,9 @@ const ScanLNDInvoice = () => {
 
   const processLnurlAuth = useCallback(
     (data: string): void => {
-      // Close the modal first, then navigate to LnurlAuth in the drawer
-      goBack();
-      setTimeout(() => {
-        navigationRef.dispatch(
-          CommonActions.navigate('LnurlAuth', {
-            lnurl: data,
-            walletID: walletID || wallet?.getID(),
-          }),
-        );
-      }, 100);
+      navigateToLnurlAuth(data, walletID || wallet?.getID());
     },
-    [goBack, walletID, wallet],
+    [walletID, wallet],
   );
 
   const processLnurlPay = (data: string): void => {

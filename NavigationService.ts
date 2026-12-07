@@ -72,3 +72,14 @@ export function navigateToWalletsList() {
     );
   }
 }
+
+/** Close a root modal and open LNURL authentication within the existing drawer. */
+export function navigateToLnurlAuth(lnurl: string, walletID?: string) {
+  if (!navigationRef.isReady()) return;
+  navigationRef.dispatch(
+    StackActions.popTo('DrawerRoot', {
+      screen: 'DetailViewStackScreensStack',
+      params: { screen: 'LnurlAuth', params: { lnurl, walletID } },
+    }),
+  );
+}

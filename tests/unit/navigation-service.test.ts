@@ -1,4 +1,5 @@
-import { getCurrentWalletID, navigationRef } from '../../NavigationService';
+import { StackActions } from '@react-navigation/native';
+import { getCurrentWalletID, navigateToLnurlAuth, navigationRef } from '../../NavigationService';
 
 const mockState = (state: unknown) => {
   jest.spyOn(navigationRef, 'isReady').mockReturnValue(true);
@@ -37,5 +38,21 @@ describe('getCurrentWalletID', () => {
 
     jest.spyOn(navigationRef, 'isReady').mockReturnValue(false);
     expect(getCurrentWalletID()).toBeUndefined();
+  });
+});
+
+describe('navigateToLnurlAuth', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('returns to the drawer and opens authentication with the selected wallet in one action', () => {
+    jest.spyOn(navigationRef, 'isReady').mockReturnValue(true);
+    const dispatch = jest.spyOn(navigationRef, 'dispatch').mockImplementation(jest.fn());
+    navigateToLnurlAuth('lnurl-value', 'wallet-id');
+    expect(dispatch).toHaveBeenCalledWith(
+      StackActions.popTo('DrawerRoot', {
+        screen: 'DetailViewStackScreensStack',
+        params: { screen: 'LnurlAuth', params: { lnurl: 'lnurl-value', walletID: 'wallet-id' } },
+      }),
+    );
   });
 });

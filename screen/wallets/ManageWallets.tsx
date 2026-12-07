@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useLocale } from '@react-navigation/native';
+import { useNavigation, useLocale, StackActions } from '@react-navigation/native';
 import { useTheme } from '../../components/themes';
 import loc from '../../loc';
 import { useStorage } from '../../hooks/context/useStorage';
@@ -110,7 +110,7 @@ const ManageWallets: React.FC = () => {
   const { colors, dark } = useTheme();
   const { wallets: persistedWallets, setWalletsWithNewOrder, txMetadata } = useStorage();
   const initialWalletsRef = useRef<TWallet[]>(deepCopyWallets(persistedWallets));
-  const { navigate, setOptions, goBack } = useNavigation();
+  const { navigate, setOptions, dispatch: navigationDispatch } = useNavigation();
   const { direction } = useLocale();
   const [state, dispatch] = useReducer(reducer, initialState);
   const bounceAnim = useBounceAnimation(state.searchQuery);
@@ -415,15 +415,9 @@ const ManageWallets: React.FC = () => {
     (wallet: TWallet) => {
       Keyboard.dismiss();
       const walletID = wallet.getID();
-      goBack();
-      setTimeout(() => {
-        navigate('WalletTransactions', {
-          walletID,
-          walletType: wallet.type,
-        });
-      }, 0);
+      navigationDispatch(StackActions.popTo('WalletTransactions', { walletID, walletType: wallet.type }));
     },
-    [navigate, goBack],
+    [navigationDispatch],
   );
 
   const navigateToAddress = useCallback(
