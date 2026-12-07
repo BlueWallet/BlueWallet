@@ -72,6 +72,7 @@ export const PasswordInput = forwardRef<PasswordInputHandle, PasswordInputProps>
         ]).start(() => {
           // Clear password after shake
           setPassword('');
+          onChangeText?.('');
         });
       },
       showSuccess: () => {
