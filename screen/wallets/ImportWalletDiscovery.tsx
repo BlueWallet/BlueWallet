@@ -37,14 +37,14 @@ const ImportWalletDiscovery: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
   const { colors } = useTheme();
   const route = useRoute<RouteProps>();
-  const { importText, askPassphrase, searchAccounts } = route.params;
+  const { importText, askPassphrase, passphrase, searchAccounts } = route.params;
   const { isElectrumDisabled, isPrivacyBlurEnabled } = useSettings();
   const { enableScreenProtect, disableScreenProtect } = useScreenProtect();
   const task = useRef<TImport | null>(null);
   const { addAndSaveWallet } = useStorage();
   const [loading, setLoading] = useState<boolean>(true);
   const [wallets, setWallets] = useState<WalletEntry[]>([]);
-  const [password, setPassword] = useState<string | undefined>();
+  const [password, setPassword] = useState<string | undefined>(askPassphrase ? passphrase : undefined);
   const [selected, setSelected] = useState<number>(0);
   const [progress, setProgress] = useState<string | undefined>();
   const importing = useRef<boolean>(false);
@@ -127,7 +127,7 @@ const ImportWalletDiscovery: React.FC = () => {
       }
     };
 
-    task.current = startImport(importText, askPassphrase, searchAccounts, isElectrumDisabled, onProgress, onWallet, onPassword);
+    task.current = startImport(importText, askPassphrase, searchAccounts, isElectrumDisabled, onProgress, onWallet, onPassword, passphrase);
 
     task.current.promise
       .then(({ cancelled, wallets: w }) => {
@@ -149,7 +149,7 @@ const ImportWalletDiscovery: React.FC = () => {
     return () => {
       task.current?.stop();
     };
-  }, [askPassphrase, importText, isElectrumDisabled, navigation, saveWallet, searchAccounts]);
+  }, [askPassphrase, importText, isElectrumDisabled, navigation, passphrase, saveWallet, searchAccounts]);
 
   useEffect(() => {
     if (isPrivacyBlurEnabled) {

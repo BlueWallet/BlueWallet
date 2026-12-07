@@ -123,6 +123,22 @@ export async function waitForSwitchValue(switchId, expectedValue, timeoutMs = 80
   rethrowWithCallsite(lastErr || new Error(`Timed out waiting for ${switchId} == ${expectedValue}`), callsite);
 }
 
+export async function enableOfflineMode() {
+  await waitForId('WalletsList');
+  await element(by.id('SettingsButton')).tap();
+  await element(by.id('NetworkSettings')).tap();
+  await element(by.id('ElectrumSettings')).tap();
+  await waitForId('ElectrumConnectionEnabledSwitch');
+  if (!(await getSwitchValue('ElectrumConnectionEnabledSwitch'))) {
+    await element(by.id('ElectrumConnectionEnabledSwitch')).tap();
+  }
+  await waitForSwitchValue('ElectrumConnectionEnabledSwitch', true);
+  await goBack();
+  await goBack();
+  await goBack();
+  await waitForId('WalletsList');
+}
+
 // SecretsHidden is on the wallets list, so a launch that ignored -e2eHideSecrets (setup.js) fails before any seed screen.
 export async function assertSecretsHidden() {
   try {
@@ -476,8 +492,14 @@ export async function scanText(text, { restoreSynchronization = true } = {}) {
       .toExist()
       .withTimeout(10_000);
     await element(by.id('scanQrBackdoorInput')).replaceText(text);
+    await waitFor(element(by.id('scanQrBackdoorInput')))
+      .toHaveText(text)
+      .withTimeout(10_000);
     await element(by.id('scanQrBackdoorOkButton')).tap();
     await sleep(300);
+    if (device.getPlatform() === 'ios' && restoreSynchronization) {
+      await waitForQrScannerClosed();
+    }
   } finally {
     if (device.getPlatform() === 'ios' && restoreSynchronization) {
       await device.enableSynchronization();
@@ -640,7 +662,14 @@ export async function tapHeaderMenuItem(menuItemText, { actionId, restoreSynchro
     let lastError;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        await element(by.id('HeaderMenuButton')).tap();
+        try {
+          await element(by.id('HeaderMenuButton')).tap();
+        } catch {
+          // Liquid-glass toolbar buttons can be hittable even when Detox's
+          // pixel visibility check rejects the native button wrapper.
+          const { frame } = await element(by.id('HeaderMenuButton')).atIndex(0).getAttributes();
+          await device.tap({ x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 }, false);
+        }
         // iOS 26 action sheets use magic-morph transforms that fail Detox's
         // visibility check until the presentation animation settles.
         await sleep(1500);
