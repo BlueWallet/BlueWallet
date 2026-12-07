@@ -423,6 +423,8 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
         message: w.type === WatchOnlyWallet.type ? loc.wallets.import_success_watchonly : loc.wallets.import_success,
       });
 
+      // Offline imports must remain offline after the wallet has been saved.
+      if (await BlueElectrum.isDisabled()) return;
       await w.fetchBalance();
       try {
         await majorTomToGroundControl(w.getAllExternalAddresses(), [], []);

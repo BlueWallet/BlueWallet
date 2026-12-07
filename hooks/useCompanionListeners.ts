@@ -1,4 +1,4 @@
-import { useNavigation, CommonActions } from '@react-navigation/native';
+import { useNavigation, useLinkTo, CommonActions } from '@react-navigation/native';
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState, AppStateStatus, Linking } from 'react-native';
 import { reconcileArkBackgroundTaskResults } from '../blue_modules/arkade-background';
@@ -29,6 +29,7 @@ import useMenuActions, { setNativeMenuWalletsInitialized, setNativeOpenFileHandl
 import useClipboardDetection from './useClipboardDetection';
 import usePendingSharedImage from './usePendingSharedImage';
 import { errorMessage } from '../helpers/errorMessage';
+import { getElectrumSettingsLink } from '../navigation/linking';
 import decodeURL from '../helpers/decodeURL';
 import { isSharedImageEvent, type OpenURLEvent } from '../helpers/sharedImage';
 
@@ -36,6 +37,7 @@ import { isSharedImageEvent, type OpenURLEvent } from '../helpers/sharedImage';
  * Hook that initializes all companion listeners and functionality without rendering a component
  */
 const useCompanionListeners = (skipIfNotInitialized = true) => {
+  const linkTo = useLinkTo();
   const {
     wallets,
     addWallet,
@@ -277,6 +279,8 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
 
       try {
         if (!event.url) return;
+        // The NavigationContainer linking prop owns native Electrum URLs.
+        if (getElectrumSettingsLink(event.url)) return;
         const decodedUrl = decodeURL(event.url);
         const fileName = decodedUrl.split('/').pop()?.toLowerCase() || '';
         const isSharedImage = isSharedImageEvent(event);
@@ -284,6 +288,11 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
           try {
             const qrValue = await readQRCodeFromImageFile(decodedUrl);
             triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
+            const electrumLink = getElectrumSettingsLink(qrValue);
+            if (electrumLink) {
+              linkTo(electrumLink);
+              return;
+            }
             DeeplinkSchemaMatch.navigationRouteFor({ url: qrValue }, value => navigationRef.navigate(...value), {
               wallets,
               addWallet,
@@ -315,7 +324,7 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
         presentAlert({ message: errorMessage(err) || loc.send.qr_error_no_qrcode });
       }
     },
-    [wallets, addWallet, saveToDisk, setSharedCosigner, shouldActivateListeners],
+    [wallets, addWallet, saveToDisk, setSharedCosigner, shouldActivateListeners, linkTo],
   );
 
   usePendingSharedImage(shouldActivateListeners, handleOpenURL);

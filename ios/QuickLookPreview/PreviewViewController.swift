@@ -1,5 +1,7 @@
 import QuickLook
 import UIKit
+import Network
+import Security
 
 private struct PreviewRecord {
     let section: String
@@ -11,7 +13,17 @@ private struct PreviewRecord {
 
 private typealias PreviewRow = (label: String, detail: String, symbol: String, reference: String?)
 
-final class PreviewViewController: UIViewController, QLPreviewingController, UITableViewDataSource, UITableViewDelegate {
+final class PreviewViewController: UIViewController, QLPreviewingController, UITableViewDataSource, UITableViewDelegate, UISearchResultsUpdating {
+    private enum ConnectionState: Equatable {
+        case testing
+        case success(String)
+        case failure(String)
+    }
+    private var connectionStates: [String: ConnectionState] = [:]
+
+    private let searchController = UISearchController(searchResultsController: nil)
+    private var allRecords: [PreviewRecord] = []
+
     private let titleLabel = UILabel()
     private let summaryLabel = UILabel()
     private let viewControl = UISegmentedControl(items: ["Records", "Raw"])
@@ -42,12 +54,18 @@ final class PreviewViewController: UIViewController, QLPreviewingController, UIT
         viewControl.accessibilityLabel = "Preview format"
         viewControl.addTarget(self, action: #selector(selectedViewDidChange), for: .valueChanged)
 
-        let header = UIStackView(arrangedSubviews: [titleLabel, summaryLabel, viewControl])
+        let header = UIStackView(arrangedSubviews: [titleLabel, summaryLabel, viewControl, searchController.searchBar])
         header.axis = .vertical
         header.spacing = 6
         header.setCustomSpacing(14, after: summaryLabel)
         header.layoutMargins = UIEdgeInsets(top: 22, left: 20, bottom: 18, right: 20)
         header.isLayoutMarginsRelativeArrangement = true
+
+        searchController.searchResultsUpdater = self
+        searchController.obscuresBackgroundDuringPresentation = false
+        searchController.searchBar.autocapitalizationType = .none
+        searchController.searchBar.autocorrectionType = .no
+        definesPresentationContext = true
 
         tableView.dataSource = self
         tableView.delegate = self
@@ -161,6 +179,13 @@ final class PreviewViewController: UIViewController, QLPreviewingController, UIT
         do {
 			let parsed = try await Task.detached(priority: .userInitiated) {
                 let pathExtension = url.pathExtension.lowercased()
+                if pathExtension == "electrumservers" {
+                    let history = try ElectrumServerPreview.parse(file: url)
+                    let records = history.records.map {
+                        PreviewRecord(section: "Servers", label: $0.label, detail: $0.detail, symbol: $0.symbol, reference: nil)
+                    }
+                    return (history.title, history.summary, records, nil as String?)
+                }
                 if pathExtension == "psbt" {
                     let psbt = try PSBTPreview.parse(file: url)
                     return (psbt.title, psbt.summary, previewRecords(psbt.records, section: "PSBT Details"), nil as String?)
@@ -251,6 +276,19 @@ final class PreviewViewController: UIViewController, QLPreviewingController, UIT
     private func applyPreview(title: String, summary: String, records: [PreviewRecord], rawContents: String?) {
         titleLabel.text = title
         summaryLabel.text = summary
+        allRecords = records
+        connectionStates.removeAll()
+        searchController.searchBar.text = nil
+        searchController.searchBar.placeholder = title == "Electrum Server History" ? "Search servers" : "Search"
+        updateSections(records)
+        rawTextView.text = rawContents
+        viewControl.isHidden = rawContents == nil
+        viewControl.selectedSegmentIndex = 0
+        selectedViewDidChange()
+        tableView.reloadData()
+    }
+
+    private func updateSections(_ records: [PreviewRecord]) {
         var grouped: [(title: String, records: [PreviewRecord])] = []
         for record in records {
             if let index = grouped.firstIndex(where: { $0.title == record.section }) {
@@ -260,15 +298,19 @@ final class PreviewViewController: UIViewController, QLPreviewingController, UIT
             }
         }
         sections = grouped
-        rawTextView.text = rawContents
-        viewControl.isHidden = rawContents == nil
-        viewControl.selectedSegmentIndex = 0
-        selectedViewDidChange()
+    }
+
+    func updateSearchResults(for searchController: UISearchController) {
+        let query = searchController.searchBar.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        updateSections(query.isEmpty ? allRecords : allRecords.filter {
+            $0.label.localizedCaseInsensitiveContains(query) || $0.detail.localizedCaseInsensitiveContains(query)
+        })
         tableView.reloadData()
     }
 
     @objc private func selectedViewDidChange() {
         let showsRawSource = !viewControl.isHidden && viewControl.selectedSegmentIndex == 1
+        searchController.searchBar.isHidden = showsRawSource || allRecords.isEmpty
         tableView.isHidden = showsRawSource
         rawContainer.isHidden = !showsRawSource
         if showsRawSource {
@@ -310,15 +352,69 @@ final class PreviewViewController: UIViewController, QLPreviewingController, UIT
         cell.contentConfiguration = content
         cell.backgroundColor = .secondarySystemGroupedBackground
         cell.layoutMargins = UIEdgeInsets(top: 14, left: 16, bottom: 14, right: 12)
-        cell.accessoryType = .disclosureIndicator
+        cell.accessoryType = titleLabel.text == "Electrum Server History" ? .none : .disclosureIndicator
+
+        if titleLabel.text == "Electrum Server History" {
+            let key = valueToCopy(for: record)
+            switch connectionStates[key] {
+            case .testing:
+                let spinner = UIActivityIndicatorView(style: .medium)
+                spinner.accessibilityLabel = "Testing \(record.label)"
+                spinner.startAnimating()
+                cell.accessoryView = spinner
+            case .success(let message):
+                content.secondaryAttributedText = nil
+                content.secondaryText = "\(record.detail)\n\(message)"
+                content.secondaryTextProperties.color = .systemGreen
+                cell.contentConfiguration = content
+                cell.accessoryView = testButton(for: record, symbol: "checkmark.circle.fill", tintColor: .systemGreen)
+            case .failure(let message):
+                content.secondaryAttributedText = nil
+                content.secondaryText = "\(record.detail)\n\(message)"
+                content.secondaryTextProperties.color = .systemRed
+                cell.contentConfiguration = content
+                cell.accessoryView = testButton(for: record, symbol: "exclamationmark.circle.fill", tintColor: .systemRed)
+            case nil:
+                cell.accessoryView = testButton(for: record)
+            }
+        }
 
         return cell
+    }
+
+    private func testButton(
+        for record: PreviewRecord,
+        symbol: String = "bolt.horizontal.circle",
+        tintColor: UIColor = .systemBlue
+    ) -> UIButton {
+        var configuration = UIButton.Configuration.plain()
+        configuration.title = "Test"
+        configuration.image = UIImage(systemName: symbol)
+        configuration.imagePadding = 5
+        configuration.baseForegroundColor = tintColor
+        let button = UIButton(configuration: configuration, primaryAction: UIAction { [weak self] _ in
+            self?.testConnection(to: record)
+        })
+        button.accessibilityLabel = "Test connection to \(record.label)"
+        button.accessibilityHint = "Checks whether this Electrum server accepts a connection."
+        return button
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         let record = sections[indexPath.section].records[indexPath.row]
         let sheet = UIAlertController(title: record.label, message: record.detail, preferredStyle: .actionSheet)
+        if titleLabel.text == "Electrum Server History" {
+            sheet.addAction(UIAlertAction(title: "Test Connection", style: .default) { [weak self] _ in
+                self?.testConnection(to: record)
+            })
+            sheet.addAction(UIAlertAction(title: "Copy Server", style: .default) { [weak self] _ in
+                UIPasteboard.general.string = self?.valueToCopy(for: record)
+            })
+            sheet.addAction(UIAlertAction(title: "Copy Address", style: .default) { _ in
+                UIPasteboard.general.string = record.label
+            })
+        }
         if let reference = record.reference, !reference.isEmpty {
             sheet.addAction(UIAlertAction(title: "Copy Reference", style: .default) { _ in
                 UIPasteboard.general.string = reference
@@ -333,6 +429,144 @@ final class PreviewViewController: UIViewController, QLPreviewingController, UIT
             popover.sourceRect = cell.bounds
         }
         present(sheet, animated: true)
+    }
+
+    func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard titleLabel.text == "Electrum Server History" else { return nil }
+        let record = sections[indexPath.section].records[indexPath.row]
+        let test = UIContextualAction(style: .normal, title: "Test") { [weak self] _, _, completion in
+            self?.testConnection(to: record)
+            completion(true)
+        }
+        test.image = UIImage(systemName: "waveform.path.ecg")
+        test.backgroundColor = .systemBlue
+        let configuration = UISwipeActionsConfiguration(actions: [test])
+        configuration.performsFirstActionWithFullSwipe = false
+        return configuration
+    }
+
+    func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
+        let record = sections[indexPath.section].records[indexPath.row]
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            guard let self else { return nil }
+            let copy = UIAction(title: self.titleLabel.text == "Electrum Server History" ? "Copy Server" : "Copy", image: UIImage(systemName: "doc.on.doc")) { _ in
+                UIPasteboard.general.string = self.valueToCopy(for: record)
+            }
+            var actions = [copy]
+            if self.titleLabel.text == "Electrum Server History" {
+                actions.insert(UIAction(title: "Test Connection", image: UIImage(systemName: "waveform.path.ecg")) { [weak self] _ in
+                    self?.testConnection(to: record)
+                }, at: 0)
+                actions.append(UIAction(title: "Copy Address", image: UIImage(systemName: "textformat")) { _ in
+                    UIPasteboard.general.string = record.label
+                })
+                actions.append(UIAction(title: "Copy All Servers", image: UIImage(systemName: "doc.on.doc.fill")) { _ in
+                    UIPasteboard.general.string = self.allRecords.map(self.valueToCopy).joined(separator: "\n")
+                })
+            }
+            return UIMenu(children: actions)
+        }
+    }
+
+    private func valueToCopy(for record: PreviewRecord) -> String {
+        if titleLabel.text == "Electrum Server History" {
+            let components = record.detail.components(separatedBy: " · ")
+            let port = components.first ?? record.detail
+            let suffix = components.last == "SSL" ? "s" : "t"
+            return "\(record.label):\(port):\(suffix)"
+        }
+        if record.label.hasPrefix("Input ") || record.label.hasPrefix("Output ") {
+            return record.detail.components(separatedBy: " · ").first ?? record.detail
+        }
+        return record.reference ?? record.detail
+    }
+
+    private func testConnection(to record: PreviewRecord) {
+        let components = record.detail.components(separatedBy: " · ")
+        guard let rawPort = components.first,
+              let portNumber = UInt16(rawPort),
+              let port = NWEndpoint.Port(rawValue: portNumber) else { return }
+
+        let recordKey = valueToCopy(for: record)
+        guard connectionStates[recordKey] != .testing else { return }
+        connectionStates[recordKey] = .testing
+        tableView.reloadData()
+
+        let usesTLS = components.last == "SSL"
+        let parameters: NWParameters
+        if usesTLS {
+            let tlsOptions = NWProtocolTLS.Options()
+            sec_protocol_options_set_verify_block(tlsOptions.securityProtocolOptions, { _, _, completion in
+                // Match the app's Electrum client: self-signed certificates are
+                // expected for personal servers on port 50002.
+                completion(true)
+            }, DispatchQueue(label: "io.bluewallet.quicklook.electrum-trust"))
+            parameters = NWParameters(tls: tlsOptions, tcp: NWProtocolTCP.Options())
+        } else {
+            parameters = .tcp
+        }
+        let connection = NWConnection(host: NWEndpoint.Host(record.label), port: port, using: parameters)
+        let queue = DispatchQueue(label: "io.bluewallet.quicklook.electrum-test")
+        let lock = NSLock()
+        var finished = false
+
+        func finish(success: Bool, message: String) {
+            lock.lock()
+            guard !finished else { lock.unlock(); return }
+            finished = true
+            lock.unlock()
+            connection.cancel()
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.connectionStates[recordKey] = success ? .success(message) : .failure(message)
+                self.tableView.reloadData()
+            }
+        }
+
+        connection.stateUpdateHandler = { state in
+            switch state {
+            case .ready:
+                let request: [String: Any] = [
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "server.version",
+                    "params": ["BlueWallet Quick Look", "1.4"],
+                ]
+                guard let data = try? JSONSerialization.data(withJSONObject: request) + Data([0x0A]) else {
+                    finish(success: false, message: "The Electrum request could not be created.")
+                    return
+                }
+                connection.send(content: data, completion: .contentProcessed { error in
+                    if let error {
+                        finish(success: false, message: error.localizedDescription)
+                        return
+                    }
+                    connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { data, _, _, error in
+                        if let error {
+                            finish(success: false, message: error.localizedDescription)
+                            return
+                        }
+                        guard let data,
+                              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                              object["result"] != nil else {
+                            finish(success: false, message: "The server connected but did not return a valid Electrum response.")
+                            return
+                        }
+                        finish(success: true, message: "Connected to \(record.label):\(portNumber) over \(usesTLS ? "SSL" : "TCP").")
+                    }
+                })
+            case .failed(let error):
+                finish(success: false, message: error.localizedDescription)
+            case .cancelled:
+                break
+            default:
+                break
+            }
+        }
+        connection.start(queue: queue)
+        queue.asyncAfter(deadline: .now() + 10) {
+            finish(success: false, message: "The server did not respond within 10 seconds.")
+        }
     }
 
     private func attributedDetail(_ detail: String) -> NSAttributedString {
@@ -473,6 +707,77 @@ private func outpointReference(txid: [UInt8], vout: [UInt8]) -> String {
     let hash = txid.reversed().map { String(format: "%02x", $0) }.joined()
     let index = vout.enumerated().reduce(UInt32(0)) { $0 | UInt32($1.element) << (8 * $1.offset) }
     return "\(hash):\(index)"
+}
+
+private enum ElectrumServerPreview {
+    typealias Record = (label: String, detail: String, symbol: String)
+    private enum ParseError: Error { case invalid }
+
+    static func parse(file: URL) throws -> (title: String, summary: String, records: [Record]) {
+        let data = try Data(contentsOf: file)
+        let json = try JSONSerialization.jsonObject(with: data)
+        let values: [Any]
+        if let root = json as? [String: Any], let servers = root["servers"] as? [Any] {
+            values = servers
+        } else if let servers = json as? [Any] {
+            values = servers
+        } else {
+            throw ParseError.invalid
+        }
+
+        var records: [Record] = []
+        var invalidCount = 0
+        var seen = Set<String>()
+
+        for value in values.prefix(1000) {
+            guard let server = value as? [String: Any],
+                  let rawHost = server["host"] as? String else {
+                invalidCount += 1
+                continue
+            }
+            let host = rawHost.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard validHost(host) else {
+                invalidCount += 1
+                continue
+            }
+
+            let candidates: [(String, Int?)] = [("SSL", integer(server["ssl"])), ("TCP", integer(server["tcp"]))]
+            let endpoints: [(String, Int)] = candidates
+                .compactMap { entry in entry.1.map { (entry.0, $0) } }
+                .filter { (1...65535).contains($0.1) }
+            guard !endpoints.isEmpty else {
+                invalidCount += 1
+                continue
+            }
+
+            for (protocolName, port) in endpoints {
+                let key = "\(host):\(port):\(protocolName)"
+                guard seen.insert(key).inserted else { continue }
+                records.append((host, "\(port) · \(protocolName)", protocolName == "SSL" ? "lock.shield" : "network"))
+            }
+        }
+
+        guard !records.isEmpty else { throw ParseError.invalid }
+        let serverCount = records.count == 1 ? "1 server" : "\(records.count) servers"
+        let summary = invalidCount == 0 ? serverCount : "\(serverCount) · \(invalidCount) invalid record\(invalidCount == 1 ? "" : "s") skipped"
+        return ("Electrum Server History", summary, records)
+    }
+
+    private static func integer(_ value: Any?) -> Int? {
+        if let number = value as? NSNumber { return number.intValue }
+        if let string = value as? String { return Int(string) }
+        return nil
+    }
+
+    private static func validHost(_ host: String) -> Bool {
+        if host == "localhost" { return true }
+        guard !host.isEmpty, host.count <= 253 else { return false }
+        return host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { part in
+            guard !part.isEmpty, part.count <= 63, part.first?.isLetter == true || part.first?.isNumber == true,
+                  part.last?.isLetter == true || part.last?.isNumber == true else { return false }
+            return part.allSatisfy { $0.isLetter || $0.isNumber || $0 == "-" }
+        }
+    }
 }
 
 private enum TransactionPreview {

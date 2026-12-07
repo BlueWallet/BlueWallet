@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigation, CommonActions, RouteProp, useRoute, useLocale } from '@react-navigation/native';
+import { getElectrumSettingsLink } from '../../navigation/linking';
+import { useNavigation, CommonActions, RouteProp, useRoute, useLocale, useLinkTo } from '@react-navigation/native';
 import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '../../components/Icon';
 
@@ -34,6 +35,7 @@ type RouteProps = RouteProp<LNDStackParamsList, 'ScanLNDInvoice'>;
 type NavigationProps = NativeStackNavigationProp<RootParamList, 'ScanLNDInvoice'>;
 
 const ScanLNDInvoice = () => {
+  const linkTo = useLinkTo();
   const { wallets, fetchAndSaveWalletTransactions, addWallet, saveToDisk, setSharedCosigner } = useStorage();
   const { isBiometricUseCapableAndEnabled } = useBiometrics();
   const { colors } = useTheme();
@@ -366,6 +368,12 @@ const ScanLNDInvoice = () => {
   const onBarScanned = useCallback(
     (value: string): void => {
       if (!value) return;
+      const electrumLink = getElectrumSettingsLink(value);
+      if (electrumLink) {
+        triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
+        linkTo(electrumLink);
+        return;
+      }
       if (Lnurl.isLnurlAuth(value)) return processLnurlAuth(value);
       DeeplinkSchemaMatch.navigationRouteFor(
         { url: value },
@@ -376,7 +384,7 @@ const ScanLNDInvoice = () => {
         { wallets, addWallet, saveToDisk, setSharedCosigner, preferredWalletID: wallet?.getID() },
       );
     },
-    [navigate, processLnurlAuth, wallets, addWallet, saveToDisk, setSharedCosigner, wallet],
+    [navigate, linkTo, processLnurlAuth, wallets, addWallet, saveToDisk, setSharedCosigner, wallet],
   );
 
   useEffect(() => {
