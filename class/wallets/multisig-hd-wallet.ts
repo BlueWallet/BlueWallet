@@ -1105,8 +1105,7 @@ export class MultisigHDWallet extends AbstractHDElectrumWallet {
 
   prepareForSerialization() {
     // deleting structures that cant be serialized
-    // @ts-ignore I dont want to make it optional
-    delete this._nodes;
+    this._nodes = {};
     this._cosignerXpubCache = {}; // no need to persist the cache
   }
 
