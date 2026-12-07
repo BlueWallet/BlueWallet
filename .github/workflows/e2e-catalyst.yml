@@ -49,9 +49,9 @@ jobs:
           xcode-version: latest
 
       - name: Set up Ruby
-        uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
+        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
-          ruby-version: 3.4.11
+          ruby-version: 3.4.13
           bundler-cache: true
 
       # Dependency install scripts run before the signing identity enters the keychain.
@@ -223,7 +223,7 @@ jobs:
         run: npm run e2e:catalyst:test -- --runTestsByPath tests/e2e-appium/${{ matrix.spec }}.spec.ts
 
       # Upload test diagnostics only when the job fails, including a job cancelled by its timeout.
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure() || cancelled()
         with:
           name: e2e-catalyst-artifacts-${{ matrix.spec }}
