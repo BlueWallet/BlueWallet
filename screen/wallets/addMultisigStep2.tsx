@@ -147,7 +147,7 @@ const WalletsAddMultisigStep2 = () => {
         throw new Error('This should never happen');
     }
     for (const cc of cosigners) {
-      const fp = (cc[1] || getFpCacheForMnemonics(cc[0], cc[3])) as string;
+      const fp = cc[1] || getFpCacheForMnemonics(cc[0], cc[3]);
       const path = typeof cc[2] === 'string' && cc[2] ? cc[2] : getPath();
       w.addCosigner(cc[0], fp, path, cc[3]);
     }
@@ -352,7 +352,8 @@ const WalletsAddMultisigStep2 = () => {
           if (jsonText.path) {
             path = jsonText.path;
           }
-          return tryUsingXpub(jsonText.xpub, fp, path);
+          // a file with several keys has no key of its own: then the top level xpub is used, as before
+          return tryUsingXpub(new MultisigCosigner(textToUse).getXpub() || jsonText.xpub, fp, path);
         }
       } catch {}
       const hd = new HDSegwitBech32Wallet();
