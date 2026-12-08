@@ -205,7 +205,8 @@ const LNDCreateInvoice = () => {
           renderReceiveDetails();
         } else {
           presentWalletExportReminder()
-            .then(() => {
+            .then(saved => {
+              if (!saved) return goBack();
               renderReceiveDetails();
             })
             .catch(() => {
