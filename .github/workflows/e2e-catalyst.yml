@@ -51,7 +51,7 @@ jobs:
       - name: Set up Ruby
         uses: ruby/setup-ruby@14594264cd68ce8a2345dd349bc3d138a4ef85c8 # v1.327.0
         with:
-          ruby-version: 3.4.11
+          ruby-version: 3.4.13
           bundler-cache: true
 
       # Dependency install scripts run before the signing identity enters the keychain.
