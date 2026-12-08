@@ -268,7 +268,6 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
     private func clearFilesIfNeeded() {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "clearFilesOnLaunch") {
-            clearDirectory(.documentDirectory)
             clearDirectory(.cachesDirectory)
             clearTempDirectory()
 
@@ -278,7 +277,7 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             DispatchQueue.main.async {
                 let alert = UIAlertController(
                     title: "Cache Cleared",
-                    message: "The document, cache, and temp directories have been cleared.",
+                    message: "The cache and temp directories have been cleared.",
                     preferredStyle: .alert
                 )
                 alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
