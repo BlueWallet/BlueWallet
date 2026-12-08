@@ -634,14 +634,22 @@ it('save in flight does not wipe the real storage when a fake storage is created
 
 it('save in flight leaves the encryption flag in line with the data when the storage is decrypted', async () => {
   const Storage = await createEncryptedStorage();
+  const { setItem } = Storage;
 
-  const save = Storage.saveToDisk();
-  const decrypt = Storage.decryptStorage('password'); // drops the password at once, its own save waits for the one in flight
-  await save;
+  let decrypt;
+  Storage.setItem = (key, value) => {
+    decrypt ??= Storage.decryptStorage('password'); // drops the password at once, while the save in flight is writing
+    return setItem(key, value);
+  };
+  const backup = {}; // what goes to realm, which is read when the secure storage fails
+  Storage.saveToRealmKeyValue = (realm, key, value) => {
+    backup[key] = value;
+  };
+  await Storage.saveToDisk();
 
   // if the app is killed here, the next launch must read the data the way the flag says
-  const isEncrypted = await Storage.storageIsEncrypted();
-  assert.strictEqual(Array.isArray(JSON.parse(await Storage.getItem('data'))), isEncrypted);
+  assert.strictEqual(Array.isArray(JSON.parse(await Storage.getItem('data'))), await Storage.storageIsEncrypted());
+  assert.strictEqual(Array.isArray(JSON.parse(backup.data)), Boolean(backup[BlueApp.FLAG_ENCRYPTED]));
 
   assert.ok(await decrypt);
   assert.strictEqual(Storage.wallets.length, 1);

@@ -704,7 +704,7 @@ export class BlueApp {
       primaryStorageCommitted = true;
 
       // Realm copy is a backup of what was just committed to secure storage.
-      await this.backupToRealmKeyValue(JSON.stringify(data));
+      await this.backupToRealmKeyValue(JSON.stringify(data), password ? '1' : '');
     } catch (error) {
       console.error('save to disk exception:', errorMessage(error));
       presentAlert({ message: 'save to disk exception: ' + errorMessage(error) });
@@ -929,11 +929,11 @@ export class BlueApp {
    * fresh backup. The previous purge used a relative path, so the Caches file
    * survived and every later save raised the same alert.
    */
-  async backupToRealmKeyValue(payload: string): Promise<void> {
+  async backupToRealmKeyValue(payload: string, encrypted: string): Promise<void> {
     const write = (realmkeyValue: Realm) => {
       try {
         this.saveToRealmKeyValue(realmkeyValue, 'data', payload);
-        this.saveToRealmKeyValue(realmkeyValue, BlueApp.FLAG_ENCRYPTED, this.cachedPassword ? '1' : '');
+        this.saveToRealmKeyValue(realmkeyValue, BlueApp.FLAG_ENCRYPTED, encrypted);
       } finally {
         if (!realmkeyValue.isClosed) realmkeyValue.close();
       }
