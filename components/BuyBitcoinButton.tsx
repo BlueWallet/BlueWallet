@@ -1,20 +1,17 @@
-import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text } from 'react-native';
+import React from 'react';
 
 import loc from '../loc';
 import { Chain } from '../models/bitcoinUnits';
-import { useTheme } from './themes';
+import { BuyBitcoinButtonVariant, MOONPAY_API_KEY, MoonPayRampButton } from './MoonPayRampButton';
 
-/** MoonPay publishable key. Safe to ship in the client. */
-export const MOONPAY_API_KEY = 'pk_live_IkhSI2lIXSiolwakfd95QFD4p3908cZa';
+export { MOONPAY_API_KEY };
+export type { BuyBitcoinButtonVariant };
 
 /** Matches ReceiveDetails: don't wait on a full gap-limit Electrum scan before showing an address. */
 export const BUY_BITCOIN_ADDRESS_TIMEOUT_MS = 1000;
 
 export const buyBitcoinUrl = (address: string): string =>
   `https://moonpay-redirect.herokuapp.com/?apiKey=${MOONPAY_API_KEY}&walletAddress=${address}`;
-
-export type BuyBitcoinButtonVariant = 'empty' | 'list';
 
 /** ISO 3166-1 alpha-2 codes where Buy Bitcoin stays hidden. */
 export const BUY_BITCOIN_HIDDEN_COUNTRIES = new Set<string>(['GB']);
@@ -93,101 +90,14 @@ interface BuyBitcoinButtonProps {
   getReceiveAddress: () => Promise<string | false | undefined>;
 }
 
-export const BuyBitcoinButton: React.FC<BuyBitcoinButtonProps> = ({ variant, getReceiveAddress }) => {
-  const { colors } = useTheme();
-  const isEmpty = variant === 'empty';
-  const [busy, setBusy] = useState(false);
-  const busyRef = useRef(false);
-
-  const stylesHook = StyleSheet.create({
-    empty: {
-      backgroundColor: colors.mainColor,
-    },
-    list: {
-      backgroundColor: colors.lightButton,
-    },
-    label: {
-      color: colors.buttonTextColor,
-    },
-  });
-
-  const onPress = async () => {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setBusy(true);
-    try {
-      let address: string | false | undefined;
-      try {
-        address = await getReceiveAddress();
-      } catch (error) {
-        console.warn('Failed to fetch buy-bitcoin receive address:', error);
-      }
-      if (!address) {
-        Alert.alert(loc.errors.error, loc.receive.address_not_found);
-        return;
-      }
-      try {
-        await Linking.openURL(buyBitcoinUrl(address));
-      } catch {
-        Alert.alert(loc.errors.error, loc.transactions.open_url_error);
-      }
-    } finally {
-      busyRef.current = false;
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: busy, busy }}
-      testID="BuyBitcoinButton"
-      disabled={busy}
-      onPress={onPress}
-      style={({ pressed }) => [
-        isEmpty ? styles.empty : styles.list,
-        isEmpty ? stylesHook.empty : stylesHook.list,
-        pressed && styles.pressed,
-      ]}
-    >
-      {busy ? (
-        <ActivityIndicator testID="BuyBitcoinButtonActivity" color={colors.buttonTextColor} />
-      ) : (
-        <Text style={[styles.label, stylesHook.label]}>{loc.wallets.buy_bitcoin}</Text>
-      )}
-    </Pressable>
-  );
-};
-
-const styles = StyleSheet.create({
-  empty: {
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
-    borderRadius: 9,
-    paddingHorizontal: 32,
-    paddingVertical: 12,
-  },
-  list: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 49,
-    flexShrink: 0,
-    borderRadius: 9,
-    marginHorizontal: 16,
-    marginTop: 4,
-    marginBottom: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  label: {
-    alignSelf: 'stretch',
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.75,
-  },
-});
+export const BuyBitcoinButton: React.FC<BuyBitcoinButtonProps> = ({ variant, getReceiveAddress }) => (
+  <MoonPayRampButton
+    variant={variant}
+    getReceiveAddress={getReceiveAddress}
+    url={buyBitcoinUrl}
+    label={loc.wallets.buy_bitcoin}
+    testID="BuyBitcoinButton"
+    activityTestID="BuyBitcoinButtonActivity"
+    logName="buy-bitcoin"
+  />
+);

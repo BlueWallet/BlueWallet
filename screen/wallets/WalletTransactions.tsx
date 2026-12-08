@@ -29,7 +29,9 @@ import { LightningCustodianWallet } from '../../class/wallets/lightning-custodia
 import { MultisigHDWallet } from '../../class/wallets/multisig-hd-wallet';
 import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
 import presentAlert, { AlertType } from '../../components/Alert';
-import { BuyBitcoinButton, buyBitcoinButtonVariant, resolveBuyBitcoinReceiveAddress } from '../../components/BuyBitcoinButton';
+import { BitcoinRampButtons } from '../../components/BitcoinRampButtons';
+import { buyBitcoinButtonVariant, resolveBuyBitcoinReceiveAddress } from '../../components/BuyBitcoinButton';
+import { canOfferSellBitcoin } from '../../components/SellBitcoinButton';
 import { FButton, FContainer, FloatButtonsBottomFade, getFloatingButtonReservedHeight } from '../../components/FloatButtons';
 import { useTheme } from '../../components/themes';
 import { TransactionListItem } from '../../components/TransactionListItem';
@@ -534,8 +536,9 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
 
   const buyBitcoinCountry = RNLocalize.getCountry();
   const buyBitcoinVariant = buyBitcoinButtonVariant(wallet.chain, sortedTransactions.length, buyBitcoinCountry);
+  const showSellBitcoin = canOfferSellBitcoin(wallet.allowSend(), wallet.type === WatchOnlyWallet.type, balance);
 
-  const getBuyBitcoinAddress = useCallback(async (): Promise<string | undefined> => {
+  const getRampReceiveAddress = useCallback(async (): Promise<string | undefined> => {
     return resolveBuyBitcoinReceiveAddress(wallet, {
       isElectrumDisabled,
       sleep,
@@ -545,7 +548,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
 
   // Element, not a component function. FlatList mounts a function header as its own
   // component type, and this screen builds a new function every render, which would
-  // remount the buy button and drop its in-flight lock when saveToDisk updates wallets.
+  // remount the buy and sell buttons and drop their in-flight locks when saveToDisk updates wallets.
   const listHeader = (
     <View
       ref={headerRef}
@@ -612,7 +615,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
       />
       {buyBitcoinVariant === 'list' ? (
         <View style={[styles.transactionsSection, stylesHook.backgroundContainer]}>
-          <BuyBitcoinButton variant="list" getReceiveAddress={getBuyBitcoinAddress} />
+          <BitcoinRampButtons variant="list" showSell={showSellBitcoin} getReceiveAddress={getRampReceiveAddress} />
         </View>
       ) : null}
       <View style={[styles.flex, buyBitcoinVariant === 'list' ? null : styles.transactionsSection, stylesHook.backgroundContainer]}>
@@ -654,7 +657,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
         onEndReached={loadMoreTransactions}
         ListFooterComponent={renderListFooterComponent}
         data={getTransactions(limit)}
-        extraData={[wallet, displayUnit, wallet.hideBalance, buyBitcoinVariant]}
+        extraData={[wallet, displayUnit, wallet.hideBalance, buyBitcoinVariant, showSellBitcoin]}
         keyExtractor={_keyExtractor}
         renderItem={renderItem}
         initialNumToRender={10}
@@ -672,7 +675,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
               <Text numberOfLines={0} style={styles.emptyTxs} testID="TransactionsListEmpty">
                 {loc.wallets.list_empty_txs1}
               </Text>
-              <BuyBitcoinButton variant="empty" getReceiveAddress={getBuyBitcoinAddress} />
+              <BitcoinRampButtons variant="empty" showSell={showSellBitcoin} getReceiveAddress={getRampReceiveAddress} />
             </View>
           ) : (
             <ScrollView style={[styles.emptyTxsContainer, stylesHook.backgroundContainer]} contentContainerStyle={styles.scrollViewContent}>
