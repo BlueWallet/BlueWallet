@@ -536,7 +536,12 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
 
   const buyBitcoinCountry = RNLocalize.getCountry();
   const buyBitcoinVariant = buyBitcoinButtonVariant(wallet.chain, sortedTransactions.length, buyBitcoinCountry);
-  const showSellBitcoin = canOfferSellBitcoin(wallet.allowSend(), wallet.type === WatchOnlyWallet.type, balance);
+  const showSellBitcoin = canOfferSellBitcoin(
+    wallet.allowSend(),
+    wallet.type === WatchOnlyWallet.type,
+    balance,
+    wallet.useWithHardwareWalletEnabled(),
+  );
 
   const getRampReceiveAddress = useCallback(async (): Promise<string | undefined> => {
     return resolveBuyBitcoinReceiveAddress(wallet, {

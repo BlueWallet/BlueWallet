@@ -185,9 +185,10 @@ describe('SellBitcoinButton', () => {
 });
 
 describe('canOfferSellBitcoin', () => {
-  it('requires a wallet that can send, is not watch-only, and has a balance', () => {
+  it('requires a sendable wallet with a balance, including a hardware-paired watch-only wallet', () => {
     expect(canOfferSellBitcoin(true, false, 1500)).toBe(true);
     expect(canOfferSellBitcoin(true, true, 1500)).toBe(false);
+    expect(canOfferSellBitcoin(true, true, 1500, true)).toBe(true);
     expect(canOfferSellBitcoin(false, false, 1500)).toBe(false);
     expect(canOfferSellBitcoin(true, false, 0)).toBe(false);
   });
