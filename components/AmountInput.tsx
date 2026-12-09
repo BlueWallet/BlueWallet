@@ -34,10 +34,12 @@ import BlueText from './BlueText';
 import Icon from './Icon';
 import { useTheme } from './themes';
 
-export const conversionCache: { [key: string]: string } = {};
+const conversionCache: { [key: string]: string } = {};
 
 export const getCachedSatoshis = (amount: string): string | undefined => {
-  return conversionCache[amount + BitcoinUnit.LOCAL_CURRENCY];
+  const sats = conversionCache[amount + BitcoinUnit.LOCAL_CURRENCY];
+  // stale after a rate update or a currency change: the same sats are another fiat amount by then
+  if (sats && formatBalancePlain(+sats, BitcoinUnit.LOCAL_CURRENCY, false) === amount) return sats;
 };
 
 export const setCachedSatoshis = (amount: string, sats: string): void => {
@@ -159,9 +161,9 @@ export const AmountInput: React.FC<AmountInputProps> = props => {
         return formatBalanceWithoutSuffix(Number(amount), BitcoinUnit.LOCAL_CURRENCY, false);
       case BitcoinUnit.LOCAL_CURRENCY: {
         let res: string = '';
-        if (conversionCache[amount + BitcoinUnit.LOCAL_CURRENCY]) {
+        const sats = getCachedSatoshis(amount);
+        if (sats) {
           // cache hit! we reuse old value that supposedly doesn't have rounding errors
-          const sats = conversionCache[amount + BitcoinUnit.LOCAL_CURRENCY];
           res = satoshiToBTC(Number(sats));
         } else {
           res = fiatToBTC(Number(amount));
@@ -226,9 +228,9 @@ export const AmountInput: React.FC<AmountInputProps> = props => {
         sats = new BigNumber(fiatToBTC(+amount)).multipliedBy(100000000).toString();
         break;
     }
-    if (previousUnit === BitcoinUnit.LOCAL_CURRENCY && conversionCache[amount + previousUnit]) {
+    if (previousUnit === BitcoinUnit.LOCAL_CURRENCY) {
       // cache hit! we reuse old value that supposedly doesnt have rounding errors
-      sats = conversionCache[amount + previousUnit];
+      sats = getCachedSatoshis(amount) ?? sats;
     }
 
     const newInputValue = formatBalancePlain(+sats, newUnit, false);

@@ -527,6 +527,8 @@ export function formatBalanceWithoutSuffix(balance = 0, toUnit: string, withForm
  */
 export function formatBalancePlain(balance = 0, toUnit: string, withFormatting = false) {
   console.debug('[UnitSwitch/Fiat] formatBalancePlain', { balance, unit: toUnit, withFormatting });
+  // fiat is taken unformatted: many currencies group with dots or use their own digits, and that does not parse back
+  if (toUnit === BitcoinUnit.LOCAL_CURRENCY) return satoshiToLocalCurrency(balance, false).replace(/\.0+$/, '');
   const newInputValue = formatBalanceWithoutSuffix(balance, toUnit, withFormatting);
   // eslint-disable-next-line @typescript-eslint/no-use-before-define
   return _leaveNumbersAndDots(newInputValue.toString());
