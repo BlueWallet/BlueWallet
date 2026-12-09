@@ -295,6 +295,22 @@ describe('navigation validation', () => {
     expect(dependencies.saveToDisk).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { name: 'ReceiveDetails', params: { walletID: 'wallet-1' } },
+    { name: 'AppShortcut', params: { selectionMode: 'receive' } },
+  ] as const)('does not redirect $name to wallet export when the reminder is rejected and biometric authentication fails', async route => {
+    const dependencies = createDependencies();
+    dependencies.isBiometricUseEnabled = jest.fn(async () => true);
+    dependencies.unlockWithBiometrics = jest.fn(async () => false);
+    dependencies.presentWalletExportReminder = jest.fn(async () => {
+      throw new Error('Show export');
+    });
+    dependencies.wallets = [createWallet({ getUserHasSavedExport: () => false })];
+
+    await expect(validateGuardedRoute(route, dependencies)).resolves.toEqual({ allowed: false });
+    expect(dependencies.unlockWithBiometrics).toHaveBeenCalledTimes(1);
+  });
+
   it('waits for camera authorization before allowing scanner navigation', async () => {
     let authorizeCamera = () => {};
     const dependencies = createDependencies();
