@@ -231,6 +231,10 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
   );
 
   const resetWallets = useCallback(() => {
+    // the storage was replaced (fake storage created): metadata of the previous one must not be saved into it
+    txMetadata.current = BlueApp.tx_metadata;
+    counterpartyMetadata.current = BlueApp.counterparty_metadata;
+    addressMetadata.current = BlueApp.address_metadata;
     setWallets(BlueApp.getWallets());
   }, []);
 
