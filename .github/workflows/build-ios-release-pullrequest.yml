@@ -1,4 +1,4 @@
-name: Apple Release
+name: Release
 
 on:
   push:
@@ -51,7 +51,7 @@ jobs:
               ...context.repo, workflow_id: current.workflow_id, per_page: 100,
             });
             if (data.workflow_runs.some(run => run.run_number > current.run_number)) {
-              core.setFailed('A newer release run exists, so a retry would reuse a lower build number. For a PR push a commit or re-add the testflight label; for master dispatch Apple Release.');
+              core.setFailed('A newer release run exists, so a retry would reuse a lower build number. For a PR push a commit or re-add the testflight label; for master dispatch Release.');
             }
 
       - name: Set shared release inputs

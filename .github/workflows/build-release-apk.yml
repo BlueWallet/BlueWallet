@@ -1,4 +1,4 @@
-name: BuildReleaseApk
+name: Android
 
 on:
   workflow_call:
@@ -12,6 +12,7 @@ on:
 
 jobs:
   buildReleaseApk:
+    name: Build
     runs-on: ubuntu-24.04
 
     steps:
