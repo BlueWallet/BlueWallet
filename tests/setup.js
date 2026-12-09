@@ -270,6 +270,8 @@ jest.mock('realm', () => {
   // live (memory-cached, possibly-closed) instance map so deleteArkadeRealm
   // can realistically test the file-cleanup path.
   const mockRealmFiles = new Set();
+  // What each file holds: path → (type → Map<primaryKey, object>). Outlives close(), as a file does.
+  const mockRealmData = new Map();
 
   // Primary-key field per Realm object type. Used by create() to key the
   // in-memory store and by delete() to remove individual objects.
@@ -282,6 +284,7 @@ jest.mock('realm', () => {
     ArkWalletState: 'key',
     BoltzSwap: 'id',
     ArkSwapNotificationSuppression: 'id',
+    KeyValue: 'key',
   };
 
   // Split a query string at a top-level separator (i.e. not inside parens/braces).
@@ -339,6 +342,12 @@ jest.mock('realm', () => {
       });
       return values.includes(obj[field]);
     }
+    // NOT field IN $N — the argument is a list
+    const notInMatch = expr.match(/^NOT\s+(\w+)\s+IN\s+\$(\d+)$/i);
+    if (notInMatch) return !args[+notInMatch[2]].includes(obj[notInMatch[1]]);
+    // field = 'literal' or field = "literal"
+    const literalMatch = expr.match(/^(\w+)\s*=\s*(['"])(.*)\2$/);
+    if (literalMatch) return obj[literalMatch[1]] === literalMatch[3];
     // field == $N
     const eqMatch = expr.match(/^(\w+)\s*==\s*\$(\d+)$/);
     if (eqMatch) return obj[eqMatch[1]] === args[+eqMatch[2]];
@@ -376,8 +385,8 @@ jest.mock('realm', () => {
 
   const makeRealmInstance = path => {
     let isClosed = false;
-    // type → Map<primaryKey, object>
-    const typeStore = new Map();
+    if (!mockRealmData.has(path)) mockRealmData.set(path, new Map());
+    const typeStore = mockRealmData.get(path);
 
     const getStore = type => {
       if (!typeStore.has(type)) typeStore.set(type, new Map());
@@ -416,7 +425,7 @@ jest.mock('realm', () => {
           const store = getStore(target._type);
           const pkField = PK_FIELD[target._type];
           for (const item of target._items) {
-            const pk = pkField !== undefined ? item[pkField] : undefined;
+            const pk = pkField !== undefined ? item[pkField] : item._realmMeta.pk;
             if (pk !== undefined) store.delete(pk);
           }
         }
@@ -466,6 +475,7 @@ jest.mock('realm', () => {
       const path = (config && config.path) || '__default__';
       mockRealmStore.delete(path);
       mockRealmFiles.delete(path);
+      mockRealmData.delete(path);
     }),
     __mockRealmHelpers: {
       reset: () => {
@@ -476,6 +486,7 @@ jest.mock('realm', () => {
         }
         mockRealmStore.clear();
         mockRealmFiles.clear();
+        mockRealmData.clear();
       },
       store: mockRealmStore,
       files: mockRealmFiles,

@@ -225,6 +225,7 @@ export class BlueApp {
     if (password === this.cachedPassword) {
       this.cachedPassword = undefined;
       await this.saveToDisk();
+      this.deleteRealmForTransactions(password); // its transactions are in the Realm of the default password now
       this.wallets = [];
       this.tx_metadata = {};
       this.counterparty_metadata = {};
@@ -281,16 +282,38 @@ export class BlueApp {
   };
 
   /**
-   * Returns instace of the Realm database, which is encrypted either by cached user's password OR default password.
-   * Database file is deterministically derived from encryption key.
+   * File and encryption key of the Realm database with transactions, for user's password OR default password.
    */
-  async getRealmForTransactions() {
+  realmForTransactionsPathAndKey(cachedPassword?: false | string) {
     const cacheFolderPath = RNFS.CachesDirectoryPath; // Path to cache folder
-    const password = this.hashIt(this.cachedPassword || 'fyegjitkyf[eqjnc.lf');
+    const password = this.hashIt(cachedPassword || 'fyegjitkyf[eqjnc.lf');
     const buf = hexToUint8Array(this.hashIt(password) + this.hashIt(password));
     const encryptionKey = Int8Array.from(buf);
     const fileName = this.hashIt(this.hashIt(password)) + '-wallettransactions.realm';
     const path = `${cacheFolderPath}/${fileName}`; // Use cache folder path
+    return { path, encryptionKey };
+  }
+
+  /**
+   * Each password has a Realm database with transactions of its own, and the one of a password that is not in use
+   * anymore stays on disk. The one of the default password (pass nothing) can be opened by anyone.
+   */
+  deleteRealmForTransactions(cachedPassword?: string): void {
+    const { path } = this.realmForTransactionsPathAndKey(cachedPassword);
+    if (path === this.realmForTransactionsPathAndKey(this.cachedPassword).path) return; // the one in use
+    try {
+      if (Realm.exists({ path })) Realm.deleteFile({ path });
+    } catch (error) {
+      console.warn('failed to delete realm with transactions:', errorMessage(error));
+    }
+  }
+
+  /**
+   * Returns instace of the Realm database, which is encrypted either by cached user's password OR default password.
+   * Database file is deterministically derived from encryption key.
+   */
+  async getRealmForTransactions() {
+    const { path, encryptionKey } = this.realmForTransactionsPathAndKey(this.cachedPassword);
 
     const schema: Realm.ObjectSchema[] = [
       {
@@ -378,7 +401,11 @@ export class BlueApp {
     } catch (error) {
       console.warn('moveRealmFilesToCacheDirectory error:', errorMessage(error));
     }
-    let dataRaw: string | false | null = await this.getItemWithFallbackToRealm('data');
+    let dataIsFromKeystore = true;
+    let dataRaw: string | false | null = await this.getItem('data').catch(() => {
+      dataIsFromKeystore = false;
+      return this.getItemWithFallbackToRealm('data');
+    });
     if (password && dataRaw !== null) {
       dataRaw = this.decryptData(dataRaw, password);
       if (dataRaw) {
@@ -513,6 +540,12 @@ export class BlueApp {
           this.wallets.push(unserializedWallet);
         }
       }
+      // left by a save that did not get to it, or by a version that never did it. The list of the fallback may be an older one
+      if (realm && dataIsFromKeystore)
+        this.deleteMissingWalletsFromRealm(
+          realm,
+          this.wallets.map(wallet => wallet.getID()),
+        );
       if (realm) realm.close();
       return true;
     } else {
@@ -623,6 +656,19 @@ export class BlueApp {
   }
 
   /**
+   * Deleting a wallet only takes it out of the list, this is what removes its transactions from Realm.
+   */
+  deleteMissingWalletsFromRealm(realm: Realm, ids: string[]): void {
+    try {
+      realm.write(() => {
+        realm.delete(realm.objects('WalletTransactions').filtered('NOT walletid IN $0', ids));
+      });
+    } catch (error) {
+      console.warn('failed to delete transactions of missing wallets:', errorMessage(error));
+    }
+  }
+
+  /**
    * Serializes and saves to storage object data.
    * If cached password is saved - finds the correct bucket
    * to save to, encrypts and then saves.
@@ -638,10 +684,11 @@ export class BlueApp {
     }
     savingInProgress = 1;
     let primaryStorageCommitted = false;
+    let realm: Realm | undefined;
 
     try {
       const walletsToSave: string[] = []; // serialized wallets
-      let realm;
+      const walletsToSaveIds: string[] = []; // this.wallets may change while we wait for the keystore
       try {
         realm = await this.getRealmForTransactions();
       } catch (error) {
@@ -669,8 +716,8 @@ export class BlueApp {
         }
 
         walletsToSave.push(JSON.stringify({ ...keyCloned, type: keyCloned.type }));
+        walletsToSaveIds.push(key.getID());
       }
-      if (realm) realm.close();
 
       let data: TBucketStorage | string[] /* either a bucket, or an array of encrypted buckets */ = {
         wallets: walletsToSave,
@@ -679,6 +726,7 @@ export class BlueApp {
         address_metadata: this.address_metadata,
       };
 
+      let walletsSaved = !this.cachedPassword; // with a password, only if a bucket takes them
       if (this.cachedPassword) {
         // should find the correct bucket, encrypt and then save
         const raw = await this.getItemWithFallbackToRealm('data');
@@ -708,6 +756,7 @@ export class BlueApp {
             // decrypted ok, this is our bucket
             // we serialize our object's data, encrypt it, and add it to buckets
             newData.push(encryption.encrypt(JSON.stringify(data), this.cachedPassword));
+            walletsSaved = true;
           }
         }
 
@@ -715,6 +764,9 @@ export class BlueApp {
       }
 
       await this.setItem('data', JSON.stringify(data));
+      // only now, with the list in the keystore: a wallet that is still in storage must keep its transactions
+      if (realm && walletsSaved) this.deleteMissingWalletsFromRealm(realm, walletsToSaveIds);
+      if (realm && this.cachedPassword) this.deleteRealmForTransactions(); // nothing uses the one of the default password anymore
       await this.setItem(BlueApp.FLAG_ENCRYPTED, this.cachedPassword ? '1' : '');
       primaryStorageCommitted = true;
 
@@ -725,6 +777,7 @@ export class BlueApp {
       presentAlert({ message: 'save to disk exception: ' + errorMessage(error) });
       if (!primaryStorageCommitted) throw error;
     } finally {
+      if (realm) realm.close();
       savingInProgress = 0;
     }
   }
