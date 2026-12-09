@@ -25,7 +25,6 @@ import {
   View,
   LayoutChangeEvent,
 } from 'react-native';
-import RNFS from 'react-native-fs';
 import { btcToSatoshi, fiatToBTC } from '../../blue_modules/currency';
 import * as fs from '../../blue_modules/fs';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
@@ -812,8 +811,7 @@ const SendDetails = () => {
       const res = await pickTransaction();
 
       if (DeeplinkSchemaMatch.isPossiblyPSBTFile(String(res.name))) {
-        const file = await RNFS.readFile(res.uri, 'ascii');
-        const psbt = bitcoin.Psbt.fromBase64(file);
+        const psbt = bitcoin.Psbt.fromBase64(res.file);
 
         // first, lets check if tx signed. we will try to finalize it, and then we will
         // try to extract transaction:
@@ -840,7 +838,7 @@ const SendDetails = () => {
 
       if (DeeplinkSchemaMatch.isTXNFile(String(res.name))) {
         // plain text file with txhex ready to broadcast
-        const file = (await RNFS.readFile(res.uri, 'ascii')).replace('\n', '').replace('\r', '');
+        const file = res.file.replace('\n', '').replace('\r', '');
         navigation.navigate('PsbtWithHardwareWallet', { memo: transactionMemo, walletID: wallet.getID(), txhex: file });
         setIsLoading(false);
 
