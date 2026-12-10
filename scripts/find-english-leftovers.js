@@ -49,6 +49,7 @@ const KEY_EXCEPTIONS = new Set([
   'lndViewInvoice.preimage',             // "Pre-image" — Lightning protocol term
   'lndViewInvoice.sats',                 // "sats." — unit suffix
   'bip47.bip47_explain_subtitle',        // "BIP47"
+  'wallets.details_export_bip329',       // "BIP-329 JSONL" — spec + file format
   'multisig.legacy_title',               // "Legacy" — Bitcoin script type
   'settings.general_continuity',         // "Continuity" — Apple feature brand
   'units.BTC',
@@ -133,6 +134,8 @@ const FILE_KEY_EXCEPTIONS = {
   'fr_fr.json': new Set(['wallets.details_options', 'transactions.list_title']),
   // Faroese maintainer intentionally uses the international "Send" as the button label.
   'fo.json': new Set(['send.header']),
+  // Czech "data" is the same word as in English.
+  'cs_cz.json': new Set(['send.output_data']),
 };
 
 // Single tokens that are legitimate English-equal values (brands, acronyms,
