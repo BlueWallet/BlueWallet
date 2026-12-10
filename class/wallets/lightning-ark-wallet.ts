@@ -1,6 +1,16 @@
 import { sha256 } from '@noble/hashes/sha256';
-import { RestDelegatorProvider, SingleKey, Wallet, ExtendedCoin, ArkTransaction, TxType } from '@arkade-os/sdk';
-import { ExpoArkProvider, ExpoIndexerProvider } from '@arkade-os/sdk/adapters/expo';
+import {
+  ArkAddress,
+  RestExecutorProvider,
+  SingleKey,
+  Wallet,
+  ExtendedCoin,
+  ArkTransaction,
+  TxType,
+  isValidArkAddress,
+  type DelegationOptions,
+} from '@arkade-os/sdk';
+import { ExpoIndexerProvider, ExpoOperatorProvider } from '@arkade-os/sdk/adapters/expo';
 import { RealmContractRepository, RealmWalletRepository } from '@arkade-os/sdk/repositories/realm';
 import type Realm from 'realm';
 
@@ -23,23 +33,25 @@ import {
 } from '../../blue_modules/arkade-stranded-sends';
 import { BoltzSwapSchema } from '../../blue_modules/arkade-adapters/realm/boltzSwapSchema';
 import { errorMessage } from '../../helpers/errorMessage';
-const { bech32m } = require('bech32');
 
 const bip32 = BIP32Factory(ecc);
 
-// Delegate-service URL per Ark network. Mirrors the canonical wallet's map
-// (../master/wallet/src/lib/constants.ts:27): mainnet has a delegator,
-// mutinynet/regtest each have their own, and signet/testnet have none — for
-// those we must skip `delegatorProvider` on Wallet.create entirely instead of
-// falling back to the mainnet URL, which would build the wrong offchain
-// tapscript and hide funds from the indexer.
-const DELEGATOR_URLS = {
-  bitcoin: 'https://delegate.arkade.money',
-  mutinynet: 'https://delegator.mutinynet.arkade.sh',
-  regtest: 'http://localhost:7012',
+// Executor URL per Ark network. Mirrors the canonical wallet's map
+// (../master/wallet/src/lib/constants.ts): the Executor renews the wallet's
+// coins and boards its deposits while the app is closed. It replaces the
+// retired delegator. Networks without one (signet/testnet) skip the provider,
+// and the wallet renews its own coins.
+const EXECUTOR_URLS = {
+  bitcoin: 'https://executor.arkade.sh',
+  mutinynet: 'https://executor.mutinynet.arkade.sh',
+  regtest: 'http://localhost:7280',
   signet: null,
   testnet: null,
 } as const;
+
+// The Executor renews a coin once its remaining life is within the window; the
+// SDK steps in itself at half of it. Same values as the canonical wallet.
+const EXECUTOR_PARAMS: DelegationOptions = { renewalWindow: 30 * 60, maxFee: 1_000 };
 
 const staticWalletCache: Record<string, Wallet> = {};
 const initInFlight: Map<string, Promise<Wallet>> = new Map();
@@ -81,11 +93,11 @@ export class LightningArkWallet extends LightningCustodianWallet {
   private _namespaceCache: { secret: string; namespace: string } | undefined;
 
   private _arkServerUrl: string = 'https://arkade.computer';
-  // Network this wallet speaks. Drives the delegator URL lookup below; today
+  // Network this wallet speaks. Drives the Executor URL lookup below; today
   // the Ark server URL is fixed to mainnet, so this is always 'bitcoin', but
   // the indirection keeps a future testnet/mutinynet/regtest switch from
-  // silently shipping the mainnet delegator URL to the wrong network.
-  private _network: keyof typeof DELEGATOR_URLS = 'bitcoin';
+  // silently shipping the mainnet Executor URL to the wrong network.
+  private _network: keyof typeof EXECUTOR_URLS = 'bitcoin';
 
   private _transactionsHistory: ArkTransaction[] = [];
   private _privateKeyCache = '';
@@ -169,32 +181,28 @@ export class LightningArkWallet extends LightningCustodianWallet {
         const walletRepository = new RealmWalletRepository(realm);
         const contractRepository = new RealmContractRepository(realm);
 
-        // Resolve the delegator URL up front and preflight it. A mismatched
-        // URL silently builds the wrong offchain tapscript, and a flaky
-        // delegator turns into a generic mid-init Wallet.create rejection.
-        // Networks with no delegator (signet/testnet) skip the provider
-        // entirely.
-        const delegatorUrl = DELEGATOR_URLS[this._network];
-        let delegatorProvider: RestDelegatorProvider | undefined;
-        if (delegatorUrl !== null) {
-          delegatorProvider = new RestDelegatorProvider(delegatorUrl);
-          try {
-            await delegatorProvider.getDelegateInfo();
-          } catch (e) {
-            throw new Error(`Delegate service unreachable (${delegatorUrl}): ${errorMessage(e)}`);
-          }
-        }
+        // Unlike the delegator, a down Executor never blocks init: the wallet
+        // then renews and boards its own coins. Its only effect at creation is
+        // that the SDK also looks for coins left at retired delegate contracts.
+        const executorUrl = EXECUTOR_URLS[this._network];
+        const executorProvider = executorUrl === null ? undefined : new RestExecutorProvider(executorUrl);
 
         const mm = new Measure('Wallet.create()');
         const wallet = await Wallet.create({
           identity: this._getIdentity(),
-          arkProvider: new ExpoArkProvider(this._arkServerUrl),
+          operatorProvider: new ExpoOperatorProvider(this._arkServerUrl),
           indexerProvider: new ExpoIndexerProvider(this._arkServerUrl),
           storage: { walletRepository, contractRepository },
-          delegatorProvider,
+          executorProvider,
         });
         staticWalletCache[namespace] = wallet;
         mm.end();
+
+        // Not awaited, for the same reason: an unreachable Executor costs the
+        // offline renewal, never the wallet its startup.
+        this._registerExecutor(wallet).catch((e: unknown) => {
+          console.log('[ARK] executor registration failed:', errorMessage(e));
+        });
 
         // Once per fresh init, so an app launch is enough to self-heal (#8804).
         // Not awaited: best-effort, never a gate on wallet startup.
@@ -217,6 +225,21 @@ export class LightningArkWallet extends LightningCustodianWallet {
     }
 
     this._wallet = await inFlight;
+  }
+
+  // Both calls are idempotent and answer from the stored watch after the first,
+  // so every fresh init may repeat them. Boarding first: renewal also covers
+  // every key that holds a live boarding watch, so it waits for it. A refused
+  // boarding is only logged and never skips renewal.
+  private async _registerExecutor(wallet: Wallet) {
+    const executor = await wallet.getExecutorManager();
+    if (!executor) return;
+    try {
+      await executor.registerBoarding(EXECUTOR_PARAMS);
+    } catch (e) {
+      console.log('[ARK] executor boarding registration failed:', errorMessage(e));
+    }
+    await executor.registerRenewal(EXECUTOR_PARAMS);
   }
 
   private async _processStrandedBoltzSwaps(realm: Realm, wallet: Wallet) {
@@ -369,10 +392,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
 
     if (this.isAddressValid(invoice)) {
       // its an ark address, so we need to do native ark-to-ark transfer
-      await this._wallet.sendBitcoin({
-        address: invoice,
-        amount: freeAmount,
-      });
+      await this._wallet.send({ address: invoice, amount: freeAmount });
       return;
     }
 
@@ -409,11 +429,9 @@ export class LightningArkWallet extends LightningCustodianWallet {
     if (!this._wallet) await this.init();
     assert(this._wallet, 'Arkade wallet not initialized');
 
-    this.refill_addressess = this.refill_addressess || [];
+    // Live address first: once boarding is registered the SDK answers the Executor's delegated one. Older ones stay for weOwnAddress.
     const address = await this._wallet.getBoardingAddress();
-    if (!this.refill_addressess.includes(address)) {
-      this.refill_addressess.push(address);
-    }
+    this.refill_addressess = [address, ...(this.refill_addressess || []).filter(a => a !== address)];
   }
 
   async refreshAcessToken() {
@@ -463,15 +481,8 @@ export class LightningArkWallet extends LightningCustodianWallet {
   }
 
   isAddressValid(address: string): boolean {
-    try {
-      const decoded = bech32m.decode(address, 1000);
-      if (decoded.prefix !== 'ark') return false;
-      if (decoded.words[0] !== 0) return false;
-      if (decoded.words.length !== 104) return false;
-      return true;
-    } catch (_) {
-      return false;
-    }
+    // Mainnet only: the SDK accepts any network's Arkade address.
+    return isValidArkAddress(address) && ArkAddress.decode(address).hrp === 'ark';
   }
 
   // ---------------------------------------------------------------------------

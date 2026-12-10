@@ -355,23 +355,23 @@ describe('LightningArkWallet — payments without Lightning', () => {
   const INVOICE =
     'lnbc6670n1p5jp0p9pp5jmyumdwfejjxzwhxh7wnckeugcwcpkqtf5t6dh2fzykjjh4hkatqdq6235x2grhdaexggrs09exzmtfvscqz3txqyyzzssp5ae74xvmlk5q6vxsxe3sqm90w2x4x0ekejt7qp9ca5zzhu83ru8hq9qxpqysgql4dexpmwacw98va6v6smww69a3w6hs5ng0573v8skyhlj7lylt8r65jm5zqaa7hzx3vlrs2fr3h0rtqjw7x94xprdwqy6rr9ff5pnxsppnpr5q';
   let w: LightningArkWallet;
-  const fakeWallet: { sendBitcoin: jest.Mock } = { sendBitcoin: jest.fn() };
+  const fakeWallet: { send: jest.Mock } = { send: jest.fn() };
 
   beforeEach(() => {
     w = new LightningArkWallet();
     w.setSecret('arkade://' + TEST_MNEMONIC);
-    fakeWallet.sendBitcoin.mockReset().mockResolvedValue(undefined);
+    fakeWallet.send.mockReset().mockResolvedValue(undefined);
     // Wire the wallet up as if init() had already completed.
     (w as any)._wallet = fakeWallet;
   });
 
-  it('payInvoice routes a valid Ark address through Wallet.sendBitcoin', async () => {
+  it('payInvoice routes a valid Ark address through Wallet.send', async () => {
     const arkAddress = 'ark1qq4hfssprtcgnjzf8qlw2f78yvjau5kldfugg29k34y7j96q2w4t5z8sz5n95k570z5r004szc9h2q3qprkzdd5zveujdpx24srcrqg8hf6j4v';
 
     await w.payInvoice(arkAddress, 12_345);
 
-    assert.strictEqual(fakeWallet.sendBitcoin.mock.calls.length, 1);
-    assert.deepStrictEqual(fakeWallet.sendBitcoin.mock.calls[0][0], {
+    assert.strictEqual(fakeWallet.send.mock.calls.length, 1);
+    assert.deepStrictEqual(fakeWallet.send.mock.calls[0][0], {
       address: arkAddress,
       amount: 12_345,
     });
@@ -379,7 +379,7 @@ describe('LightningArkWallet — payments without Lightning', () => {
 
   it('payInvoice refuses a BOLT11 invoice without spending anything', async () => {
     await assert.rejects(() => w.payInvoice(INVOICE), /Lightning is temporarily unavailable/);
-    assert.strictEqual(fakeWallet.sendBitcoin.mock.calls.length, 0);
+    assert.strictEqual(fakeWallet.send.mock.calls.length, 0);
   });
 
   it('addInvoice refuses', async () => {
@@ -520,5 +520,21 @@ describe('LightningArkWallet — deletion guard', () => {
     const verdict = await w.canDeleteWallet();
     assert.strictEqual(verdict.safe, false);
     assert.match(verdict.message ?? '', /Cannot verify failed Lightning payments/);
+  });
+});
+
+describe('LightningArkWallet — refill address', () => {
+  it('puts the live boarding address first and still owns the earlier ones', async () => {
+    const w = new LightningArkWallet();
+    let boarding = 'bc1pown';
+    (w as any)._wallet = { getBoardingAddress: async () => boarding };
+    await w.fetchBtcAddress();
+    boarding = 'bc1pdelegated';
+    await w.fetchBtcAddress();
+    await w.fetchBtcAddress();
+
+    assert.deepStrictEqual(w.refill_addressess, ['bc1pdelegated', 'bc1pown']);
+    assert.strictEqual(await w.getAddressAsync(), 'bc1pdelegated');
+    assert.ok(w.weOwnAddress('bc1pown'));
   });
 });

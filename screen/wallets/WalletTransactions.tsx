@@ -296,7 +296,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
 
       // getting refill address, either cached or from the server:
       let toAddress;
-      if (wallet.refill_addressess.length > 0) {
+      if (wallet.refill_addressess.length > 0 && wallet.type !== LightningArkWallet.type) {
         toAddress = wallet.refill_addressess[0];
       } else {
         try {
