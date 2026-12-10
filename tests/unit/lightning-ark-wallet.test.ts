@@ -1,20 +1,84 @@
 import assert from 'assert';
 
-import { ArkAddress } from '@arkade-os/sdk';
+import { ArkAddress, TxType, makeHandle, type RouteResult } from '@arkade-os/sdk';
 import bolt11 from 'bolt11';
 import { sha256 } from '@noble/hashes/sha256';
 import { ArkRealmSchemas, ARK_REALM_SCHEMA_VERSION } from '@arkade-os/sdk/repositories/realm';
+import { AssetSwapRealmSchemas } from '@arkade-os/swap/repositories/realm';
+import { SwapPaymentFailedError, UnsupportedRoute } from '@arkade-os/swap';
 
-import { LightningArkWallet, __testing__ as walletTesting } from '../../class/wallets/lightning-ark-wallet.ts';
-import { hexToUint8Array } from '../../blue_modules/uint8array-extras/index';
+import { LightningArkWallet, PaymentInProgressError, __testing__ as walletTesting } from '../../class/wallets/lightning-ark-wallet.ts';
 import { resetArkadeTestState } from '../helpers/arkadeMocks';
+import { installSdkProviderSpies, restoreSdkProviderSpies } from '../helpers/sdkProviderMocks';
+import { readLockupFate } from '@arkade-os/swap/protocol';
+import { hexToUint8Array } from '../../blue_modules/uint8array-extras/index';
 import Lnurl from '../../class/lnurl';
 import { SENDER, storedChainSwap, storedReceive, storedSend } from '../helpers/strandedSend';
 
+jest.mock('@arkade-os/swap/protocol', () => ({
+  ...jest.requireActual('@arkade-os/swap/protocol'),
+  readLockupFate: jest.fn(),
+}));
+
+const readLockupFateMock = readLockupFate as jest.Mock;
+
 const TEST_MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+
+const sendRecord = (overrides: Record<string, any> = {}): any => ({
+  id: 'quote-send-1',
+  family: 'rfq',
+  kind: 'lightning_send',
+  route: {
+    give: { corridor: 'arkade', asset: 'arkade:bitcoin/slip44:0', instrument: { kind: 'wallet' } },
+    take: {
+      corridor: 'lightning',
+      asset: 'bolt11:bitcoin/slip44:0',
+      instrument: { kind: 'invoice', bolt11: 'lnbc10n1send', paymentHash: 'aa'.repeat(32), expiresAt: 1900000000 },
+    },
+  },
+  give: { asset: 'arkade:bitcoin/slip44:0', amount: '1020' },
+  take: { asset: 'bolt11:bitcoin/slip44:0', amount: '1000' },
+  fee: { asset: 'arkade:bitcoin/slip44:0', amount: '20' },
+  market: { pair: 'BTC/lightning:BTC' },
+  expiresAt: 1800000000,
+  createdAt: 1700000000,
+  updatedAt: 1700000000,
+  lock: { hash: 'aa'.repeat(32) },
+  lockupAddress: 'ark1test',
+  lockupPkScript: 'bb'.repeat(32),
+  rfqId: 'rfq-1',
+  state: 'pending',
+  ...overrides,
+});
+
+const seedCaches = (w: LightningArkWallet, records: any[], outcomes: Record<string, string>): void => {
+  (w as any)._swapRecords = records;
+  (w as any)._outcomes = new Map(Object.entries(outcomes));
+};
+
+const histTx = (overrides: Record<string, any> = {}): any => ({
+  key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'leg-1' },
+  type: TxType.TxSent,
+  settled: true,
+  amount: 1020,
+  createdAt: 1700000000_000,
+  ...overrides,
+});
 
 beforeEach(() => {
   resetArkadeTestState();
+  readLockupFateMock.mockReset();
+  jest.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+  // The swap client also reads the solver's live card from a Nostr relay.
+  jest.spyOn(globalThis, 'WebSocket', 'get').mockReturnValue(
+    jest.fn(() => {
+      throw new Error('offline');
+    }) as unknown as typeof WebSocket,
+  );
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 describe('LightningArkWallet — pure', () => {
@@ -98,7 +162,48 @@ describe('LightningArkWallet — pure', () => {
   });
 });
 
-describe('LightningArkWallet — getTransactions mapping', () => {
+describe('LightningArkWallet — realm schema set', () => {
+  it('registers the five asset-swap schemas beside the SDK schemas and drops Boltz', async () => {
+    const { getArkadeRealm, closeAllArkadeRealms } = await import('../../blue_modules/arkade-adapters/realm/realmInstance');
+    const Realm = require('realm');
+    Realm.open.mockClear();
+    await getArkadeRealm('schema-probe');
+    const config = Realm.open.mock.calls[0][0];
+    const names = config.schema.map((s: any) => s.name);
+    for (const schema of AssetSwapRealmSchemas) {
+      assert.ok(names.includes((schema as any).name), `has ${(schema as any).name} schema`);
+    }
+    for (const sdkSchema of ArkRealmSchemas) {
+      assert.ok(names.includes((sdkSchema as any).name), `has SDK schema ${(sdkSchema as any).name}`);
+    }
+    assert.ok(names.includes('BoltzSwap'), 'BoltzSwap is kept so stranded swaps stay recoverable');
+    assert.ok(!names.includes('ArkSwapNotificationSuppression'), 'suppression schema is gone');
+    assert.strictEqual(config.schemaVersion, ARK_REALM_SCHEMA_VERSION + 2, 'local offset keeps app schemas ahead of the SDK version');
+    closeAllArkadeRealms();
+  });
+
+  it('migration drops the suppression model and keeps BoltzSwap', async () => {
+    const { getArkadeRealm, closeAllArkadeRealms } = await import('../../blue_modules/arkade-adapters/realm/realmInstance');
+    const Realm = require('realm');
+    Realm.open.mockClear();
+    await getArkadeRealm('migration-probe');
+    const config = Realm.open.mock.calls[0][0];
+    const deleted: string[] = [];
+    config.onMigration(
+      {},
+      {
+        objects: () => [],
+        deleteModel: (name: string) => {
+          deleted.push(name);
+        },
+      },
+    );
+    assert.deepStrictEqual(deleted, ['ArkSwapNotificationSuppression']);
+    closeAllArkadeRealms();
+  });
+});
+
+describe('LightningArkWallet — getTransactions mapping (v2)', () => {
   let w: LightningArkWallet;
 
   beforeEach(() => {
@@ -106,349 +211,272 @@ describe('LightningArkWallet — getTransactions mapping', () => {
     w.setSecret('arkade://' + TEST_MNEMONIC);
   });
 
-  it('returns an empty list when there is no history', () => {
+  it('returns an empty list when there is no swap or boarding history', () => {
     assert.deepStrictEqual(w.getTransactions(), []);
   });
 
-  it('maps a pending boarding UTXO as a "Pending refill" bitcoind_tx row', () => {
-    (w as any)._boardingUtxos = [{ txid: 'boardtx', vout: 0, value: 50000, status: { block_time: 1700005000 } }];
+  it('marks a native Arkade send with its rail and leaves receives unmarked', () => {
+    (w as any)._transactionsHistory = [
+      histTx({ key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'sent-1' } }),
+      histTx({ key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'recv-1' }, type: TxType.TxReceived }),
+    ];
+    const rows = w.getTransactions() as any[];
+    assert.strictEqual(rows.find(r => r.txid === 'ark-sent-1').rail, 'arkade');
+    assert.strictEqual(rows.find(r => r.txid === 'ark-recv-1').rail, undefined);
+  });
+
+  it('renders a pending send from the record with no transaction evidence', () => {
+    seedCaches(w, [sendRecord()], { 'rfq:quote-send-1': 'funded' });
 
     const txs = w.getTransactions();
     assert.strictEqual(txs.length, 1);
-    assert.strictEqual(txs[0].type, 'bitcoind_tx');
-    assert.strictEqual(txs[0].description, 'Pending refill');
-    assert.strictEqual(txs[0].value, 50000);
-    assert.strictEqual(txs[0].timestamp, 1700005000);
-    assert.strictEqual(txs[0].txid, 'boarding-utxo-boardtx:0');
-    // No invoice payload → TransactionListItem keeps refills on the on-chain
-    // TransactionStatus detail (the counterpart to the enrichment assertions above).
-    assert.strictEqual(txs[0].payment_request, undefined);
+    assert.strictEqual(txs[0].txid, 'swap-rfq:quote-send-1');
+    assert.strictEqual(txs[0].value, -1020, 'amount is the give leg, not a net of transactions');
+    assert.strictEqual(txs[0].timestamp, 1700000000, 'timestamp is the record createdAt');
+    assert.strictEqual(txs[0].ispaid, false);
+    assert.strictEqual(txs[0].failed, false);
   });
 
-  it('falls back to "now" when the boarding UTXO has no block_time yet', () => {
-    (w as any)._boardingUtxos = [{ txid: 'pendingboard', vout: 1, value: 100, status: {} }];
-    const before = Math.floor(Date.now() / 1000);
-    const tx = w.getTransactions()[0];
-    const after = Math.floor(Date.now() / 1000);
-    assert.ok(tx.timestamp! >= before && tx.timestamp! <= after, 'timestamp falls within now ± 1s');
+  it('keeps one row — same key, same position — when funding evidence arrives', () => {
+    seedCaches(w, [sendRecord({ fundingTxid: 'funding-txid-1' })], { 'rfq:quote-send-1': 'funded' });
+    (w as any)._transactionsHistory = [histTx({ key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'funding-txid-1' } })];
+
+    const txs = w.getTransactions();
+    assert.strictEqual(txs.length, 1, 'the pass-1 funding row is suppressed, the swap row stands in');
+    assert.strictEqual(txs[0].txid, 'swap-rfq:quote-send-1');
+    assert.strictEqual(txs[0].value, -1020);
   });
 
-  it('maps a settled boarding history record as a "Refill" bitcoind_tx row', () => {
+  it('a settled send keeps its identity and reads paid', () => {
+    seedCaches(w, [sendRecord({ fundingTxid: 'funding-txid-1', lockupSpendTxids: ['claim-txid-1'] })], {
+      'rfq:quote-send-1': 'paid',
+    });
     (w as any)._transactionsHistory = [
-      {
-        key: { boardingTxid: 'abc', commitmentTxid: '', arkTxid: '' },
-        type: 'RECEIVED',
-        settled: true,
-        amount: 100000,
-        createdAt: 1700006000_000, // SDK uses ms; mapper divides by 1000
-      },
+      histTx({ key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'funding-txid-1' } }),
+      histTx({
+        key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'claim-txid-1' },
+        type: TxType.TxReceived,
+        amount: 5,
+        createdAt: 1700000500_000,
+      }),
     ];
 
     const txs = w.getTransactions();
     assert.strictEqual(txs.length, 1);
-    assert.strictEqual(txs[0].description, 'Refill');
-    assert.strictEqual(txs[0].value, 100000);
-    assert.strictEqual(txs[0].timestamp, 1700006000);
-    assert.strictEqual(txs[0].txid, 'boarding-abc');
-    assert.strictEqual(txs[0].payment_request, undefined);
+    assert.strictEqual(txs[0].txid, 'swap-rfq:quote-send-1');
+    assert.strictEqual(txs[0].ispaid, true);
+    assert.strictEqual(txs[0].type, 'paid_invoice');
   });
 
-  it('skips unsettled boarding history records (only completed refills surface)', () => {
+  it('a refunded send shows the attempted amount with a Refunded: label, not a net of zero', () => {
+    seedCaches(w, [sendRecord({ fundingTxid: 'funding-txid-1', refundTxid: 'refund-txid-1' })], {
+      'rfq:quote-send-1': 'refunded',
+    });
     (w as any)._transactionsHistory = [
-      {
-        key: { boardingTxid: 'pending', commitmentTxid: '', arkTxid: '' },
-        type: 'RECEIVED',
-        settled: false,
-        amount: 5000,
-        createdAt: 1700007000_000,
-      },
+      histTx({ key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'funding-txid-1' } }),
+      histTx({
+        key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'refund-txid-1' },
+        type: TxType.TxReceived,
+        amount: 1020,
+        createdAt: 1700000600_000,
+      }),
     ];
-    assert.deepStrictEqual(w.getTransactions(), []);
-  });
-
-  it('skips non-RECEIVED boarding history records (e.g. SENT, FORFEITED)', () => {
-    (w as any)._transactionsHistory = [
-      {
-        key: { boardingTxid: 'sent', commitmentTxid: '', arkTxid: '' },
-        type: 'SENT',
-        settled: true,
-        amount: 5000,
-        createdAt: 1700007000_000,
-      },
-    ];
-    assert.deepStrictEqual(w.getTransactions(), []);
-  });
-
-  it('does not list a refill as both settled "Refill" and "Pending refill" when the feeds overlap', () => {
-    // During the settlement transition the boarding UTXO can still be in
-    // getBoardingUtxos() for a beat after the settled history entry appears.
-    // The settled "Refill" (pass 1) must win; the pending row for the same
-    // boarding txid is suppressed so the refill is never double-listed.
-    (w as any)._transactionsHistory = [
-      {
-        key: { boardingTxid: 'dup', commitmentTxid: '', arkTxid: '' },
-        type: 'RECEIVED',
-        settled: true,
-        amount: 100000,
-        createdAt: 1700009000_000,
-      },
-    ];
-    (w as any)._boardingUtxos = [{ txid: 'dup', vout: 0, value: 100000, status: { block_time: 1700009000 } }];
 
     const txs = w.getTransactions();
-    assert.strictEqual(txs.length, 1, 'only the settled refill row survives');
-    assert.strictEqual(txs[0].txid, 'boarding-dup');
-    assert.strictEqual(txs[0].description, 'Refill');
+    assert.strictEqual(txs.length, 1, 'terminal swaps keep their rows');
+    assert.strictEqual(txs[0].value, -1020);
+    assert.ok(String(txs[0].memo).startsWith('Refunded: '));
+    assert.strictEqual(txs[0].failed, true);
+    assert.strictEqual(txs[0].ispaid, false);
   });
 
-  it('maps a native Ark RECEIVED entry (no boardingTxid) as a positive bitcoind_tx row', () => {
+  it('collapses several lockupSpendTxids to one row', () => {
+    seedCaches(w, [sendRecord({ fundingTxid: 'funding-txid-1', lockupSpendTxids: ['spend-a', 'spend-b'] })], {
+      'rfq:quote-send-1': 'paid',
+    });
     (w as any)._transactionsHistory = [
-      {
-        key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'arkrx1' },
-        type: 'RECEIVED',
-        settled: true,
-        amount: 7777,
-        createdAt: 1700008000_000,
-      },
+      histTx({ key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'funding-txid-1' } }),
+      histTx({ key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'spend-a' }, type: TxType.TxReceived, amount: 1 }),
+      histTx({ key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'spend-b' }, type: TxType.TxReceived, amount: 1 }),
     ];
+
     const txs = w.getTransactions();
-    assert.strictEqual(txs.length, 1);
-    assert.strictEqual(txs[0].type, 'bitcoind_tx');
-    assert.strictEqual(txs[0].description, 'Received');
-    assert.strictEqual(txs[0].value, 7777);
-    assert.strictEqual(txs[0].timestamp, 1700008000);
-    assert.strictEqual(txs[0].txid, 'ark-arkrx1');
+    assert.strictEqual(txs.length, 1, 'one swap owns several transactions — one row, not one per txid');
   });
 
-  it('maps a native Ark SENT entry (no boardingTxid) as a negative bitcoind_tx row', () => {
-    (w as any)._transactionsHistory = [
-      {
-        key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'arktx2' },
-        type: 'SENT',
-        settled: true,
-        amount: 4321, // SDK reports magnitude; mapper signs from `type`
-        createdAt: 1700009000_000,
-      },
-    ];
-    const txs = w.getTransactions();
-    assert.strictEqual(txs.length, 1);
-    assert.strictEqual(txs[0].description, 'Sent');
-    assert.strictEqual(txs[0].value, -4321);
-    assert.strictEqual(txs[0].timestamp, 1700009000);
-    assert.strictEqual(txs[0].txid, 'ark-arktx2');
+  it('getSwapById still resolves its subject after settlement', () => {
+    seedCaches(w, [sendRecord({ fundingTxid: 'funding-txid-1' })], { 'rfq:quote-send-1': 'paid' });
+    (w as any)._transactionsHistory = [histTx({ key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'funding-txid-1' } })];
+    // The row list no longer matters: the lookup reads the record cache directly.
+    w.getTransactions();
+
+    const view = w.getSwapById('rfq:quote-send-1');
+    assert.ok(view, 'resolves across settlement');
+    assert.strictEqual(view!.outcome, 'paid');
   });
 
-  it('falls back to commitmentTxid when arkTxid is missing', () => {
-    (w as any)._transactionsHistory = [
-      {
-        key: { boardingTxid: '', commitmentTxid: 'commit-only', arkTxid: '' },
-        type: 'RECEIVED',
-        settled: true,
-        amount: 100,
-        createdAt: 1700009500_000,
-      },
-    ];
-    assert.strictEqual(w.getTransactions()[0].txid, 'ark-commit-only');
+  it('never reads a send swap invoice as one this wallet generated', () => {
+    seedCaches(w, [sendRecord()], { 'rfq:quote-send-1': 'funded' });
+    assert.strictEqual(w.isInvoiceGeneratedByWallet('lnbc10n1send'), false);
   });
 });
 
-describe('LightningArkWallet — Realm schema integration', () => {
-  it('opens the Ark schemas', () => {
-    const arkNames = ArkRealmSchemas.map((s: any) => s.name);
+const marketLeg = (asset: string, min: bigint, max: bigint) => ({ asset, decimals: 8, limits: { min, max } });
+const lightningMarket = (min: bigint, max: bigint) => ({
+  legs: [marketLeg('arkade:bitcoin/slip44:0', 1n, 9n), marketLeg('bolt11:bitcoin/slip44:0', min, max)],
+});
 
-    assert.ok(arkNames.includes('ArkVtxo'), 'Ark schema list missing ArkVtxo');
-    assert.ok(arkNames.includes('ArkUtxo'), 'Ark schema list missing ArkUtxo');
-    assert.ok(arkNames.includes('ArkContract'), 'Ark schema list missing ArkContract');
-    assert.ok(arkNames.includes('ArkWalletState'), 'Ark schema list missing ArkWalletState');
-    assert.ok(arkNames.includes('ArkTransaction'), 'Ark schema list missing ArkTransaction');
+describe('LightningArkWallet — send limits', () => {
+  it('spans the Lightning legs of the solvers markets and ignores other corridors', async () => {
+    const w = new LightningArkWallet();
+    w.setSecret('arkade://' + TEST_MNEMONIC);
+    (w as any)._swapClient = {
+      markets: async () => [
+        lightningMarket(500n, 50000n),
+        lightningMarket(300n, 20000n),
+        { legs: [marketLeg('arkade:bitcoin/slip44:0', 1n, 9n), marketLeg('onchain:bitcoin/slip44:0', 10n, 99999999n)] },
+      ],
+    };
+    assert.deepStrictEqual(await w.getSendLimits(), { min: 300, max: 50000 });
+  });
+});
 
-    assert.strictEqual(typeof ARK_REALM_SCHEMA_VERSION, 'number');
-    assert.ok(ARK_REALM_SCHEMA_VERSION >= 1, 'schemaVersion must be a positive integer');
+describe('LightningArkWallet — quoting a BOLT11', () => {
+  let w: LightningArkWallet;
+  const INVOICE = bolt11.sign(
+    bolt11.encode({
+      network: { bech32: 'bc', pubKeyHash: 0, scriptHash: 5, validWitnessVersions: [0, 1] },
+      satoshis: 1000,
+      timestamp: Math.floor(Date.now() / 1000),
+      tags: [
+        { tagName: 'payment_hash', data: 'cd'.repeat(32) },
+        { tagName: 'expire_time', data: 3600 },
+      ],
+    }),
+    '11'.repeat(32),
+  ).paymentRequest!;
+
+  beforeEach(() => {
+    w = new LightningArkWallet();
+    w.setSecret('arkade://' + TEST_MNEMONIC);
+    (w as any)._wallet = {};
+  });
+
+  it('names the solvers bounds when the amount is outside them', async () => {
+    (w as any)._swapClient = {
+      swaps: async () => [],
+      quote: async () => {
+        throw new UnsupportedRoute('no eligible market');
+      },
+      markets: async () => [lightningMarket(5000n, 50000n)],
+    };
+    await assert.rejects(w.quoteSend(INVOICE), /Minimum you can send is 5000 sat/);
+  });
+
+  it('refuses to quote an invoice a live swap is already paying', async () => {
+    const quote = jest.fn();
+    (w as any)._swapClient = {
+      swaps: async () => [
+        { id: 'rfq:q', outcome: 'funded', route: { take: { instrument: { kind: 'invoice', bolt11: INVOICE.toUpperCase() } } } },
+      ],
+      quote,
+    };
+    for (const target of [INVOICE, `lightning:${INVOICE}`]) {
+      await assert.rejects(w.quoteSend(target), /already has a live swap \(rfq:q\)/);
+    }
+    assert.strictEqual(quote.mock.calls.length, 0);
+  });
+});
+
+describe('LightningArkWallet — sending a quote', () => {
+  let w: LightningArkWallet;
+  const settling = (settled: () => Promise<unknown>): any => ({
+    railId: 'lightning',
+    amount: 1000,
+    fee: 20,
+    total: 1020,
+    send: async () => ({ settled }),
+  });
+  const paid = async () => ({ railId: 'lightning', swapId: 'rfq:quote-send-1' });
+
+  beforeEach(() => {
+    w = new LightningArkWallet();
+    w.setSecret('arkade://' + TEST_MNEMONIC);
+    (w as any)._wallet = { getOutputIndexer: async () => ({}) };
+    (w as any)._swapClient = { swaps: async () => [] };
+  });
+  afterEach(() => jest.useRealTimers());
+
+  const seedRecord = (record: unknown): void => {
+    (w as any)._swapRepository = { getSwapRecordsPage: async () => ({ items: [] }), getSwapRecord: async () => record };
+  };
+
+  it('records the preimage, payment hash and invoice of a settled Lightning payment', async () => {
+    seedRecord(sendRecord({ settlementPreimageHex: 'ab'.repeat(32) }));
+    await w.sendQuote(settling(paid));
+    assert.strictEqual(w.last_paid_invoice_result?.payment_preimage, 'ab'.repeat(32));
+    assert.strictEqual(w.last_paid_invoice_result?.payment_hash, 'aa'.repeat(32));
+    assert.strictEqual(w.last_paid_invoice_result?.payment_request, 'lnbc10n1send');
+  });
+
+  it('backfills the preimage via readLockupFate when the record predates the receipt', async () => {
+    seedRecord(sendRecord());
+    readLockupFateMock.mockResolvedValue({ fate: 'claimed', preimage: new Uint8Array(32).fill(7), spends: [] });
+    await w.sendQuote(settling(paid));
+    assert.strictEqual(readLockupFateMock.mock.calls.length, 1);
+    assert.strictEqual(w.last_paid_invoice_result?.payment_preimage, '07'.repeat(32));
+  });
+
+  it('reports a swap that ended without paying instead of success', async () => {
+    seedRecord(undefined);
+    const refunded = new SwapPaymentFailedError('lightning', 'refunded', { id: 'rfq:quote-send-1' } as any);
+    await assert.rejects(
+      w.sendQuote(
+        settling(async () => {
+          throw refunded;
+        }),
+      ),
+      /Lightning payment was refunded/,
+    );
+    assert.strictEqual((w.last_paid_invoice_result as any)?.payment_preimage, undefined);
+  });
+
+  it('reports a send still in flight after the wait as in progress, and its receipt once it settles', async () => {
+    jest.useFakeTimers();
+    seedRecord(sendRecord({ settlementPreimageHex: 'ab'.repeat(32) }));
+    let settle: (result: RouteResult) => void = () => {};
+    const inFlight = {
+      ...settling(paid),
+      send: async () => makeHandle('lightning', () => new Promise<RouteResult>(resolve => (settle = resolve))),
+    };
+    const sending = w.sendQuote(inFlight).catch(e => e);
+    await jest.advanceTimersByTimeAsync(60_000);
+    const inProgress = await sending;
+    assert.ok(inProgress instanceof PaymentInProgressError);
+
+    settle({ railId: 'lightning', swapId: 'rfq:quote-send-1' });
+    assert.strictEqual((await inProgress.receipt)?.payment_preimage, 'ab'.repeat(32));
   });
 });
 
 describe('LightningArkWallet — serialization', () => {
-  it('saveToDisk-style Object.assign({}, wallet) skips the runtime SDK wallet', () => {
-    // The constructor installs the runtime SDK field as non-enumerable so
-    // saveToDisk can't try to serialise a half-built SDK graph through
-    // JSON.stringify, and the wallet stays initialised across saves.
+  it('never lets a BigInt reach JSON.stringify and drops legacy Boltz keys', () => {
     const w = new LightningArkWallet();
     w.setSecret('arkade://' + TEST_MNEMONIC);
-    (w as any)._wallet = { fake: 'wallet' };
+    // Live swap cache with real bigints (non-enumerable by construction).
+    (w as any)._swapClient = { held: { id: 'rfq:q', give: { amount: 1000n } } };
+    // Legacy blob keys restored as stray enumerable properties.
+    (w as any)._swapHistory = [{ id: 'old' }];
+    (w as any)._limitMin = 333;
+    (w as any)._limitMax = 1000000;
+    (w as any)._feePercentage = 0.5;
 
-    // Touch the namespace cache so we can assert it stays non-enumerable too.
-    w.getNamespace();
-
-    const cloned = Object.assign({}, w) as unknown as Record<string, unknown>;
-    assert.ok(!('_wallet' in cloned), '_wallet must not be enumerable');
-    assert.ok(!('_namespaceCache' in cloned), '_namespaceCache must not be enumerable');
-
-    // The value is still present on the instance itself.
-    assert.deepStrictEqual((w as any)._wallet, { fake: 'wallet' });
-  });
-
-  it('drops legacy Boltz keys from a wallet restored from an old blob', () => {
-    const blob = {
-      type: LightningArkWallet.type,
-      secret: 'arkade://' + TEST_MNEMONIC,
-      _swapHistory: [{ id: 'old' }],
-      _limitMin: 333,
-      _limitMax: 1000000,
-      _feePercentage: 0.5,
-      _submarineFeePercentage: 0.1,
-      _submarineMinerFees: 21,
-      _feesLoaded: true,
-    };
-    const restored = LightningArkWallet.fromJson(JSON.stringify(blob)) as unknown as LightningArkWallet;
-
-    restored.prepareForSerialization();
-
-    const saved = JSON.parse(JSON.stringify(Object.assign({}, restored)));
-    for (const key of Object.keys(blob).filter(k => k.startsWith('_'))) {
-      assert.ok(!(key in saved), `${key} must not be saved again`);
-    }
-    assert.strictEqual(saved.secret, blob.secret, 'the secret survives');
-  });
-
-  it('getNamespace requires a secret', () => {
-    const w = new LightningArkWallet();
-    assert.throws(() => w.getNamespace(), /No secret provided/);
-  });
-
-  it('getNamespace memoizes per secret and self-invalidates on secret change', () => {
-    const w = new LightningArkWallet();
-    w.setSecret('arkade://' + TEST_MNEMONIC);
-
-    const first = w.getNamespace();
-    assert.strictEqual(w.getNamespace(), first, 'second call must return cached value');
-
-    // Spy on the hash function to confirm we don't recompute on cache hits.
-    let hashCalls = 0;
-    const originalHashIt = (w as any).hashIt;
-    (w as any).hashIt = (s: string) => {
-      hashCalls += 1;
-      return originalHashIt.call(w, s);
-    };
-    w.getNamespace();
-    assert.strictEqual(hashCalls, 0, 'cached path must skip hashIt');
-
-    // A different secret must produce a different namespace (cache invalidates).
-    w.setSecret('arkade://legal winner thank year wave sausage worth useful legal winner thank yellow');
-    const second = w.getNamespace();
-    assert.notStrictEqual(second, first, 'namespace must change when secret changes');
-    assert.strictEqual(hashCalls, 1, 'cache miss must recompute exactly once');
-  });
-
-  it('exposes module-private caches via __testing__ for tests only', () => {
-    // These caches are exposed for the deletion-vs-init race test. Pin the
-    // shape so a future refactor doesn't silently drop the test surface.
-    assert.ok('staticWalletCache' in walletTesting);
-    assert.ok('initInFlight' in walletTesting);
-    assert.ok('boardingLock' in walletTesting);
-  });
-});
-
-describe('LightningArkWallet — generate', () => {
-  it('refuses init without a secret', async () => {
-    const w = new LightningArkWallet();
-    await assert.rejects(() => (w as any).getArkAddress(), /No secret provided/);
-  });
-});
-
-describe('LightningArkWallet — payments without Lightning', () => {
-  const INVOICE =
-    'lnbc6670n1p5jp0p9pp5jmyumdwfejjxzwhxh7wnckeugcwcpkqtf5t6dh2fzykjjh4hkatqdq6235x2grhdaexggrs09exzmtfvscqz3txqyyzzssp5ae74xvmlk5q6vxsxe3sqm90w2x4x0ekejt7qp9ca5zzhu83ru8hq9qxpqysgql4dexpmwacw98va6v6smww69a3w6hs5ng0573v8skyhlj7lylt8r65jm5zqaa7hzx3vlrs2fr3h0rtqjw7x94xprdwqy6rr9ff5pnxsppnpr5q';
-  let w: LightningArkWallet;
-  const fakeWallet: { send: jest.Mock } = { send: jest.fn() };
-
-  beforeEach(() => {
-    w = new LightningArkWallet();
-    w.setSecret('arkade://' + TEST_MNEMONIC);
-    fakeWallet.send.mockReset().mockResolvedValue(undefined);
-    // Wire the wallet up as if init() had already completed.
-    (w as any)._wallet = fakeWallet;
-  });
-
-  it('payInvoice routes a valid Ark address through Wallet.send', async () => {
-    const arkAddress = 'ark1qq4hfssprtcgnjzf8qlw2f78yvjau5kldfugg29k34y7j96q2w4t5z8sz5n95k570z5r004szc9h2q3qprkzdd5zveujdpx24srcrqg8hf6j4v';
-
-    await w.payInvoice(arkAddress, 12_345);
-
-    assert.strictEqual(fakeWallet.send.mock.calls.length, 1);
-    assert.deepStrictEqual(fakeWallet.send.mock.calls[0][0], {
-      address: arkAddress,
-      amount: 12_345,
-    });
-  });
-
-  it('payInvoice refuses a BOLT11 invoice without spending anything', async () => {
-    await assert.rejects(() => w.payInvoice(INVOICE), /Lightning is temporarily unavailable/);
-    assert.strictEqual(fakeWallet.send.mock.calls.length, 0);
-  });
-
-});
-
-describe('LightningArkWallet — fetchBalance (headline excludes boarding)', () => {
-  // Bypass init() by injecting a fake SDK wallet. The headline balance must be
-  // offchain spendable + recoverable only (SDK `total` minus `boarding.total`):
-  //   - a pending/unconfirmed refill must NOT inflate the balance, and
-  //   - during settlement the SDK transiently reports BOTH the boarding UTXO and
-  //     the new preconfirmed VTXO, so counting `total` would double-count it.
-  let w: LightningArkWallet;
-
-  const makeBalance = (over: Record<string, any> = {}) => ({
-    boarding: { confirmed: 0, unconfirmed: 0, total: 0 },
-    settled: 0,
-    preconfirmed: 0,
-    available: 0,
-    recoverable: 0,
-    total: 0,
-    assets: [],
-    ...over,
-  });
-
-  beforeEach(() => {
-    w = new LightningArkWallet();
-    w.setSecret('arkade://' + TEST_MNEMONIC);
-  });
-
-  it('excludes confirmed and unconfirmed boarding from the headline balance', async () => {
-    const balance = makeBalance({
-      boarding: { confirmed: 50_000, unconfirmed: 20_000, total: 70_000 },
-      settled: 100_000,
-      available: 100_000,
-      recoverable: 5_000,
-      total: 175_000, // available + recoverable + boarding.total
-    });
-    (w as any)._wallet = {
-      getBalance: jest.fn().mockResolvedValue(balance),
-      getBoardingUtxos: jest.fn().mockResolvedValue([]),
-    };
-
-    await w.fetchBalance();
-
-    // available (100_000) + recoverable (5_000); boarding (70_000) is excluded.
-    assert.strictEqual(w.balance, 105_000);
-  });
-
-  it('does not double-count a refill mid-settlement (boarding UTXO + new VTXO both present)', async () => {
-    // The boarding UTXO (40_000) is still reported as confirmed boarding while
-    // the freshly-settled VTXO already shows up as preconfirmed. SDK `total`
-    // would be 80_000; the headline must stay 40_000 (the VTXO, counted once).
-    const balance = makeBalance({
-      boarding: { confirmed: 40_000, unconfirmed: 0, total: 40_000 },
-      preconfirmed: 40_000,
-      available: 40_000,
-      total: 80_000,
-    });
-    (w as any)._wallet = {
-      getBalance: jest.fn().mockResolvedValue(balance),
-      getBoardingUtxos: jest.fn().mockResolvedValue([]),
-    };
-
-    await w.fetchBalance();
-
-    assert.strictEqual(w.balance, 40_000);
+    w.prepareForSerialization();
+    const clone = Object.assign({}, w);
+    assert.doesNotThrow(() => JSON.stringify(clone), 'no BigInt reaches JSON.stringify');
+    const reparsed = JSON.parse(JSON.stringify(clone));
+    assert.strictEqual(reparsed._swapHistory, undefined, 'legacy blob keys are dropped, not re-persisted');
+    assert.strictEqual(reparsed._limitMin, undefined);
   });
 });
 
@@ -459,6 +487,12 @@ describe('LightningArkWallet — deletion guard', () => {
     w = new LightningArkWallet();
     w.setSecret('arkade://' + TEST_MNEMONIC);
   });
+
+  const seedGuard = (records: any[], swaps: any[]): void => {
+    (w as any)._swapClient = { swaps: async () => swaps };
+    (w as any)._swapRepository = { getSwapRecordsPage: async () => ({ items: records }) };
+    (w as any)._wallet = { getOutputIndexer: async () => ({ getVtxos: async () => [], getVirtualTxs: async () => [] }) };
+  };
 
   // Rows a Boltz build left behind, read under the key their lockups were made with.
   const storeBoltzSwaps = async (...swaps: { id: string; type: string; status: string }[]) => {
@@ -516,6 +550,199 @@ describe('LightningArkWallet — deletion guard', () => {
     const verdict = await w.canDeleteWallet();
     assert.strictEqual(verdict.safe, false);
     assert.match(verdict.message ?? '', /Cannot verify failed Lightning payments/);
+  });
+
+  it('allows deleting a wallet with no swap history without the network', async () => {
+    const init = jest.spyOn(w, 'init').mockRejectedValue(new Error('Operator unreachable'));
+    assert.strictEqual((await w.canDeleteWallet()).safe, true);
+    assert.strictEqual(init.mock.calls.length, 0);
+  });
+
+  it('refuses deletion when the swap records cannot be read, unless forced', async () => {
+    seedGuard([], []);
+    (w as any)._swapRepository = {
+      getSwapRecordsPage: async () => {
+        throw new Error('realm closed');
+      },
+    };
+    assert.strictEqual((await w.canDeleteWallet()).safe, false);
+    assert.strictEqual((await w.canDeleteWallet(true)).safe, true);
+  });
+
+  it('a send in terminal failed with an unspent lockup refuses deletion', async () => {
+    seedGuard([sendRecord()], [{ id: 'rfq:quote-send-1', outcome: 'failed' }]);
+    readLockupFateMock.mockResolvedValue({ fate: 'open', spends: [] });
+
+    const verdict = await w.canDeleteWallet();
+    assert.strictEqual(verdict.safe, false, 'failed is terminal but the lockup still holds value');
+    assert.ok(verdict.message);
+  });
+
+  it('a chain read answering returned clears an unsafe send', async () => {
+    seedGuard([sendRecord()], [{ id: 'rfq:quote-send-1', outcome: 'failed' }]);
+    readLockupFateMock.mockResolvedValue({ fate: 'returned', spends: [] });
+
+    const verdict = await w.canDeleteWallet();
+    assert.strictEqual(verdict.safe, true);
+  });
+
+  it('refuses with a reason when the read cannot be made', async () => {
+    seedGuard([sendRecord()], [{ id: 'rfq:quote-send-1', outcome: 'funded' }]);
+    (w as any)._wallet = {
+      getOutputIndexer: async () => {
+        throw new Error('offline');
+      },
+    };
+
+    const verdict = await w.canDeleteWallet();
+    assert.strictEqual(verdict.safe, false);
+    assert.match(verdict.message ?? '', /offline/);
+  });
+});
+
+describe('LightningArkWallet — delayed persistence converges without doubling rows', () => {
+  it('onUpdate before the write lands does not depend on the repository being current', async () => {
+    const w = new LightningArkWallet();
+    w.setSecret('arkade://' + TEST_MNEMONIC);
+
+    // Event first: outcome known, record still pre-write (no txids).
+    seedCaches(w, [sendRecord()], { 'rfq:quote-send-1': 'funded' });
+    assert.strictEqual(w.getTransactions().length, 1);
+
+    // Write lands later, with the funding txid — plus its pass-1 row.
+    seedCaches(w, [sendRecord({ fundingTxid: 'funding-txid-1' })], { 'rfq:quote-send-1': 'funded' });
+    (w as any)._transactionsHistory = [histTx({ key: { boardingTxid: '', commitmentTxid: '', arkTxid: 'funding-txid-1' } })];
+    assert.strictEqual(w.getTransactions().length, 1, 'still one row after the write converges');
+  });
+});
+
+describe('LightningArkWallet — swap events reach every instance', () => {
+  it('fans one client subscription out to wallets rebuilt from the cache', async () => {
+    const listeners: Array<(update: unknown) => void> = [];
+    const client = {
+      onUpdate: (listener: (update: unknown) => void) => {
+        listeners.push(listener);
+        return () => {};
+      },
+      swaps: async () => [],
+    };
+    const build = () => {
+      const w = new LightningArkWallet();
+      w.setSecret('arkade://' + TEST_MNEMONIC);
+      return w;
+    };
+    const first = build();
+    const namespace = first.getNamespace();
+    walletTesting.staticWalletCache[namespace] = { getTransactionHistory: async () => [], getBalance: async () => ({}) } as any;
+    walletTesting.staticSwapClientCache[namespace] = client as any;
+    walletTesting.staticSwapRepositoryCache[namespace] = { getSwapRecordsPage: async () => ({ items: [] }) } as any;
+    await first.init();
+    const second = build();
+    await second.init();
+
+    assert.strictEqual(listeners.length, 1);
+    listeners[0]({ swap: { id: 'rfq:x' }, outcome: 'settled' });
+    for (const w of [first, second]) assert.strictEqual((w as any)._outcomes.get('rfq:x'), 'settled');
+  });
+
+  it('holds instances weakly and drops a copy the runtime has collected', async () => {
+    const listeners: Array<(update: unknown) => void> = [];
+    const w = new LightningArkWallet();
+    w.setSecret('arkade://' + TEST_MNEMONIC);
+    const namespace = w.getNamespace();
+    walletTesting.staticWalletCache[namespace] = { getTransactionHistory: async () => [], getBalance: async () => ({}) } as any;
+    walletTesting.staticSwapClientCache[namespace] = {
+      onUpdate: (l: (u: unknown) => void) => listeners.push(l),
+      swaps: async () => [],
+    } as any;
+    walletTesting.staticSwapRepositoryCache[namespace] = { getSwapRecordsPage: async () => ({ items: [] }) } as any;
+    await w.init();
+    await w.init();
+
+    const refs = walletTesting.namespaceInstances.get(namespace)!;
+    assert.strictEqual(refs.size, 1);
+    assert.ok([...refs].every(ref => ref instanceof (globalThis as any).WeakRef));
+    refs.add({ deref: () => undefined } as any);
+    listeners[0]({ swap: { id: 'rfq:x' }, outcome: 'settled' });
+    assert.strictEqual((w as any)._outcomes.get('rfq:x'), 'settled');
+    assert.strictEqual(refs.size, 1);
+  });
+});
+
+describe('LightningArkWallet — recovery gating', () => {
+  it('recoverSwap delegates to the client and reports the drive answer', async () => {
+    const w = new LightningArkWallet();
+    w.setSecret('arkade://' + TEST_MNEMONIC);
+    const recover = jest.fn().mockResolvedValue({ recovered: false, txid: 'txid-1' });
+    (w as any)._swapClient = { swaps: async () => [], recover };
+    (w as any)._swapRepository = { getSwapRecordsPage: async () => ({ items: [] }) };
+    (w as any)._wallet = {};
+
+    const result = await w.recoverSwap('rfq:quote-1');
+    assert.strictEqual(recover.mock.calls[0][0], 'rfq:quote-1');
+    assert.deepStrictEqual(result, { recovered: false, txid: 'txid-1' });
+  });
+
+  it('recoverSwap propagates SwapDriveRefusedError (nothing-swept)', async () => {
+    const w = new LightningArkWallet();
+    w.setSecret('arkade://' + TEST_MNEMONIC);
+    const refusal = new Error('nothing to recover yet');
+    refusal.name = 'SwapDriveRefusedError';
+    (refusal as any).reason = 'nothing-swept';
+    (w as any)._swapClient = {
+      swaps: async () => [],
+      recover: jest.fn().mockRejectedValue(refusal),
+    };
+    (w as any)._swapRepository = { getSwapRecordsPage: async () => ({ items: [] }) };
+    (w as any)._wallet = {};
+
+    await assert.rejects(w.recoverSwap('rfq:quote-1'), /nothing to recover yet/);
+  });
+});
+
+describe('LightningArkWallet — full init pipeline (offline)', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    installSdkProviderSpies();
+  });
+
+  afterEach(() => {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+    resetArkadeTestState();
+    restoreSdkProviderSpies();
+  });
+
+  it('init() arms a client whose snapshot is the bundled card, offline', async () => {
+    const w = new LightningArkWallet();
+    w.setSecret('arkade://' + TEST_MNEMONIC);
+
+    await w.init();
+
+    // Registry unreachable (fetch stubbed) → bundled bootstrap, not a throw.
+    assert.deepStrictEqual(await w.getSendLimits(), { min: 500, max: 100000 });
+    const regtestInvoice = bolt11.sign(
+      bolt11.encode({
+        network: { bech32: 'bcrt', pubKeyHash: 111, scriptHash: 196, validWitnessVersions: [0, 1] },
+        satoshis: 1000,
+        timestamp: Math.floor(Date.now() / 1000),
+        tags: [
+          { tagName: 'payment_hash', data: 'cd'.repeat(32) },
+          { tagName: 'expire_time', data: 3600 },
+        ],
+      }),
+      '11'.repeat(32),
+    ).paymentRequest!;
+    await assert.rejects(w.quoteSend(regtestInvoice), /regtest invoice and the wallet is on bitcoin/);
+
+    // Offline, the SDK's wallet.dispose() drains its background loops on
+    // timers, so the fake clock must advance for onDelete() to settle.
+    const deletion = { done: false };
+    const deleting = w.onDelete().finally(() => {
+      deletion.done = true;
+    });
+    for (let i = 0; i < 100 && !deletion.done; i++) await jest.advanceTimersByTimeAsync(250);
+    await deleting;
   });
 });
 

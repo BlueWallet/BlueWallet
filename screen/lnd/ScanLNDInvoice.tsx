@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigation, CommonActions, RouteProp, useRoute, useLocale } from '@react-navigation/native';
 import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '../../components/Icon';
@@ -26,9 +26,11 @@ import { LightningCustodianWallet } from '../../class/wallets/lightning-custodia
 import { DecodedInvoice, TWallet } from '../../class/wallets/types';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { BlueLoading } from '../../components/BlueLoading';
-import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet';
+import { LightningArkWallet, PaymentInProgressError } from '../../class/wallets/lightning-ark-wallet';
 import { errorMessage } from '../../helpers/errorMessage';
 import { navigationRef } from '../../NavigationService';
+import type { RouteQuote } from '@arkade-os/sdk';
+import dayjs from 'dayjs';
 
 type RouteProps = RouteProp<LNDStackParamsList, 'ScanLNDInvoice'>;
 type NavigationProps = NativeStackNavigationProp<RootParamList, 'ScanLNDInvoice'>;
@@ -53,6 +55,17 @@ const ScanLNDInvoice = () => {
   const [amount, setAmount] = useState<string | undefined>();
   const [isAmountInitiallyEmpty, setIsAmountInitiallyEmpty] = useState<boolean | undefined>();
   const [expiresIn, setExpiresIn] = useState<string | undefined>();
+  // Confirm step (Ark only): the first Pay tap quotes, the second accepts
+  // THAT object. A held Quote binds one invoice, one wallet and a deadline —
+  // wallet switches and destination changes must drop it (see onWalletSelect,
+  // onChangeText, onBlur and the uri effect below).
+  const [heldQuote, setHeldQuote] = useState<RouteQuote | null>(null);
+  // Bumped on every drop, so a quote request still in flight cannot hold its answer afterwards.
+  const quoteGeneration = useRef(0);
+  const dropHeldQuote = () => {
+    quoteGeneration.current += 1;
+    setHeldQuote(null);
+  };
   const stylesHook = StyleSheet.create({
     walletWrapLabel: {
       color: colors.buttonAlternativeTextColor,
@@ -80,6 +93,7 @@ const ScanLNDInvoice = () => {
       const newWallet = wallets.find(w => w.getID() === walletID) as LightningCustodianWallet;
       if (newWallet) {
         setWallet(newWallet);
+        dropHeldQuote();
       } else {
         goBack();
       }
@@ -96,6 +110,7 @@ const ScanLNDInvoice = () => {
   useEffect(() => {
     if (wallet && uri) {
       if (Lnurl.isLnurlAuth(uri)) return processLnurlAuth(uri);
+      dropHeldQuote();
       if (Lnurl.isLnurl(uri)) return processLnurlPay(uri);
       if (Lnurl.isLightningAddress(uri)) return processLnurlPay(uri);
 
@@ -202,6 +217,7 @@ const ScanLNDInvoice = () => {
     if (!decoded || !wallet || !amount || !destination) {
       return null;
     }
+    const generation = quoteGeneration.current;
 
     const isBiometricsEnabled = await isBiometricUseCapableAndEnabled();
 
@@ -210,6 +226,8 @@ const ScanLNDInvoice = () => {
         return;
       }
     }
+    // The invoice or wallet changed during the prompt: this tap was for the old one.
+    if (generation !== quoteGeneration.current) return;
 
     let amountSats: number = parseInt(amount, 10);
     switch (unit) {
@@ -223,6 +241,28 @@ const ScanLNDInvoice = () => {
         amountSats = btcToSatoshi(fiatToBTC(Number(amount)));
         break;
     }
+
+    if (wallet instanceof LightningArkWallet && wallet.isInvoiceGeneratedByWallet(destination)) {
+      triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+      return presentAlert({ message: loc.lnd.sameWalletAsInvoiceError });
+    }
+
+    // Ark confirm step: quote first, send the held quote on the second tap.
+    if (wallet instanceof LightningArkWallet && !heldQuote && !wallet.isAddressValid(destination)) {
+      setIsLoading(true);
+      try {
+        const quote = await wallet.quoteSend(destination);
+        if (generation === quoteGeneration.current) setHeldQuote(quote);
+      } catch (Err) {
+        console.log(errorMessage(Err));
+        triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+        presentAlert({ message: errorMessage(Err) });
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
     setIsLoading(true);
 
     // an Ark address sets decoded = {} with no invoice to expire
@@ -241,9 +281,32 @@ const ScanLNDInvoice = () => {
     }
 
     try {
-      await wallet.payInvoice(destination, amountSats);
+      if (wallet instanceof LightningArkWallet && heldQuote && !wallet.isAddressValid(destination)) {
+        // Accept exactly the confirmed object — never a re-quote. Past
+        // `quote.meta.expiresAt` the client throws `QuoteExpired`: expiry is a UI
+        // state (drop and re-quote), not an error to alert on as failure.
+        try {
+          await wallet.sendQuote(heldQuote);
+        } catch (Err) {
+          if ((Err as { name?: string })?.name === 'QuoteExpired') {
+            dropHeldQuote();
+            setIsLoading(false);
+            triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+            return presentAlert({ message: loc.lnd.quoteExpired });
+          }
+          throw Err;
+        }
+        dropHeldQuote();
+      } else {
+        await wallet.payInvoice(destination, amountSats);
+      }
     } catch (Err) {
       console.log(errorMessage(Err));
+      if (Err instanceof PaymentInProgressError) {
+        fetchAndSaveWalletTransactions(wallet.getID());
+        presentAlert({ message: loc.lnd.paymentInProgress });
+        return pop();
+      }
       setIsLoading(false);
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
       return presentAlert({ message: errorMessage(Err) });
@@ -322,6 +385,7 @@ const ScanLNDInvoice = () => {
     if (!decoded?.num_satoshis) return '';
     const num_satoshis = parseInt(decoded.num_satoshis.toString(), 10);
 
+    // Arkade shows the quoted fee at the confirm step instead.
     if (wallet instanceof LightningArkWallet) return '';
 
     // LightningCustodianWallet (LndHub): keep the legacy hardcoded estimate.
@@ -331,11 +395,13 @@ const ScanLNDInvoice = () => {
   };
 
   const onBlur = (): void => {
+    dropHeldQuote();
     processTextForInvoice(destination);
   };
 
   const onWalletSelect = (selectedWallet: TWallet): void => {
     setParams({ walletID: selectedWallet.getID() });
+    dropHeldQuote();
     pop();
   };
 
@@ -366,6 +432,7 @@ const ScanLNDInvoice = () => {
   const onChangeText = (text: string): void => {
     const trimmedText = text.trim();
     setDestination(trimmedText);
+    dropHeldQuote();
     processTextForInvoice(trimmedText);
   };
 
@@ -378,6 +445,10 @@ const ScanLNDInvoice = () => {
   }
 
   const feeText = getFees();
+
+  const showConfirm = wallet instanceof LightningArkWallet && heldQuote !== null;
+  const quoteExpiresAt = heldQuote?.meta?.expiresAt;
+  const quoteExpiry = typeof quoteExpiresAt === 'number' ? dayjs(quoteExpiresAt * 1000).format('LLL') : '';
 
   return (
     <SafeArea style={stylesHook.root}>
@@ -433,7 +504,25 @@ const ScanLNDInvoice = () => {
                 </View>
               ) : (
                 <View>
-                  <Button title={loc.lnd.payButton} onPress={pay} disabled={shouldDisablePayButton()} />
+                  {showConfirm && (
+                    <View>
+                      <Text style={stylesHook.expiresIn}>
+                        {loc.formatString(loc.lnd.quoteFee, { fee: `${heldQuote?.fee} ${BitcoinUnit.SATS}` })}
+                      </Text>
+                      <Text style={stylesHook.expiresIn}>
+                        {loc.formatString(loc.lnd.quoteTotal, { total: `${heldQuote?.total} ${BitcoinUnit.SATS}` })}
+                      </Text>
+                      {quoteExpiry !== '' && (
+                        <Text style={stylesHook.expiresIn}>{loc.formatString(loc.lnd.quoteExpires, { time: quoteExpiry })}</Text>
+                      )}
+                    </View>
+                  )}
+                  <Button
+                    title={showConfirm ? loc.lnd.confirmPayment : loc.lnd.payButton}
+                    onPress={pay}
+                    disabled={shouldDisablePayButton()}
+                  />
+                  {showConfirm && <Button title={loc._.cancel} onPress={() => dropHeldQuote()} disabled={shouldDisablePayButton()} />}
                 </View>
               )}
             </BlueCard>

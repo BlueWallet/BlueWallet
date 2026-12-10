@@ -99,6 +99,8 @@
   },
   "dependencies": {
     "@arkade-os/lnurl-client": "0.9.4",
+    "@arkade-os/solver-discovery": "0.4.0",
+    "@arkade-os/swap": "0.1.23",
     "@arkade-os/sdk": "0.5.21",
     "@bugsnag/cli": "3.10.7",
     "@bugsnag/react-native": "9.1.0",
@@ -153,6 +155,7 @@
     "electrum-mnemonic": "2.0.0",
     "events": "3.3.0",
     "lottie-react-native": "7.5.1",
+    "nostr-tools": "2.25.2",
     "pako": "file:blue_modules/pako",
     "prop-types": "15.8.1",
     "qr": "0.6.0",

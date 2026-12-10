@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useReducer, useRef, useState } from 'react';
 import { useNavigation, RouteProp, useRoute, useLocale } from '@react-navigation/native';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View, LayoutChangeEvent } from 'react-native';
 import Icon from '../../components/Icon';
@@ -20,7 +20,11 @@ import dayjs from 'dayjs';
 import SafeAreaScrollView from '../../components/SafeAreaScrollView';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
 import { LightningCustodianWallet } from '../../class/wallets/lightning-custodian-wallet';
+import { LightningArkWallet, type ArkSwapView } from '../../class/wallets/lightning-ark-wallet';
+import presentAlert from '../../components/Alert';
+import { SwapDriveRefusedError } from '@arkade-os/swap';
 import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
+import { errorMessage } from '../../helpers/errorMessage';
 
 const LNDViewInvoice = () => {
   const { invoice, walletID } = useRoute<RouteProp<DetailViewStackParamList, 'LNDViewInvoice'>>().params;
@@ -30,10 +34,97 @@ const LNDViewInvoice = () => {
   const { goBack, navigate, setParams } = useNavigation();
 
   const wallet = wallets.find(w => w.getID() === walletID) as LightningCustodianWallet | undefined;
+  const arkWallet = wallet instanceof LightningArkWallet ? wallet : undefined;
   const [isFetchingInvoices, setIsFetchingInvoices] = useState<boolean>(true);
   const [invoiceStatusChanged, setInvoiceStatusChanged] = useState<boolean>(false);
   const [qrCodeSize, setQRCodeSize] = useState<number>(90);
   const fetchInvoiceInterval = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
+  // Per-swap lookup, by the `swap-<AssetSwapId>` prefix mapped onto the
+  // row's `txid` field by lightning-ark-wallet getTransactions(). The route
+  // param is typed as LightningTransaction (which doesn't declare txid) but
+  // at runtime carries the merged `Transaction & LightningTransaction`
+  // shape, so we read txid through a narrow local cast. For non-Ark wallets
+  // and non-swap rows this resolves to undefined and the UI falls through
+  // to the existing branches. The tagged id contains a colon — parse it with
+  // the swap readers, never by splitting on `:` by hand (getSwapById does).
+  const invoiceTxid = typeof invoice === 'object' ? (invoice as { txid?: unknown }).txid : undefined;
+  const swapId = typeof invoiceTxid === 'string' && invoiceTxid.startsWith('swap-') ? invoiceTxid.slice('swap-'.length) : undefined;
+  // Force-render token: bumped by the swap-event subscription below so live
+  // outcome lookups (via getSwapById → the cached map) re-evaluate the
+  // moment the drive observes a transition, without waiting for the 3s
+  // polling tick to update the route-param snapshot.
+  const [, forceRender] = useReducer((x: number) => x + 1, 0);
+  const swap: ArkSwapView | undefined = swapId && arkWallet ? arkWallet.getSwapById(swapId) : undefined;
+  const outcome = swap?.outcome;
+  const [isActioning, setIsActioning] = useState<boolean>(false);
+
+  const isSettled = !!outcome && (outcome === 'paid' || outcome === 'claimed' || outcome === 'filled');
+  // Claim is automatic, so the only manual action left is recover() — and
+  // `needs_recovery` is a diagnosis, not a permission (see onRecoverPressed).
+  const needsRecovery = outcome === 'needs_recovery';
+
+  // Subscribe to the client's update stream for our swap so the spinner →
+  // success transition is driven by drive events, not the 3s polling lag.
+  // Subscribing replays the current outcome, so by the time we force a
+  // render `getSwapById(swapId).outcome` reflects the new state.
+  useEffect(() => {
+    if (!arkWallet || !swapId) return;
+    return arkWallet.subscribeToSwapEvents(update => {
+      if (update.swap.id === swapId) forceRender();
+    });
+  }, [arkWallet, swapId]);
+
+  const refreshAfterAction = async () => {
+    if (!arkWallet || !swapId) return;
+    const updatedRow = arkWallet.getTransactions().find(tx => tx.txid === `swap-${swapId}`);
+    if (updatedRow) setParams({ invoice: updatedRow });
+    setInvoiceStatusChanged(true);
+    fetchAndSaveWalletTransactions(walletID);
+  };
+
+  const onRecoverPressed = async () => {
+    if (!arkWallet || !swap || isActioning) return;
+    // Predicted locally: a swap still inside its refund window refuses with
+    // `refund-window-open`, so say "not yet — after <time>" up front. The
+    // clock here is the record's refundLocktime, compared against our own.
+    if (swap.record.refundLocktime && swap.record.refundLocktime * 1000 > Date.now()) {
+      const time = dayjs(swap.record.refundLocktime * 1000).format('LLL');
+      presentAlert({ message: loc.formatString(loc.lndViewInvoice.recovery_not_yet, { time }) });
+      return;
+    }
+    setIsActioning(true);
+    try {
+      const result = await arkWallet.recoverSwap(swap.id);
+      if (!result.recovered) {
+        // A resolved call is not a success: the round reads the whole
+        // wallet and may sweep other outpoints first — "not this cycle".
+        presentAlert({ message: loc.lndViewInvoice.recovery_deferred });
+      } else {
+        triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
+      }
+      await refreshAfterAction();
+    } catch (e) {
+      triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+      if (e instanceof SwapDriveRefusedError || (e as { name?: string })?.name === 'SwapDriveRefusedError') {
+        const { reason, code } = e as { reason?: unknown; code?: unknown };
+        const refusal = String(reason ?? code ?? errorMessage(e));
+        if (refusal.includes('nothing-swept')) {
+          // Swept-output eligibility is a chain read whose answer is racy
+          // anyway — do not precompute it, report the refusal instead.
+          presentAlert({ message: loc.lndViewInvoice.recovery_nothing_to_recover });
+        } else if (refusal.includes('refund-window-open')) {
+          const time = swap.record.refundLocktime ? dayjs(swap.record.refundLocktime * 1000).format('LLL') : '';
+          presentAlert({ message: loc.formatString(loc.lndViewInvoice.recovery_not_yet, { time }) });
+        } else {
+          presentAlert({ message: errorMessage(e) });
+        }
+      } else {
+        presentAlert({ message: errorMessage(e) });
+      }
+    } finally {
+      setIsActioning(false);
+    }
+  };
 
   const stylesHook = StyleSheet.create({
     root: {
@@ -148,17 +239,18 @@ const LNDViewInvoice = () => {
   // and nothing changes after the page first paints. Decode is sync + cached.
   // "Please pay" deliberately shows the invoice-encoded amount (what the payer
   // is actually charged), not invoice.amt — which getTransactions() resolves to
-  // the post-fee on-chain amount and so differs from the BOLT11 by the swap fee.
+  // the swap leg amount and so can differ from the BOLT11 by the swap fee.
   // Likewise we ignore the row's synthesized description/memo: getTransactions()
-  // backfills a "BlueWallet" label there for memo-less reverse swaps (so the tx
-  // list isn't blank) and that placeholder must never surface here as
-  // "For: BlueWallet". "Send to Arkade address" is the SDK's hardcoded default
-  // for a memo-less reverse swap, so it counts as "no description" too.
+  // backfills a "Received via Arkade" label there for memo-less receives (so the
+  // tx list isn't blank) and that placeholder must never surface here as
+  // "For: Received via Arkade". "Send to Arkade address" counts as "no
+  // description" too.
   const decodeForDisplay = (paymentRequest: string): { amountSats?: number; description?: string } => {
     if (!paymentRequest) return {};
     try {
       const d = wallet?.decodeInvoice(paymentRequest);
-      const description = d?.description && d.description !== 'Send to Arkade address' ? d.description : undefined;
+      const description =
+        d?.description && d.description !== 'Send to Arkade address' && d.description !== 'Received via Arkade' ? d.description : undefined;
       return { amountSats: d?.num_satoshis || undefined, description };
     } catch {
       return {};
@@ -171,7 +263,12 @@ const LNDViewInvoice = () => {
       const now = (currentDate.getTime() / 1000) | 0; // eslint-disable-line no-bitwise
       const invoiceExpiration = invoice.timestamp && invoice.expire_time ? invoice.timestamp + invoice.expire_time : undefined;
 
-      if (invoice.ispaid || invoice.type === 'paid_invoice') {
+      // Settlement wins over any recovery CTA. One identity (`swap-<id>`)
+      // for the whole lifecycle means the screen keeps resolving its subject
+      // across settlement — checking the live outcome alongside the snapshot
+      // prevents a stale route-param from rendering recovery after the swap
+      // already settled.
+      if (invoice.ispaid || invoice.type === 'paid_invoice' || (swap && isSettled)) {
         let amount = 0;
         let description;
         let invoiceDate;
@@ -179,6 +276,10 @@ const LNDViewInvoice = () => {
           amount = invoice.value;
         } else if (invoice.type === 'user_invoice' && invoice.amt) {
           amount = invoice.amt;
+        } else if (invoice.value) {
+          // Settled Arkade swap: a record-derived row carries the swap amount
+          // in the signed `value`.
+          amount = Math.abs(invoice.value);
         }
         if (invoice.description) {
           description = invoice.description;
@@ -217,6 +318,28 @@ const LNDViewInvoice = () => {
                 </Pressable>
               ) : undefined}
             </View>
+          </View>
+        );
+      }
+
+      if (needsRecovery && swap) {
+        const notYet = swap.record.refundLocktime && swap.record.refundLocktime * 1000 > Date.now();
+        return (
+          <View style={[styles.activeRoot, stylesHook.root]}>
+            <BlueTextCentered>
+              {notYet
+                ? loc.formatString(loc.lndViewInvoice.recovery_not_yet, {
+                    time: dayjs((swap.record.refundLocktime as number) * 1000).format('LLL'),
+                  })
+                : loc.lndViewInvoice.recovery_prompt}
+            </BlueTextCentered>
+            <BlueSpacing20 />
+            <Button
+              onPress={onRecoverPressed}
+              title={loc.lndViewInvoice.recover_funds}
+              disabled={isActioning}
+              showActivityIndicator={isActioning}
+            />
           </View>
         );
       }

@@ -252,6 +252,12 @@ jest.mock('realm', () => {
     ArkUtxo: 'pk',
     ArkTransaction: 'pk',
     ArkWalletState: 'key',
+    ArkadeAssetSwap: 'id',
+    ArkadeAssetSwapScannedTxid: 'txid',
+    ArkadeAssetSwapMarketsCache: 'key',
+    ArkadeRfqSwap: 'rfqId',
+    ArkadeSwapRecord: 'id',
+    BoltzSwap: 'id',
   };
 
   // Split a query string at a top-level separator (i.e. not inside parens/braces).

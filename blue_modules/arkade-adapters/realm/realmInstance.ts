@@ -3,19 +3,21 @@ import Realm from 'realm';
 import Keychain, { ACCESSIBLE, SECURITY_LEVEL } from 'react-native-keychain';
 
 import { ArkRealmSchemas, ARK_REALM_SCHEMA_VERSION, runArkRealmMigrations } from '@arkade-os/sdk/repositories/realm';
+import { AssetSwapRealmSchemas } from '@arkade-os/swap/repositories/realm';
 import { randomBytes } from '../../../class/rng';
 import { uint8ArrayToHex, hexToUint8Array } from '../../uint8array-extras';
-import { errorMessage } from '../../../helpers/errorMessage';
 import { BoltzSwapSchema } from './boltzSwapSchema';
+import { errorMessage } from '../../../helpers/errorMessage';
 
-// BoltzSwap is app-owned so the stored sends outlive the boltz-swap package:
-// they are the only record of lockups the wallet may still refund.
-const AllArkadeSchemas = [...ArkRealmSchemas, BoltzSwapSchema];
+// BoltzSwap is app-owned: the only record of lockups still to recover.
+const AllArkadeSchemas = [...ArkRealmSchemas, ...AssetSwapRealmSchemas, BoltzSwapSchema];
 
 // App-owned schemas added on top of the SDK's. Bump when an app-owned schema
 // changes; SDK bumps are handled by ARK_REALM_SCHEMA_VERSION. Realm requires
 // a strictly increasing schemaVersion when objects are added; computing
 // `SDK + offset` keeps the local additions ahead of any future SDK bump.
+// Offset 2 re-adds BoltzSwap, which a dev build of this branch already opened
+// at offset 1 with the model dropped.
 const LOCAL_ARK_SCHEMA_OFFSET = 2;
 const ARKADE_REALM_SCHEMA_VERSION = ARK_REALM_SCHEMA_VERSION + LOCAL_ARK_SCHEMA_OFFSET;
 
@@ -96,8 +98,7 @@ export async function getArkadeRealm(namespace: string): Promise<Realm> {
       schemaVersion: ARKADE_REALM_SCHEMA_VERSION,
       onMigration: (oldRealm, newRealm) => {
         runArkRealmMigrations(oldRealm, newRealm);
-        // Boltz payment pushes are gone: drop their suppression table. BoltzSwap
-        // stays, it is what stranded sends are refunded from.
+        // BoltzSwap is kept; the suppression table has no subject left.
         try {
           newRealm.deleteModel('ArkSwapNotificationSuppression');
         } catch {

@@ -63,6 +63,12 @@
     "refill_lnd_balance": "Refill Lightning Wallet Balance",
     "sameWalletAsInvoiceError": "You cannot pay an invoice with the same wallet used to create it.",
     "title": "Manage Funds",
+    "confirmPayment": "Confirm payment",
+    "quoteFee": "Swap fee: {fee}",
+    "quoteTotal": "Total debit: {total}",
+    "quoteExpires": "Quote expires: {time}",
+    "quoteExpired": "Quote expired. Please review the new quote and confirm again.",
+    "paymentInProgress": "The payment is still in progress. Its result will appear in this wallet's transactions.",
     "receiveUnavailable": "Lightning receive is unavailable right now. Try again later.",
     "receiveLimits": "Receivable between {min} and {max} sats",
     "unifiedAddress": "Unified address"
@@ -76,7 +82,12 @@
     "preimage": "Pre-image",
     "sats": "sats.",
     "date_time": "Date and Time",
-    "wasnt_paid_and_expired": "This invoice was not paid and has expired."
+    "wasnt_paid_and_expired": "This invoice was not paid and has expired.",
+    "recover_funds": "Recover funds",
+    "recovery_prompt": "This payment needs recovery. Start a recovery round to sweep what can be recovered.",
+    "recovery_not_yet": "Funds can't be recovered yet — try again after {time}.",
+    "recovery_deferred": "Recovery did not include this swap this time. Try again later.",
+    "recovery_nothing_to_recover": "Nothing to recover yet — the counterparty's move is what ends this swap."
   },
   "plausibledeniability": {
     "create_fake_storage": "Create Encrypted Storage",

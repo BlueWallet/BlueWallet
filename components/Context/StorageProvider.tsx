@@ -188,9 +188,11 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
     removeRecentMenuItemsForWallets(new Set([wallet.getID()]));
     setWallets([...BlueApp.getWallets()]);
     if (wallet.type === LightningArkWallet.type) {
-      // Fire-and-forget: cleans up the per-wallet Arkade Realm (close + delete files)
-      // and the Keychain encryption key. Errors stay scoped to the Ark wallet path
-      // and never block deletion.
+      // Fire-and-forget: releases the swap client's live resources and cleans
+      // up the per-wallet Arkade Realm (close + delete files) and the Keychain
+      // encryption key. Errors stay scoped to the Ark wallet path and never
+      // block deletion — refusal is preflight and blocking, cleanup failure
+      // is post-hoc, non-blocking, and reported.
       (wallet as LightningArkWallet).onDelete().catch(e => console.warn('[StorageProvider] Ark wallet cleanup failed:', e?.message ?? e));
     }
   }, []);

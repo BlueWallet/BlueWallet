@@ -14,9 +14,8 @@ import { installSdkBackgroundLoopStubs, restoreSdkBackgroundLoopStubs } from '..
 
 jest.setTimeout(30_000);
 
-// Muted until Lightning is back on Arkade.
-// eslint-disable-next-line jest/no-disabled-tests
-describe.skip('LightningArkWallet (integration)', () => {
+// This migration is that event: the suite runs un-skipped (env-gated).
+describe('LightningArkWallet (integration)', () => {
   const w = new LightningArkWallet();
 
   beforeAll(async () => {
@@ -29,6 +28,9 @@ describe.skip('LightningArkWallet (integration)', () => {
     }
     w.setSecret('arkade://' + process.env.HD_MNEMONIC_OLD);
     await w.init();
+    // Corridor records restore from the local repository only — `await
+    // client.ready` inside init() already ran the restore read. No
+    // server-side swap refetch exists.
   });
 
   afterAll(async () => {
@@ -67,6 +69,17 @@ describe.skip('LightningArkWallet (integration)', () => {
     assert.ok(balance > 0);
   });
 
+  // eslint-disable-next-line jest/no-disabled-tests
+  it.skip('can create invoice', async () => {
+    if (!process.env.HD_MNEMONIC_OLD) {
+      console.error('process.env.HD_MNEMONIC_OLD not set, skipped');
+      return;
+    }
+
+    const invoice = await w.addInvoice(1000, 'test invoice');
+    console.log(invoice);
+  });
+
   it('can fetch txs', async () => {
     if (!process.env.HD_MNEMONIC_OLD) {
       console.error('process.env.HD_MNEMONIC_OLD not set, skipped');
@@ -83,5 +96,27 @@ describe.skip('LightningArkWallet (integration)', () => {
     assert.ok(receiveTx.value! > 0);
     assert.ok(receiveTx.timestamp! > 0);
     assert.ok(receiveTx.memo);
+
+    const swapViews: any[] = w.getSwapViews();
+    const settledSend = swapViews.find(s => ['paid', 'claimed', 'filled'].includes(s.outcome));
+    if (settledSend) {
+      const sendTx = txs.find(t => t.value! < 0);
+      assert.ok(sendTx, 'Should have a send transaction when settled send history exists');
+      assert.strictEqual(sendTx.ispaid, true);
+      assert.ok(sendTx.payment_hash);
+      assert.ok(sendTx.payment_request);
+    }
+  });
+
+  // eslint-disable-next-line jest/no-disabled-tests
+  it.skip('can pay invoice', async () => {
+    if (!process.env.HD_MNEMONIC_OLD) {
+      console.error('process.env.HD_MNEMONIC_OLD not set, skipped');
+      return;
+    }
+
+    await w.payInvoice(
+      'lnbc80u1p5052hwpp5z4ln6hyq4wcck809pt7f0q54ag5he6ce797flm7gl9vuccm9lx2sdqqcqzysxqyz5vqsp5nh9fl4g36606tvxswtnfxzy55yze2656cw2fya7dhl8r6u0czyds9qxpqysgq83sw25g9d9ltr05nkfzejnvvunzkrk4qeuxhszuvvsguk5m6vmg3a7n5nd67l9frru3kjzpt8x6jfusjyc7ezh49jeeh900kt3v30qsqzq7fst',
+    );
   });
 });
