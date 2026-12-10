@@ -140,8 +140,7 @@ const UnlockWith: React.FC = () => {
     dispatch({ type: SET_IS_AUTHENTICATING, payload: true });
 
     if (await unlockWithBiometrics()) {
-      await startAndDecrypt();
-      successfullyAuthenticated();
+      if (await startAndDecrypt()) successfullyAuthenticated();
     }
 
     dispatch({ type: SET_IS_AUTHENTICATING, payload: false });
@@ -153,11 +152,13 @@ const UnlockWith: React.FC = () => {
     return new Promise(resolve => {
       passwordResolveRef.current = resolve;
       dispatch({ type: SET_SHOW_PASSWORD_INPUT, payload: true });
+      // autoFocus handles the first mount; retries reuse the mounted input.
+      passwordInputRef.current?.focus();
     });
   }, []);
 
   const handlePasswordSubmit = useCallback(async (password: string) => {
-    if (!passwordResolveRef.current) return;
+    if (!passwordResolveRef.current || password.length === 0) return;
 
     const resolve = passwordResolveRef.current;
     passwordResolveRef.current = null;

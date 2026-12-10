@@ -1360,7 +1360,10 @@ describe('BlueWallet UI Tests - no wallets', () => {
       .whileElement(by.id('ViewEditMultisigCosignersFlatList'))
       .scroll(100, 'down');
     await element(by.id('VaultCosignerForgetSeed3')).tap();
-    // after forget, "I have mnemonics" button should appear for this cosigner
+    // Deriving the xpub is asynchronous; wait for the replacement row before searching for it.
+    await waitFor(element(by.id('VaultCosignerImportMnemonics3')))
+      .toExist()
+      .withTimeout(33000);
     await waitFor(element(by.id('VaultCosignerImportMnemonics3')))
       .toBeVisible()
       .whileElement(by.id('ViewEditMultisigCosignersFlatList'))
@@ -1401,7 +1404,15 @@ describe('BlueWallet UI Tests - no wallets', () => {
       .toBeVisible()
       .whileElement(by.id('ViewEditMultisigCosignersFlatList'))
       .scroll(100, 'down');
-    await element(by.id('VaultCosignerImportMnemonics3')).tap();
+    await waitFor(element(by.id('VaultCosignerImportMnemonics3')))
+      .toBeEnabled()
+      .withTimeout(33000);
+    if (device.getPlatform() === 'android') {
+      // Tap high in the row so the system navigation bar cannot intercept it.
+      await element(by.id('VaultCosignerImportMnemonics3')).tap({ x: 120, y: 18 });
+    } else {
+      await element(by.id('VaultCosignerImportMnemonics3')).tap();
+    }
     await waitForId('MnemonicInputSheet');
     await element(by.id('MnemonicInputSheet')).replaceText(
       'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
