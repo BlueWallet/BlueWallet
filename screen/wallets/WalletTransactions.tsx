@@ -1,3 +1,4 @@
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import { useNavigation, RouteProp, useFocusEffect, useRoute, useLocale } from '@react-navigation/native';
 import * as RNLocalize from 'react-native-localize';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -72,6 +73,7 @@ type WalletTransactionsProps = NativeStackScreenProps<DetailViewStackParamList, 
 const SCROLLED_HEADER_SHOW_OFFSET = 180;
 
 const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { route: WalletTransactionsRouteProps }) => {
+  const scanQRCode = useScanQRCode();
   const { wallets, saveToDisk, sleep } = useStorage();
   const { isBiometricUseCapableAndEnabled } = useBiometrics();
   const { direction } = useLocale();
@@ -451,8 +453,8 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
             break;
           }
           case 2: {
-            navigate('ScanQRCode', {
-              showFileImportButton: true,
+            scanQRCode({ showFileImportButton: true }).then(result => {
+              if (result.status === 'scanned') onBarCodeRead({ data: result.data });
             });
             break;
           }
@@ -468,7 +470,10 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
 
   const receiveButtonPress = () => {
     if (wallet.chain === Chain.OFFCHAIN) {
-      navigate('LNDCreateInvoiceRoot', { screen: 'LNDCreateInvoice', params: { walletID } });
+      navigate('LNDCreateInvoiceRoot', {
+        screen: 'LNDCreateInvoice',
+        params: { walletID },
+      });
     } else {
       navigate('ReceiveDetails', { walletID });
     }
@@ -479,7 +484,12 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   const recentWallet = useMemo(() => {
     const formattedBalance = !hideBalanceInRecentMenu && Number.isFinite(balance) ? formatBalance(balance, displayUnit, true) : '';
     const title = formattedBalance ? `${wallet.getLabel()} — ${formattedBalance}` : wallet.getLabel();
-    return { id: `wallet:${walletID}`, kind: 'wallet' as const, title, walletID };
+    return {
+      id: `wallet:${walletID}`,
+      kind: 'wallet' as const,
+      title,
+      walletID,
+    };
   }, [balance, displayUnit, hideBalanceInRecentMenu, wallet, walletID]);
 
   useScreenMenuActions(
@@ -512,7 +522,11 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   }, [wallet, wallet.hideBalance, displayUnit, balance]);
 
   const walletLabel = wallet.getLabel();
-  const headerValuesRef = useRef({ walletID: '', walletLabel: '', balance: '' });
+  const headerValuesRef = useRef({
+    walletID: '',
+    walletLabel: '',
+    balance: '',
+  });
   useEffect(() => {
     const current = { walletID, walletLabel, balance: walletBalance };
     const previous = headerValuesRef.current;
@@ -520,7 +534,10 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
       return;
     }
     headerValuesRef.current = current;
-    navigation.setParams({ headerWalletLabel: walletLabel, headerWalletBalance: walletBalance });
+    navigation.setParams({
+      headerWalletLabel: walletLabel,
+      headerWalletBalance: walletBalance,
+    });
   }, [navigation, walletBalance, walletID, walletLabel]);
 
   const handleScroll = useCallback(

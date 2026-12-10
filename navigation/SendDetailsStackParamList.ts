@@ -3,7 +3,7 @@ import type { NavigationProp } from '@react-navigation/native';
 import type { RootParamList } from './RootParamList';
 import { CreateTransactionTarget, CreateTransactionUtxo, TWallet, Utxo } from '../class/wallets/types';
 import { BitcoinUnit, Chain } from '../models/bitcoinUnits';
-import { DetailViewStackParamList, ScanQRCodeParamList } from './DetailViewStackParamList';
+import { DetailViewStackParamList } from './DetailViewStackParamList';
 import { IFee } from '../screen/send/SendDetails';
 import { NetworkTransactionFeeType } from '../models/networkTransactionFees';
 
@@ -152,5 +152,4 @@ export type SendDetailsStackParamList = {
     hasUtxos?: boolean;
   };
   PaymentCodeList: DetailViewStackParamList['PaymentCodeList'];
-  ScanQRCode: ScanQRCodeParamList;
 };

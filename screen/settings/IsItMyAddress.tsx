@@ -11,11 +11,12 @@ import Divider from '../../components/Divider';
 import Icon from '../../components/Icon';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import presentAlert from '../../components/Alert';
-import { scanQrHelper } from '../../helpers/scan-qr';
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import { SettingsSection, SettingsScrollView, settingsCardContent } from '../../components/SettingsSection';
 import { useTheme } from '../../components/themes';
 import BlueButtonLink from '../../components/BlueButtonLink';
 const IsItMyAddress: React.FC = () => {
+  const scanQRCode = useScanQRCode();
   const { navigate } = useNavigation();
   const { wallets } = useStorage();
   const { colors } = useTheme();
@@ -72,7 +73,9 @@ const IsItMyAddress: React.FC = () => {
   };
 
   const importScan = async () => {
-    const value = await scanQrHelper();
+    const result = await scanQRCode({ showFileImportButton: true });
+    if (result.status !== 'scanned') return;
+    const value = result.data;
     const cleanAddress = value.replace(/^bitcoin(:|=)/i, '').split('?')[0];
     setAddress(value);
     setResultCleanAddress(cleanAddress);

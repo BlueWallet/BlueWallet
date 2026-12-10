@@ -38,15 +38,7 @@ describe('navigation validation', () => {
       .filter(file => file.endsWith('.tsx'))
       .filter(file => readFileSync(path.join(navigationDirectory, file), 'utf8').includes('name="ScanQRCode"'));
 
-    expect(scannerStacks).toEqual(
-      expect.arrayContaining([
-        'AddWalletStack.tsx',
-        'LNDCreateInvoiceStack.tsx',
-        'ScanLNDInvoiceStack.tsx',
-        'SendDetailsStack.tsx',
-        'index.tsx',
-      ]),
-    );
+    expect(scannerStacks).toEqual(['index.tsx']);
 
     for (const file of scannerStacks) {
       expect(readFileSync(path.join(navigationDirectory, file), 'utf8')).toContain('UNSTABLE_router={navigationGuardRouter}');
@@ -295,7 +287,22 @@ describe('navigation validation', () => {
     expect(dependencies.saveToDisk).not.toHaveBeenCalled();
   });
 
-  it('waits for camera authorization before allowing scanner navigation', async () => {
+  it('blocks scanner navigation until the camera guard validates the action', () => {
+    const original = StackRouter({});
+    const router = { ...original, ...navigationGuardRouter(original) };
+    const options = {
+      routeNames: ['Home', 'ScanQRCode'],
+      routeParamList: { Home: undefined, ScanQRCode: undefined },
+      routeGetIdList: { Home: undefined, ScanQRCode: undefined },
+    };
+    const state = original.getInitialState(options);
+    const action = CommonActions.navigate('ScanQRCode', { requestId: 'scan-1' });
+    expect(router.getStateForAction(state, action, options)).toBeNull();
+    const validated = { ...action, navigationGuardValidated: true };
+    expect(router.getStateForAction(state, validated, options)?.routes.at(-1)?.name).toBe('ScanQRCode');
+  });
+
+  it('waits for camera authorization before allowing the scanner', async () => {
     let authorizeCamera = () => {};
     const dependencies = createDependencies();
     dependencies.requestCameraAuthorization = jest.fn(
@@ -304,29 +311,24 @@ describe('navigation validation', () => {
           authorizeCamera = resolve;
         }),
     );
-
     const validation = validateGuardedRoute({ name: 'ScanQRCode' }, dependencies);
     let settled = false;
-    validation.finally(() => {
+    validation.then(() => {
       settled = true;
     });
     await Promise.resolve();
-
     expect(dependencies.requestCameraAuthorization).toHaveBeenCalledTimes(1);
     expect(settled).toBe(false);
-
     authorizeCamera();
     await expect(validation).resolves.toEqual({ allowed: true });
   });
 
-  it('bypasses all validation when navigating from the scanner', async () => {
+  it('rejects scanner validation when requesting camera permission fails', async () => {
     const dependencies = createDependencies();
-    dependencies.currentRouteName = 'ScanQRCode';
-    dependencies.isBiometricUseEnabled = jest.fn(async () => true);
-
-    await expect(validateGuardedRoute({ name: 'WalletExport' }, dependencies)).resolves.toEqual({ allowed: true });
-    expect(dependencies.isBiometricUseEnabled).not.toHaveBeenCalled();
-    expect(dependencies.unlockWithBiometrics).not.toHaveBeenCalled();
+    dependencies.requestCameraAuthorization = jest.fn(async () => {
+      throw new Error('permission failed');
+    });
+    await expect(validateGuardedRoute({ name: 'ScanQRCode' }, dependencies)).rejects.toThrow('permission failed');
   });
 
   it('prefers the focused nested navigator over the root when both register the route', () => {

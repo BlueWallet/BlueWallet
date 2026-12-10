@@ -1,3 +1,4 @@
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CommonActions, useNavigation, RouteProp, useFocusEffect, useRoute, useLocale } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -79,6 +80,8 @@ export interface IFee {
 type NavigationProps = NativeStackNavigationProp<SendDetailsStackParamList, 'SendDetails'>;
 type RouteProps = RouteProp<SendDetailsStackParamList, 'SendDetails'>;
 const SendDetails = () => {
+  const scanQRCode = useScanQRCode();
+  const scanResultHandler = useRef<(data: string) => void>(() => {});
   const { wallets, sleep, txMetadata, saveToDisk } = useStorage();
   const navigation = useNavigation<NavigationProps>();
   const { direction } = useLocale();
@@ -184,8 +187,10 @@ const SendDetails = () => {
   useEffect(() => {
     if (!routeParams.openScanner) return;
     setParams({ openScanner: undefined });
-    navigation.navigate('ScanQRCode', { showFileImportButton: true });
-  }, [navigation, routeParams.openScanner, setParams]);
+    scanQRCode({ showFileImportButton: true }).then(result => {
+      if (result.status === 'scanned') scanResultHandler.current(result.data);
+    });
+  }, [scanQRCode, routeParams.openScanner, setParams]);
 
   useEffect(() => {
     // decode route params
@@ -633,10 +638,11 @@ const SendDetails = () => {
     }
   };
   const navigateToQRCodeScanner = useCallback(() => {
-    navigation.navigate('ScanQRCode', {
-      showFileImportButton: true,
+    scanQRCode({ showFileImportButton: true }).then(result => {
+      if (result.status === 'scanned') scanResultHandler.current(result.data);
+      else selectedDataProcessor.current = undefined;
     });
-  }, [navigation]);
+  }, [scanQRCode]);
 
   const createPsbtTransaction = async () => {
     if (!wallet) return;
@@ -944,42 +950,31 @@ const SendDetails = () => {
     [navigation, presentAlert, wallet],
   );
 
-  useEffect(() => {
-    const data = routeParams.onBarScanned;
-    if (data) {
-      if (selectedDataProcessor.current) {
-        console.debug('SendDetails - selectedDataProcessor:', selectedDataProcessor.current);
-        switch (selectedDataProcessor.current) {
-          case CommonToolTipActions.ImportTransactionQR:
-            importQrTransactionOnBarScanned(data);
-            break;
-          case CommonToolTipActions.SignPSBT:
-            handlePsbtSign(data);
-            break;
-          case CommonToolTipActions.CoSignTransaction:
-          case CommonToolTipActions.ImportTransactionMultsig:
-            _importTransactionMultisig(data);
-            break;
-          case CommonToolTipActions.ImportTransaction:
-            processAddressData(data);
-            break;
-          default:
-            console.debug('Unknown selectedDataProcessor:', selectedDataProcessor.current);
-        }
-      } else {
-        processAddressData(data);
+  scanResultHandler.current = (data: string) => {
+    if (selectedDataProcessor.current) {
+      console.debug('SendDetails - selectedDataProcessor:', selectedDataProcessor.current);
+      switch (selectedDataProcessor.current) {
+        case CommonToolTipActions.ImportTransactionQR:
+          importQrTransactionOnBarScanned(data);
+          break;
+        case CommonToolTipActions.SignPSBT:
+          handlePsbtSign(data);
+          break;
+        case CommonToolTipActions.CoSignTransaction:
+        case CommonToolTipActions.ImportTransactionMultsig:
+          _importTransactionMultisig(data);
+          break;
+        case CommonToolTipActions.ImportTransaction:
+          processAddressData(data);
+          break;
+        default:
+          console.debug('Unknown selectedDataProcessor:', selectedDataProcessor.current);
       }
+    } else {
+      processAddressData(data);
     }
     selectedDataProcessor.current = undefined;
-    setParams({ onBarScanned: undefined });
-  }, [
-    importQrTransactionOnBarScanned,
-    routeParams.onBarScanned,
-    setParams,
-    processAddressData,
-    _importTransactionMultisig,
-    handlePsbtSign,
-  ]);
+  };
 
   const handleAddRecipient = useCallback(() => {
     // Check if any recipient is incomplete (missing address or amount)

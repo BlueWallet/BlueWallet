@@ -31,12 +31,13 @@ import { BlueLoading } from '../../components/BlueLoading';
 import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet';
 import { LightningCustodianWallet } from '../../class/wallets/lightning-custodian-wallet';
 import assert from 'assert';
-import { scanQrHelper } from '../../helpers/scan-qr.ts';
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import { LNDStackParamsList } from '../../navigation/LNDStackParamsList';
 import type { TWallet } from '../../class/wallets/types';
 import { errorMessage } from '../../helpers/errorMessage';
 
 const LNDCreateInvoice = () => {
+  const scanQRCode = useScanQRCode();
   const { wallets, saveToDisk } = useStorage();
   const { uri, walletID } = useRoute<RouteProp<LNDStackParamsList, 'LNDCreateInvoice'>>().params;
   const wallet = useRef(wallets.find(item => item.getID() === walletID));
@@ -331,9 +332,9 @@ const LNDCreateInvoice = () => {
   };
 
   const navigateToScanQRCode = async () => {
-    const data = await scanQrHelper();
-    if (data) {
-      await processLnurl(data);
+    const result = await scanQRCode({ showFileImportButton: true });
+    if (result.status === 'scanned') {
+      await processLnurl(result.data);
     }
   };
 

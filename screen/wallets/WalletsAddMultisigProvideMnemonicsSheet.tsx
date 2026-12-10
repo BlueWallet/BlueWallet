@@ -15,6 +15,7 @@ import {
 import { AddressInputScanButton } from '../../components/AddressInputScanButton';
 import SheetKeyboardForm from '../../components/SheetKeyboardForm';
 import { useKeyboard } from '../../hooks/useKeyboard';
+import { retainScanResult } from '../../hooks/useScanQRCode';
 import SheetHeader, { useSheetBottomPadding } from '../../components/SheetHeader';
 import { useTheme } from '../../components/themes';
 import loc from '../../loc';
@@ -63,7 +64,7 @@ const WalletsAddMultisigProvideMnemonicsSheet = () => {
           StackActions.popTo(
             'WalletsAddMultisigStep2',
             {
-              onBarScanned: { data: text },
+              scanResultId: retainScanResult(text),
             },
             { merge: true },
           ),

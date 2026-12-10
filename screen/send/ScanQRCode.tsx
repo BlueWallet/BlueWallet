@@ -1,7 +1,6 @@
-import { useNavigation, RouteProp, StackActions, useIsFocused, useRoute } from '@react-navigation/native';
+import { useNavigation, RouteProp, useIsFocused, useRoute } from '@react-navigation/native';
 import { secretInputProps, secretTextStyle } from '../../helpers/secretsOnScreen';
 import * as bitcoin from 'bitcoinjs-lib';
-import { sha256 } from '@noble/hashes/sha256';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import Base43 from '../../blue_modules/base43';
@@ -16,15 +15,14 @@ import loc from '../../loc';
 import CameraScreen from '../../components/CameraScreen';
 import type { OnReadCodeData } from 'react-native-camera-kit-no-google/dist/CameraProps';
 import SafeArea from '../../components/SafeArea';
-import { SendDetailsStackParamList } from '../../navigation/SendDetailsStackParamList.ts';
+import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
+import { completeScanQRCode, scannerDidMount, scheduleScannerSettlement } from '../../hooks/useScanQRCode';
 import { BlueSpacing40 } from '../../components/BlueSpacing';
 import { BlueLoading } from '../../components/BlueLoading.tsx';
-import { hexToUint8Array, uint8ArrayToBase64, uint8ArrayToHex, uint8ArrayToString } from '../../blue_modules/uint8array-extras/index.js';
+import { hexToUint8Array, uint8ArrayToBase64, uint8ArrayToString } from '../../blue_modules/uint8array-extras/index.js';
 import { errorMessage } from '../../helpers/errorMessage';
 
-let decoder: BlueURDecoder | undefined;
-
-type RouteProps = RouteProp<SendDetailsStackParamList, 'ScanQRCode'>;
+type RouteProps = RouteProp<DetailViewStackParamList, 'ScanQRCode'>;
 
 const styles = StyleSheet.create({
   root: {
@@ -62,12 +60,19 @@ const ScanQRCode = () => {
   const [isLoading, setIsLoading] = useState(false);
   const navigation = useNavigation();
   const route = useRoute<RouteProps>();
-  const navigationState = navigation.getState();
-  const previousRoute = navigationState?.routes?.at(-2);
-  const defaultLaunchedBy = previousRoute ? previousRoute.name : undefined;
+  const { requestId, showFileImportButton } = route.params;
+  const decoder = useRef<BlueURDecoder | undefined>(undefined);
+  const completed = useRef(false);
+  useEffect(() => {
+    if (!scannerDidMount(requestId, () => navigation.goBack())) navigation.goBack();
+    return () => scheduleScannerSettlement(requestId);
+  }, [navigation, requestId]);
 
-  const { launchedBy = defaultLaunchedBy, showFileImportButton, onBarScanned } = route.params || {};
-  const scannedCache: Record<string, number> = {};
+  const finish = (data: string) => {
+    if (completed.current) return;
+    completed.current = true;
+    if (completeScanQRCode(requestId, data, isBBQRRef.current)) navigation.goBack();
+  };
   const { colors } = useTheme();
   const isFocused = useIsFocused();
   const [backdoorPressed, setBackdoorPressed] = useState(0);
@@ -75,7 +80,7 @@ const ScanQRCode = () => {
   const [urHave, setUrHave] = useState(0);
   const [backdoorText, setBackdoorText] = useState('');
   const [backdoorVisible, setBackdoorVisible] = useState(false);
-  const useBBQRRef = useRef(false);
+  const isBBQRRef = useRef(false);
   const [animatedQRCodeData, setAnimatedQRCodeData] = useState<Record<string, string>>({});
   const [cameraStatusGranted, setCameraStatusGranted] = useState<boolean | undefined>(undefined);
   const stylesHook = StyleSheet.create({
@@ -95,30 +100,21 @@ const ScanQRCode = () => {
     isCameraAuthorizationStatusGranted().then(setCameraStatusGranted);
   }, []);
 
-  const HashIt = function (s: string): string {
-    return uint8ArrayToHex(sha256(s));
-  };
-
   const _onReadUniformResourceV2 = (part: string) => {
-    if (!decoder) decoder = new BlueURDecoder();
+    if (!decoder.current) decoder.current = new BlueURDecoder();
     try {
-      decoder.receivePart(part);
-      if (decoder.isComplete()) {
-        const data = decoder.toString();
-        decoder = undefined; // nullify for future use (?)
-        if (onBarScanned) {
-          onBarScanned(data, useBBQRRef.current);
-          navigation.goBack();
-        } else if (launchedBy) {
-          navigation.dispatch(StackActions.popTo(launchedBy, { onBarScanned: data }, { merge: true }));
-        }
+      decoder.current.receivePart(part);
+      if (decoder.current.isComplete()) {
+        const data = decoder.current.toString();
+        decoder.current = undefined;
+        finish(data);
       } else {
         setUrTotal(100);
-        setUrHave(Math.floor(decoder.estimatedPercentComplete() * 100));
+        setUrHave(Math.floor(decoder.current.estimatedPercentComplete() * 100));
       }
     } catch (error) {
       console.log('Invalid animated qr code fragment: ' + errorMessage(error) + ' (continuing scanning)');
-      decoder = undefined;
+      decoder.current = undefined;
     }
   };
 
@@ -143,12 +139,7 @@ const ScanQRCode = () => {
           // its something else. probably plain text is expected
           data = uint8ArrayToString(hexToUint8Array(String(payload)));
         }
-        if (onBarScanned) {
-          onBarScanned(data, useBBQRRef.current);
-          navigation.goBack();
-        } else if (launchedBy) {
-          navigation.dispatch(StackActions.popTo(launchedBy, { onBarScanned: data }, { merge: true }));
-        }
+        finish(data);
       } else {
         setAnimatedQRCodeData(animatedQRCodeData);
       }
@@ -158,13 +149,6 @@ const ScanQRCode = () => {
   };
 
   const onBarCodeRead = (ret: { data: string }) => {
-    const h = HashIt(ret.data);
-    if (scannedCache[h]) {
-      // this QR was already scanned by this ScanQRCode, lets prevent firing duplicate callbacks
-      return;
-    }
-    scannedCache[h] = +new Date();
-
     if (ret.data.toUpperCase().startsWith('UR:CRYPTO-ACCOUNT')) {
       return _onReadUniformResourceV2(ret.data);
     }
@@ -186,7 +170,7 @@ const ScanQRCode = () => {
     }
 
     if (ret.data.toUpperCase().startsWith('B$')) {
-      useBBQRRef.current = true;
+      isBBQRRef.current = true;
       return _onReadUniformResourceV2(ret.data);
     }
 
@@ -207,23 +191,13 @@ const ScanQRCode = () => {
       bitcoin.Psbt.fromHex(hex); // if it doesnt throw - all good
       const data = uint8ArrayToBase64(hexToUint8Array(hex));
 
-      if (onBarScanned) {
-        onBarScanned(data, useBBQRRef.current);
-        navigation.goBack();
-      } else if (launchedBy) {
-        navigation.dispatch(StackActions.popTo(launchedBy, { onBarScanned: data }, { merge: true }));
-      }
+      finish(data);
       return;
     } catch (_) {
       if (!isLoading) {
         setIsLoading(true);
         try {
-          if (onBarScanned) {
-            onBarScanned(ret.data, useBBQRRef.current);
-            navigation.goBack();
-          } else if (launchedBy) {
-            navigation.dispatch(StackActions.popTo(launchedBy, { onBarScanned: ret.data }, { merge: true }));
-          }
+          finish(ret.data);
         } catch (e) {
           console.log(e);
         }

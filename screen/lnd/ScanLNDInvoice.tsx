@@ -1,3 +1,4 @@
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigation, CommonActions, RouteProp, useRoute, useLocale } from '@react-navigation/native';
 import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -34,6 +35,7 @@ type RouteProps = RouteProp<LNDStackParamsList, 'ScanLNDInvoice'>;
 type NavigationProps = NativeStackNavigationProp<RootParamList, 'ScanLNDInvoice'>;
 
 const ScanLNDInvoice = () => {
+  const scanQRCode = useScanQRCode();
   const { wallets, fetchAndSaveWalletTransactions, addWallet, saveToDisk, setSharedCosigner } = useStorage();
   const { isBiometricUseCapableAndEnabled } = useBiometrics();
   const { colors } = useTheme();
@@ -106,12 +108,6 @@ const ScanLNDInvoice = () => {
       cancelled = true;
     };
   }, [wallet]);
-
-  useEffect(() => {
-    if (!openScanner) return;
-    setParams({ openScanner: undefined });
-    navigate('ScanQRCode', { showFileImportButton: true });
-  }, [navigate, openScanner, setParams]);
 
   useEffect(() => {
     if (wallet && uri) {
@@ -386,6 +382,14 @@ const ScanLNDInvoice = () => {
       setParams({ onBarScanned: undefined });
     }
   }, [navigate, onBarScanned, route.params?.onBarScanned, setParams]);
+
+  useEffect(() => {
+    if (!openScanner) return;
+    setParams({ openScanner: undefined });
+    scanQRCode({ showFileImportButton: true }).then(result => {
+      if (result.status === 'scanned') onBarScanned(result.data);
+    });
+  }, [openScanner, onBarScanned, scanQRCode, setParams]);
 
   const onChangeText = (text: string): void => {
     const trimmedText = text.trim();

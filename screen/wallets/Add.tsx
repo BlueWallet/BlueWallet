@@ -27,7 +27,7 @@ import SafeAreaScrollView from '../../components/SafeAreaScrollView';
 import { BlueSpacing20, BlueSpacing40 } from '../../components/BlueSpacing';
 import { hexToUint8Array } from '../../blue_modules/uint8array-extras';
 import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet.ts';
-import { resetScanWasBBQR } from '../../helpers/scan-qr.ts';
+import { resetScanWasBBQR } from '../../hooks/useScanQRCode';
 import { errorMessage } from '../../helpers/errorMessage';
 
 const ButtonSelected = {

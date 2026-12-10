@@ -1,3 +1,4 @@
+import { retainScanResult } from '../../hooks/useScanQRCode';
 import React, { useCallback, useState } from 'react';
 import { Platform, StyleSheet, Switch, View } from 'react-native';
 import { RouteProp, StackActions, useNavigation, useRoute } from '@react-navigation/native';
@@ -47,7 +48,7 @@ const ViewEditMultisigProvideMnemonicsSheet = () => {
           {
             walletID,
             sheetAction: 'importMnemonic',
-            sheetImportText: textToUse,
+            sheetImportResultId: retainScanResult(textToUse),
             sheetAskPassphrase: askPassphrase,
             sheetCurrentlyEditingCosignerNum: currentlyEditingCosignerNum,
           },

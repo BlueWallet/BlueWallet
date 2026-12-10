@@ -1,3 +1,4 @@
+import { takeScanResult } from '../../hooks/useScanQRCode';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigation, RouteProp, useFocusEffect, useRoute, usePreventRemove } from '@react-navigation/native';
 import { Alert, findNodeHandle, FlatList, GestureResponderEvent, ListRenderItemInfo, StyleSheet, Text, View } from 'react-native';
@@ -479,19 +480,22 @@ const ViewEditMultisigCosigners: React.FC = () => {
   };
 
   useEffect(() => {
-    if (route.params.sheetAction === 'importMnemonic' && route.params.sheetImportText) {
+    if (route.params.sheetAction === 'importMnemonic' && route.params.sheetImportResultId) {
+      const mnemonic = takeScanResult(route.params.sheetImportResultId);
       const targetCosignerNum = route.params.sheetCurrentlyEditingCosignerNum;
       if (targetCosignerNum) setCurrentlyEditingCosignerNum(targetCosignerNum);
-      setImportText(route.params.sheetImportText);
-      setAskPassphrase(!!route.params.sheetAskPassphrase);
-      handleUseMnemonicPhrase({
-        mnemonicOverride: route.params.sheetImportText,
-        askPassphraseOverride: route.params.sheetAskPassphrase,
-        cosignerNumOverride: targetCosignerNum,
-      });
+      if (mnemonic !== undefined) {
+        setImportText(mnemonic);
+        setAskPassphrase(!!route.params.sheetAskPassphrase);
+        handleUseMnemonicPhrase({
+          mnemonicOverride: mnemonic,
+          askPassphraseOverride: route.params.sheetAskPassphrase,
+          cosignerNumOverride: targetCosignerNum,
+        });
+      }
       setParams({
         sheetAction: undefined,
-        sheetImportText: undefined,
+        sheetImportResultId: undefined,
         sheetAskPassphrase: undefined,
         sheetCurrentlyEditingCosignerNum: undefined,
       });
@@ -499,7 +503,7 @@ const ViewEditMultisigCosigners: React.FC = () => {
   }, [
     handleUseMnemonicPhrase,
     route.params.sheetAction,
-    route.params.sheetImportText,
+    route.params.sheetImportResultId,
     route.params.sheetAskPassphrase,
     route.params.sheetCurrentlyEditingCosignerNum,
     setParams,

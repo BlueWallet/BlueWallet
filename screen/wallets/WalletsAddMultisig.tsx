@@ -12,7 +12,7 @@ import loc from '../../loc';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { AddWalletStackParamList } from '../../navigation/AddWalletStack';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
-import { resetScanWasBBQR } from '../../helpers/scan-qr.ts';
+import { resetScanWasBBQR } from '../../hooks/useScanQRCode';
 
 type NavigationProps = NativeStackNavigationProp<AddWalletStackParamList, 'WalletsAddMultisig'>;
 type RouteProps = RouteProp<AddWalletStackParamList, 'WalletsAddMultisig'>;

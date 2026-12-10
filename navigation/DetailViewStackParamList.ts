@@ -12,11 +12,7 @@ import type { LNDCreateInvoiceStackParamList, ScanLNDInvoiceStackParamList } fro
 import type { SignVerifyStackParamList } from './SignVerifyStack';
 import { ClipboardPaymentKind } from '../blue_modules/clipboardPayment';
 
-export type ScanQRCodeParamList = {
-  launchedBy?: string;
-  onBarScanned?: (data: string, useBBQR: boolean) => void;
-  showFileImportButton?: boolean;
-};
+export type ScanQRCodeParamList = { requestId: string; showFileImportButton?: boolean };
 
 type VaultKeyData = {
   keyIndex: number;
@@ -107,7 +103,7 @@ export type DetailViewStackParamList = {
     walletID: string;
     headerRight?: HeaderRightRenderer | null;
     sheetAction?: 'importMnemonic';
-    sheetImportText?: string;
+    sheetImportResultId?: string;
     sheetAskPassphrase?: boolean;
     sheetCurrentlyEditingCosignerNum?: number;
   };
