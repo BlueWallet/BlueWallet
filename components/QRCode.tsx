@@ -189,7 +189,6 @@ const QRCode: React.FC<QRCodeProps> = ({
         // Workaround for Android FileProvider crash with data: URLs since react-native-share@12.1.1.
         // Accepted at runtime but missing from ShareOptions types as of 12.2.6.
         // See https://github.com/react-native-share/react-native-share/issues/1683
-        // @ts-expect-error - useInternalStorage missing from ShareOptions type
         useInternalStorage: true,
       }).catch((error: Error) => console.warn('QRCode share failed:', error));
     });

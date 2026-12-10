@@ -74,7 +74,6 @@ export function joinQRs(parts: string[]): JoinResult {
 
   const raw = decodeData(orderedParts, encoding);
 
-  // @ts-ignore
   return { fileType, encoding, raw };
 }
 
