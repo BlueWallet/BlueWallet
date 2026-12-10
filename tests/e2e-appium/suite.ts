@@ -31,11 +31,12 @@ export function catalystSuite(name: string, optionsOrDefine: { setup?: Setup } |
   const setup = typeof optionsOrDefine === 'function' ? undefined : optionsOrDefine.setup;
   describe(name, () => {
     let driver: Driver | undefined;
-    let attempt = { failed: true };
+    let attempt = { failed: true, recording: false };
     // The setup runs from beforeEach, not beforeAll, so a failed setup fails one case, which gets retried.
     let dirty = true;
     // Jest runs the retries after the other cases of the file, so one title is not enough.
     const failedTitles = new Set<string>();
+    const attempts = new Map<string, number>();
     const prepare = async (session: Driver) => {
       await relaunch(session, { reset: true });
       if (setup) await step('Suite setup', () => setup(session));
@@ -47,15 +48,20 @@ export function catalystSuite(name: string, optionsOrDefine: { setup?: Setup } |
     jest.retryTimes(retries, { logErrorsBeforeRetry: true });
 
     beforeEach(async () => {
-      attempt = { failed: true };
+      const title = expect.getState().currentTestName ?? name;
+      const number = (attempts.get(title) ?? 0) + 1;
+      attempts.set(title, number);
+      // CI uploads artifacts only when the job fails, and a retried attempt never fails the job on its own,
+      // so recording any attempt but the last one costs screen capture time for a video nobody sees.
+      attempt = { failed: true, recording: record && number > retries };
       driver = await launch();
-      if (record) await startVideo(driver);
+      if (attempt.recording) await startVideo(driver);
       if (!setup || dirty || failedTitles.has(expect.getState().currentTestName ?? name)) await prepare(driver);
       else await relaunch(driver);
     }, 1_200_000); // The first launch may compile WebDriverAgentMac; a retry repeats the setup.
 
     afterEach(async () => {
-      const { failed } = attempt;
+      const { failed, recording } = attempt;
       const title = expect.getState().currentTestName ?? name;
       if (failed) {
         failedTitles.add(title);
@@ -75,7 +81,7 @@ export function catalystSuite(name: string, optionsOrDefine: { setup?: Setup } |
         console.warn('[Catalyst] Could not save failure artifacts:', error);
       } finally {
         try {
-          if (record) await stopVideo(session, keepMedia ? artifactName.replace(/\W/g, '-') : undefined);
+          if (recording) await stopVideo(session, keepMedia ? artifactName.replace(/\W/g, '-') : undefined);
         } catch (error) {
           console.warn('[Catalyst] Could not stop video:', error);
         } finally {

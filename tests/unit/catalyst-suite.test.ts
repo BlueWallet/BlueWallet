@@ -9,11 +9,12 @@ jest.mock('../e2e-appium/driver', () => ({
   stopVideo: jest.fn(),
 }));
 
-const { relaunch } = jest.requireMock('../e2e-appium/driver');
+const { relaunch, startVideo, stopVideo } = jest.requireMock('../e2e-appium/driver');
 const resets = () => relaunch.mock.calls.map((call: [unknown, { reset?: boolean }?]) => call[1]?.reset === true);
 
 // Jest runs a failed case again only after the other cases of the file (jest-circus defers retries).
 process.env.E2E_RETRIES = '1';
+process.env.E2E_RECORD_VIDEO = '1';
 
 const setup = jest.fn();
 let attempts = 0;
@@ -29,6 +30,10 @@ describe('catalystSuite with setup', () => {
   it('resets and runs the setup first, after a failure and before the retry, and only there', () => {
     expect(resets()).toEqual([true, true, false, true]);
     expect(setup).toHaveBeenCalledTimes(3);
+  });
+  it('records video only on the last attempt of a case', () => {
+    expect(startVideo).toHaveBeenCalledTimes(1);
+    expect(stopVideo).toHaveBeenCalledTimes(1);
   });
 });
 
