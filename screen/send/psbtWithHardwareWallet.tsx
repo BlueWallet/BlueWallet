@@ -74,6 +74,21 @@ const PsbtWithHardwareWallet = () => {
     [psbt, wallet],
   );
 
+  const messageForCombineError = useCallback(
+    (Err: unknown): string => {
+      const message = Err instanceof Error ? Err.message : typeof Err === 'string' ? Err : 'Unknown error';
+      // `Not finalized` usually means the signer added no signatures. A watch-only wallet imported from a bare
+      // zpub/ypub/xpub has no key origin, so its PSBT carries master fingerprint 00000000 and fingerprint-matching
+      // hardware wallets cannot sign it. Only then surface the actionable message; 00000000 can also be a real
+      // (colliding) short fingerprint, so never block on it elsewhere.
+      if (message === 'Not finalized' && wallet.getMasterFingerprintHex() === '00000000') {
+        return loc.wallets.missing_fingerprint_for_hardware_wallet;
+      }
+      return message;
+    },
+    [wallet],
+  );
+
   const onBarScanned = useCallback(
     (ret: string | { data: string }) => {
       const data = typeof ret === 'string' ? ret : ret.data;
@@ -98,11 +113,10 @@ const PsbtWithHardwareWallet = () => {
         }
       } catch (Err) {
         console.log('error in _combinePSBT():', Err);
-        const message = Err instanceof Error ? Err.message : typeof Err === 'string' ? Err : 'Unknown error';
-        presentAlert({ message });
+        presentAlert({ message: messageForCombineError(Err) });
       }
     },
-    [_combinePSBT, launchedBy, navigation, psbt],
+    [_combinePSBT, launchedBy, messageForCombineError, navigation, psbt],
   );
 
   useEffect(() => {
@@ -127,8 +141,7 @@ const PsbtWithHardwareWallet = () => {
         }
       } catch (Err) {
         console.log('error in wallet.combinePsbt():', Err);
-        const message = Err instanceof Error ? Err.message : typeof Err === 'string' ? Err : 'Unknown error';
-        presentAlert({ message });
+        presentAlert({ message: messageForCombineError(Err) });
       }
     } else if (routeParamsTXHex) {
       setTxHex(routeParamsTXHex);
