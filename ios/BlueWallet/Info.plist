@@ -7,6 +7,8 @@
 		<string>io.bluewallet.bluewallet.fetchTxsForWallet</string>
 		<string>com.transistorsoft.fetch</string>
 	</array>
+	<key>RCTUseAssetCatalog</key>
+	<true/>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

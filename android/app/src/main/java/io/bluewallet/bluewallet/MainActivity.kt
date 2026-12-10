@@ -16,9 +16,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.view.MenuItemCompat
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
-import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint
 import com.facebook.react.defaults.DefaultReactActivityDelegate
-import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.swmansion.rnscreens.fragment.restoration.RNScreensFragmentFactory
 
 class MainActivity : ReactActivity() {
@@ -208,12 +206,11 @@ class MainActivity : ReactActivity() {
     }
 
     /**
-     * Returns the instance of the [ReactActivityDelegate]. Here we use a util class [DefaultReactActivityDelegate]
-     * which allows you to easily enable Fabric and Concurrent React (aka React 18) with two boolean flags.
+     * Returns the instance of the [ReactActivityDelegate].
      */
 
     override fun createReactActivityDelegate(): ReactActivityDelegate =
-        object : DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled) {
+        object : DefaultReactActivityDelegate(this, mainComponentName) {
             // Detox launchArgs arrive as intent extras; e2eHideSecrets=1 makes JS draw seeds in transparent ink.
             override fun getLaunchOptions(): Bundle = Bundle().apply {
                 putBoolean("hideSecretsOnScreen", intent.getBundleExtra("launchArgs")?.getString("e2eHideSecrets") == "1")
