@@ -341,6 +341,46 @@ describe('LightningArkWallet — send limits', () => {
   });
 });
 
+describe('LightningArkWallet — LNURL pay range', () => {
+  const withMarkets = (markets: () => Promise<unknown[]>) => {
+    const w = new LightningArkWallet();
+    w.setSecret('arkade://' + TEST_MNEMONIC);
+    (w as any)._swapClient = { markets };
+    return w;
+  };
+  const lightningOnly = { minSendable: 1000, maxSendable: 1_000_000_000 };
+
+  it('holds a Lightning-only payee to the solvers bounds', async () => {
+    const w = withMarkets(async () => [lightningMarket(500n, 100000n)]);
+    assert.deepStrictEqual(await w.getLnurlPayRange(lightningOnly), { min: 500, max: 100000 });
+  });
+
+  it('spans the Arkade rail beside the clipped Lightning one', async () => {
+    const w = withMarkets(async () => [lightningMarket(500n, 100000n)]);
+    const payRequest = {
+      ...lightningOnly,
+      paymentOptions: [
+        { id: 'ln', type: 'lightning' },
+        { id: 'ark', type: 'arkade', minSendable: 330_000, maxSendable: 5_000_000_000 },
+      ],
+    };
+    assert.deepStrictEqual(await w.getLnurlPayRange(payRequest), { min: 330, max: 5_000_000 });
+  });
+
+  it('is null when no solver serves Lightning or the bounds do not overlap', async () => {
+    assert.strictEqual(await withMarkets(async () => []).getLnurlPayRange(lightningOnly), null);
+    const tiny = { minSendable: 1000, maxSendable: 100_000 };
+    assert.strictEqual(await withMarkets(async () => [lightningMarket(500n, 100000n)]).getLnurlPayRange(tiny), null);
+  });
+
+  it('keeps the payee range when the solvers cannot be reached', async () => {
+    const w = withMarkets(async () => {
+      throw new Error('offline');
+    });
+    assert.deepStrictEqual(await w.getLnurlPayRange(lightningOnly), { min: 1, max: 1_000_000 });
+  });
+});
+
 describe('LightningArkWallet — quoting a BOLT11', () => {
   let w: LightningArkWallet;
   const INVOICE = bolt11.sign(
@@ -1008,6 +1048,66 @@ describe('LightningArkWallet LNURL receive', () => {
     const [row] = await w.getUserInvoices();
     assert.strictEqual(server.calls.length, asked);
     assert.strictEqual(row.ispaid, false);
+  });
+
+  describe('sending to an LNURL over its Arkade rail', () => {
+    const PAYEE = new ArkAddress(new Uint8Array(32).fill(2), new Uint8Array(32).fill(9), 'ark').encode();
+
+    beforeEach(() => {
+      (w as any)._swapClient = { swaps: async () => [] };
+    });
+
+    it('quotes the Arkade rail and sends the sats to the destination it returns', async () => {
+      server.destination = PAYEE;
+
+      const quote = await w.quoteSend('bob@example.com', { amountSat: 1000, comment: 'hi' });
+      assert.strictEqual(quote.railId, 'lnurl-arkade');
+      assert.strictEqual(quote.fee, 0);
+      await w.sendQuote(quote);
+
+      assert.deepStrictEqual(send.mock.calls[0][0], { address: PAYEE, amount: 1000 });
+      const callback = server.calls.find(c => c.url.includes('/callback'));
+      assert.ok(callback?.url.includes('paymentOption=arkade'));
+      assert.ok(callback?.url.includes('comment=hi'));
+    });
+
+    it('refuses to quote without a usable Arkade rail', async () => {
+      server.destination = PAYEE;
+      for (const paymentOptions of [
+        [{ id: 'offline-swap', type: 'lightning' }],
+        [{ id: 'arkade', type: 'arkade', available: false }],
+        [{ id: 'arkade', type: 'arkade', minSendable: 5000000, maxSendable: 6000000 }],
+        undefined,
+      ]) {
+        server.paymentOptions = paymentOptions;
+        await assert.rejects(w.quoteSend('bob@example.com', { amountSat: 1000 }));
+      }
+      assert.strictEqual(send.mock.calls.length, 0);
+    });
+
+    it('refuses a destination on another operator or a malformed one', async () => {
+      for (const destination of [
+        new ArkAddress(new Uint8Array(32).fill(7), new Uint8Array(32).fill(9), 'ark').encode(),
+        'bc1qnotanarkaddress',
+      ]) {
+        server.destination = destination;
+        await assert.rejects(w.quoteSend('bob@example.com', { amountSat: 1000 }));
+      }
+      assert.strictEqual(send.mock.calls.length, 0);
+    });
+
+    it('refuses when the payee cannot be reached', async () => {
+      server.down = true;
+      await assert.rejects(w.quoteSend('bob@example.com', { amountSat: 1000 }));
+      assert.strictEqual(send.mock.calls.length, 0);
+    });
+
+    it('rejects a failed send instead of reporting success', async () => {
+      server.destination = PAYEE;
+      send.mockRejectedValueOnce(new Error('insufficient funds'));
+      const quote = await w.quoteSend('bob@example.com', { amountSat: 1000 });
+      await assert.rejects(w.sendQuote(quote), /insufficient funds/);
+    });
   });
 
   it('saves unexpired LNURL invoices with the wallet, so a restart keeps the self-payment check', async () => {

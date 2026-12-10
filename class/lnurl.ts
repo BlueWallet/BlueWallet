@@ -7,6 +7,7 @@ import { cbc } from '@noble/ciphers/aes';
 import ecc from '../blue_modules/noble_ecc';
 import { parse } from 'url'; // eslint-disable-line n/no-deprecated-api
 import { fetch } from '../util/fetch';
+import type { PaymentOption } from '@arkade-os/lnurl-client';
 import { base64ToUint8Array, hexToUint8Array, uint8ArrayToHex, uint8ArrayToString } from '../blue_modules/uint8array-extras';
 
 const ONION_REGEX = /^(http:\/\/[^/:@]+\.onion(?::\d{1,5})?)(\/.*)?$/; // regex for onion URL
@@ -22,6 +23,7 @@ export interface LnurlPayServicePayload {
   image?: string;
   amount: number;
   commentAllowed?: number;
+  paymentOptions?: PaymentOption[];
 }
 
 /** LUD-09 */
@@ -40,6 +42,7 @@ interface LnurlPayServiceBolt11Payload {
   maxSendable: number;
   callback: string;
   commentAllowed: number;
+  paymentOptions?: PaymentOption[];
 }
 
 export type LnurlAuthAction = 'register' | 'login' | 'link' | 'auth';
@@ -287,6 +290,7 @@ export default class Lnurl {
       image,
       amount: min,
       commentAllowed: data.commentAllowed,
+      ...(data.paymentOptions && { paymentOptions: data.paymentOptions }),
       // lnurl: uri,
     };
     return this._lnurlPayServicePayload;

@@ -39,8 +39,8 @@ import {
 } from '@arkade-os/sdk';
 import { ExpoIndexerProvider, ExpoOperatorProvider } from '@arkade-os/sdk/adapters/expo';
 import { RealmContractRepository, RealmWalletRepository } from '@arkade-os/sdk/repositories/realm';
-import { createLnurlClient } from '@arkade-os/lnurl-client';
-import { arkadeLnurl, firstQuote, lnurlRailLimits, type Receiver } from '@arkade-os/lnurl-client/arkade';
+import { createLnurlClient, type PayRequest } from '@arkade-os/lnurl-client';
+import { arkadeLnurl, firstQuote, lnurlPayableRanges, lnurlRailLimits, lnurlRails, type Receiver } from '@arkade-os/lnurl-client/arkade';
 import type Realm from 'realm';
 
 import BIP32Factory from 'bip32';
@@ -893,6 +893,21 @@ export class LightningArkWallet extends LightningCustodianWallet {
     return { min: Number(min), max: Number(max) };
   }
 
+  /** What this wallet can send to an LNURL in sats: its rails' ranges, the Lightning one held to the solvers' bounds; null when none is left. */
+  async getLnurlPayRange(
+    payRequest: Pick<PayRequest, 'minSendable' | 'maxSendable' | 'paymentOptions'>,
+  ): Promise<{ min: number; max: number } | null> {
+    // Unknown solver bounds (unreachable) leave the Lightning range as is; null means no solver serves Lightning.
+    const solver = await this.getSendLimits().catch(() => undefined);
+    const ranges = lnurlPayableRanges(payRequest as PayRequest).ranges.flatMap(r => {
+      if (r.type !== 'lightning' || solver === undefined) return [r];
+      const clipped = solver && { min: Math.max(r.min, solver.min), max: Math.min(r.max, solver.max) };
+      return clipped && clipped.min <= clipped.max ? [clipped] : [];
+    });
+    if (!ranges.length) return null;
+    return { min: Math.min(...ranges.map(r => r.min)), max: Math.max(...ranges.map(r => r.max)) };
+  }
+
   /** The LNURL server's Lightning bounds in sats, or null when it offers none or cannot be reached. */
   async getReceiveLimits(): Promise<{ min: number; max: number } | null> {
     try {
@@ -933,7 +948,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
     return undefined;
   }
 
-  /** `arkRail()` held to our operator: another operator's address would fail only at send. */
+  /** `arkRail()` held to our operator: another's address fails only at send, after an LNURL could have fallen back to Lightning. */
   private _arkRail(ours: ArkAddress): PaymentRail {
     const rail = arkRail();
     const onOurOperator = (raw: string): boolean => {
@@ -947,8 +962,11 @@ export class LightningArkWallet extends LightningCustodianWallet {
     return { ...rail, match: (req, ctx) => rail.match(req, ctx) && onOurOperator(req.raw) };
   }
 
-  /** Quotes a send for the confirm step: a BOLT11 over the solver's Lightning rail, or an Arkade address on our operator. */
-  async quoteSend(target: string, { amountSat }: { amountSat?: number } = {}): Promise<RouteQuote> {
+  /**
+   * Quotes a send for the confirm step: a BOLT11 over the solver's Lightning rail, an Arkade
+   * address, or an LNURL / Lightning address over its Arkade rail on our operator.
+   */
+  async quoteSend(target: string, { amountSat, comment }: { amountSat?: number; comment?: string } = {}): Promise<RouteQuote> {
     if (!this._wallet || !this._swapClient) await this.init();
     const wallet = this._wallet;
     const client = this._swapClient;
@@ -967,7 +985,9 @@ export class LightningArkWallet extends LightningCustodianWallet {
       }
     }
 
-    const router = new PaymentRouter(ctx).use(this._arkRail(ArkAddress.decode(await wallet.getAddress())));
+    const ark = this._arkRail(ArkAddress.decode(await wallet.getAddress()));
+    const router = new PaymentRouter(ctx).use(ark);
+    for (const rail of lnurlRails({ client: createLnurlClient(), arkade: ark, comment })) router.use(rail);
     const options = await router.options({ raw, amount: amountSat });
     if (!options.length) {
       throw new Error(isValidArkAddress(raw) ? 'This Arkade address is on another operator' : 'No Arkade route for this destination');
@@ -1066,7 +1086,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
     return undefined;
   }
 
-  /** One-shot send: Arkade addresses, and the BOLT11s an LNURL service issues. A typed or scanned invoice is quoted and confirmed on screen. */
+  /** One-shot send, used for Arkade addresses: invoices and LNURLs are quoted and confirmed on screen. */
   async payInvoice(invoice: string, freeAmount: number = 0) {
     await this.sendQuote(await this.quoteSend(invoice, freeAmount > 0 ? { amountSat: freeAmount } : {}));
   }
