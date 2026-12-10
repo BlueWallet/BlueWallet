@@ -52,11 +52,11 @@ export const Button = forwardRef<React.ElementRef<typeof Pressable>, ButtonProps
         ref={ref}
         testID={props.testID}
         android_ripple={{ color: colors.androidRippleColor }}
-        style={({ pressed }) => [Platform.OS === 'ios' && pressed ? styles.pressed : null, buttonStyle, props.style, styles.content]}
         accessibilityRole="button"
         onPress={props.onPress}
         disabled={props.disabled}
         {...props}
+        style={({ pressed }) => [Platform.OS === 'ios' && pressed ? styles.pressed : null, buttonStyle, props.style, styles.content]}
       >
         {buttonView}
       </Pressable>
@@ -87,6 +87,8 @@ const styles = StyleSheet.create({
     marginHorizontal: 8,
     fontSize: 16,
     fontWeight: '600',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   pressableWrapper: {
     overflow: 'hidden',

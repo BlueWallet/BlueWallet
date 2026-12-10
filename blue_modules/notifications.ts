@@ -98,6 +98,7 @@ const ensureAndroidNotificationChannel = () => {
 const getNotificationKey = (payload: Partial<TPayload>, notification?: RNNotification) => {
   return JSON.stringify({
     identifier: notification?.identifier ?? payload.identifier ?? '',
+    userInteraction: payload.userInteraction === true,
     type: payload.type ?? '',
     hash: payload.hash ?? '',
     txid: payload.txid ?? '',
@@ -157,7 +158,7 @@ const storeIncomingNotification = async (
 
     await addNotification(payload);
 
-    if (payload.foreground && onProcessNotificationsHandler) {
+    if ((payload.foreground || payload.userInteraction) && onProcessNotificationsHandler) {
       await onProcessNotificationsHandler();
     }
   } catch (error) {

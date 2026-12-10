@@ -138,5 +138,6 @@ export type DetailViewStackParamList = {
     payload: string;
     kind: ClipboardPaymentKind;
     contentHash: string;
+    revision: number;
   };
 };
