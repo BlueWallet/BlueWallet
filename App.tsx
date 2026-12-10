@@ -123,6 +123,8 @@ export const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof use
 
           if (!result.allowed && !result.redirect) {
             if (scanRequestId) scanNavigationFailed(scanRequestId);
+            // A denied shortcut has no screen of its own to stay on.
+            if (navigationRef.getCurrentRoute()?.name === 'AppShortcut') navigationRef.dispatch(StackActions.popTo('DrawerRoot'));
             return;
           }
 

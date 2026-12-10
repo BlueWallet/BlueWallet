@@ -2,8 +2,10 @@ import React from 'react';
 import { act, render } from '@testing-library/react-native';
 import { CommonActions, NavigationAction } from '@react-navigation/native';
 import { Navigation } from '../../App';
+import * as navigationGuard from '../../navigation/navigationGuard';
 
 const mockDispatch = jest.fn();
+const mockGetCurrentRoute = jest.fn();
 const mockRequestCamera = jest.fn();
 const mockIsScanActive = jest.fn();
 const mockScanNavigationFailed = jest.fn();
@@ -25,6 +27,7 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('../../NavigationService', () => ({
   navigationRef: {
     getRootState: () => ({ key: 'root', index: 0, routeNames: ['DrawerRoot', 'ScanQRCode'], routes: [{ name: 'DrawerRoot' }] }),
+    getCurrentRoute: () => mockGetCurrentRoute(),
     dispatch: (...args: unknown[]) => mockDispatch(...args),
   },
 }));
@@ -102,4 +105,18 @@ test('settles the request if camera authorization fails', async () => {
   expect(mockDispatch).not.toHaveBeenCalled();
   expect(mockScanNavigationFailed).toHaveBeenCalledWith('scan-1');
   log.mockRestore();
+});
+
+test('returns a denied shortcut to the wallet list', async () => {
+  mockGetCurrentRoute.mockReturnValue({ name: 'AppShortcut' });
+  const validation = jest.spyOn(navigationGuard, 'validateGuardedRoute').mockResolvedValueOnce({ allowed: false });
+  render(<Navigation colorScheme="light" />);
+  await act(async () => {
+    mockUnhandledAction(CommonActions.navigate('WalletExport', { walletID: 'wallet-1' }));
+    await Promise.resolve();
+  });
+  expect(mockDispatch).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'POP_TO', payload: expect.objectContaining({ name: 'DrawerRoot' }) }),
+  );
+  validation.mockRestore();
 });
