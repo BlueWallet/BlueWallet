@@ -39,7 +39,7 @@ jobs:
           ALLOCATION_ATTEMPT: ${{ inputs.allocation_attempt }}
         run: |
           if [ -n "$ALLOCATION_ATTEMPT" ] && [ "$ALLOCATION_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]; then
-            echo '::error::Re-running failed jobs reuses the build number. For a PR push a commit or re-add the testflight label; for master dispatch Apple Release.'
+            echo '::error::Re-running failed jobs reuses the build number. For a PR push a commit or re-add the testflight label; for master dispatch Release.'
             exit 1
           fi
 
