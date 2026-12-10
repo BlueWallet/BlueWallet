@@ -5,7 +5,9 @@ import WalletsAddMultisigProvideMnemonicsSheet from '../../screen/wallets/Wallet
 
 const mockDispatch = jest.fn();
 const mockListeners: Record<string, ((event: any) => void) | undefined> = {};
-const mockParent = {
+const mockNavigation = {
+  dispatch: mockDispatch,
+  goBack: jest.fn(),
   addListener: jest.fn((name: string, callback: (event: any) => void) => {
     mockListeners[name] = callback;
     return () => {
@@ -13,7 +15,6 @@ const mockParent = {
     };
   }),
 };
-const mockNavigation = { dispatch: mockDispatch, goBack: jest.fn(), getParent: () => mockParent };
 let mockScanProps: { beforePress: () => void; onChangeText: (text: string) => void };
 
 jest.mock('@react-navigation/native', () => ({
@@ -42,7 +43,7 @@ beforeEach(() => {
   for (const key of Object.keys(mockListeners)) delete mockListeners[key];
 });
 
-it('waits for the add-wallet screen to finish returning from the scanner', () => {
+it('waits for the mnemonic sheet to finish returning from the nested scanner', () => {
   render(<WalletsAddMultisigProvideMnemonicsSheet />);
   act(() => mockScanProps.beforePress());
   act(() => mockListeners.blur?.({}));

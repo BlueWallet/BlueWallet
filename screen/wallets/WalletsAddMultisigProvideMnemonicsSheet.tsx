@@ -19,7 +19,6 @@ import SheetHeader, { useSheetBottomPadding } from '../../components/SheetHeader
 import { useTheme } from '../../components/themes';
 import loc from '../../loc';
 import { AddWalletStackParamList } from '../../navigation/AddWalletStack';
-import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
 
 const WalletsAddMultisigProvideMnemonicsSheet = () => {
   const navigation = useNavigation<NativeStackNavigationProp<AddWalletStackParamList, 'WalletsAddMultisigProvideMnemonicsSheet'>>();
@@ -65,13 +64,10 @@ const WalletsAddMultisigProvideMnemonicsSheet = () => {
   );
 
   useEffect(() => {
-    const parent = navigation.getParent<NativeStackNavigationProp<DetailViewStackParamList, 'AddWalletRoot'>>();
-    if (!parent) return;
-
-    const unsubscribeBlur = parent.addListener('blur', () => {
+    const unsubscribeBlur = navigation.addListener('blur', () => {
       if (waitingForScanner.current) scannerOpened.current = true;
     });
-    const unsubscribeTransition = parent.addListener('transitionEnd', event => {
+    const unsubscribeTransition = navigation.addListener('transitionEnd', event => {
       if (event.data.closing || !waitingForScanner.current || !scannerOpened.current) return;
       waitingForScanner.current = false;
       scannerOpened.current = false;
@@ -87,8 +83,8 @@ const WalletsAddMultisigProvideMnemonicsSheet = () => {
 
   const handleScanResult = useCallback(
     (text: string) => {
-      // The root scanner closes over the add-wallet stack. Wait for that stack's
-      // reappearance before popping the sheet; Android cannot run both transitions at once.
+      // The scanner is pushed in this stack. Wait for this sheet to reappear
+      // before popping it; Android cannot run both transitions at once.
       if (waitingForScanner.current && scannerOpened.current) {
         pendingScan.current = text;
       } else {
@@ -143,7 +139,7 @@ const WalletsAddMultisigProvideMnemonicsSheet = () => {
           type="link"
           testID="ScanOrOpenFile"
           beforePress={() => {
-            waitingForScanner.current = !!navigation.getParent();
+            waitingForScanner.current = true;
             scannerOpened.current = false;
           }}
           onChangeText={text => {
