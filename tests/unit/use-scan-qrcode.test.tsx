@@ -15,9 +15,10 @@ import {
 
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
-  useNavigation: jest.fn(() => ({ navigate: mockNavigate })),
+  useNavigation: jest.fn(() => ({ getParent: mockGetParent })),
 }));
 const mockNavigate = jest.fn();
+const mockGetParent = jest.fn<{ navigate: typeof mockNavigate } | undefined, []>(() => ({ navigate: mockNavigate }));
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -39,6 +40,7 @@ async function startScan(scan: ReturnType<typeof useScanQRCode>) {
 test('returns a scan once the modal closes without putting data in navigation state', async () => {
   const hook = renderHook(useScanQRCode);
   const { promise, name, params, id } = await startScan(hook.result.current);
+  expect(mockGetParent).toHaveBeenCalledWith('RootStack');
   expect(name).toBe('ScanQRCode');
   expect(params).toEqual({ requestId: id, showFileImportButton: true });
   expect(completeScanQRCode(id, 'secret', true)).toBe(true);
@@ -67,6 +69,14 @@ test('settles when the caller unmounts while the scanner is being opened', async
   hook.unmount();
   await expect(promise).resolves.toEqual({ status: 'cancelled' });
   expect(isScanRequestActive(id)).toBe(false);
+});
+
+test('reports unavailable when the root navigator is absent', async () => {
+  mockGetParent.mockReturnValueOnce(undefined);
+  const hook = renderHook(useScanQRCode);
+  await expect(hook.result.current()).resolves.toEqual({ status: 'unavailable' });
+  expect(mockNavigate).not.toHaveBeenCalled();
+  hook.unmount();
 });
 
 test('reports unavailable when navigation fails', async () => {

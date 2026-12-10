@@ -1,5 +1,8 @@
 import { useNavigation } from '@react-navigation/native';
 import { useCallback, useEffect, useRef } from 'react';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { DetailViewStackParamList } from '../navigation/DetailViewStackParamList';
+import { ROOT_NAVIGATOR_ID } from '../navigation/rootNavigatorId';
 
 export type ScanQRCodeResult = { status: 'scanned'; data: string; isBBQR: boolean } | { status: 'cancelled' | 'unavailable' | 'busy' };
 
@@ -111,6 +114,8 @@ export function useScanQRCode() {
     (options: { showFileImportButton?: boolean } = {}): Promise<ScanQRCodeResult> => {
       if (!mounted.current) return Promise.resolve({ status: 'unavailable' });
       if (activeRequest) return Promise.resolve({ status: 'busy' });
+      const rootNavigation = navigation.getParent<NativeStackNavigationProp<DetailViewStackParamList> | undefined>(ROOT_NAVIGATOR_ID);
+      if (!rootNavigation) return Promise.resolve({ status: 'unavailable' });
 
       return new Promise(resolve => {
         const request: Request = {
@@ -120,7 +125,7 @@ export function useScanQRCode() {
         };
         activeRequest = request;
         try {
-          navigation.navigate('ScanQRCode', { requestId: request.id, ...options });
+          rootNavigation.navigate('ScanQRCode', { requestId: request.id, ...options });
         } catch {
           settle(request, { status: 'unavailable' });
         }
