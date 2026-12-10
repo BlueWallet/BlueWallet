@@ -29,6 +29,7 @@
     "@types/bs58check": "^2.1.0",
     "@types/create-hash": "^1.2.2",
     "@types/jest": "^29.5.13",
+    "@types/pako": "2.0.4",
     "@types/react": "^19.2.0",
     "@types/react-test-renderer": "^19.1.0",
     "@types/wif": "^2.0.5",
