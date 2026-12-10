@@ -33,7 +33,7 @@ import {
 } from './navigation/navigationGuard';
 import { linking } from './navigation/linking';
 
-const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorScheme> }) => {
+export const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorScheme> }) => {
   const { wallets, walletsInitialized, saveToDisk } = useStorage();
   const { isBiometricUseEnabled } = useBiometrics();
 

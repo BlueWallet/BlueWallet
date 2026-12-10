@@ -39,3 +39,39 @@ describe('getCurrentWalletID', () => {
     expect(getCurrentWalletID()).toBeUndefined();
   });
 });
+
+test('finds the active wallet below a root scanner instead of stale route params', () => {
+  mockState({
+    index: 2,
+    routes: [
+      { name: 'DrawerRoot', state: { index: 0, routes: [{ name: 'WalletTransactions', params: { walletID: 'other' } }] } },
+      {
+        name: 'SendDetailsRoot',
+        params: { screen: 'SendDetails', params: { walletID: 'stale' } },
+        state: {
+          index: 1,
+          routes: [
+            { name: 'SendDetails', params: { walletID: 'first' } },
+            { name: 'SendDetails', params: { walletID: 'selected' } },
+            { name: 'SendDetails', params: { walletID: 'forward' } },
+          ],
+        },
+      },
+      { name: 'ScanQRCode', params: { requestId: 'request-1' } },
+    ],
+  });
+  expect(getCurrentWalletID()).toBe('selected');
+  jest.restoreAllMocks();
+});
+
+test('uses nested initial params when the covered navigator has not mounted', () => {
+  mockState({
+    index: 1,
+    routes: [
+      { name: 'SendDetailsRoot', params: { screen: 'SendDetails', params: { walletID: 'selected' } } },
+      { name: 'ScanQRCode', params: { requestId: 'request-1' } },
+    ],
+  });
+  expect(getCurrentWalletID()).toBe('selected');
+  jest.restoreAllMocks();
+});
