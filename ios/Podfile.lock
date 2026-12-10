@@ -2003,7 +2003,6 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - TSBackgroundFetch (~> 4.2)
     - Yoga
   - RNCAsyncStorage (2.2.0):
     - hermes-engine
@@ -2472,7 +2471,6 @@ PODS:
     - Yoga
   - SocketRocket (0.7.1):
     - ReactNativeDependencies
-  - TSBackgroundFetch (4.2.1)
   - Yoga (0.0.0):
     - React-Core-prebuilt
 
@@ -2609,7 +2607,6 @@ SPEC REPOS:
   trunk:
     - CocoaAsyncSocket
     - lottie-ios
-    - TSBackgroundFetch
 
 EXTERNAL SOURCES:
   boost:
@@ -2976,7 +2973,7 @@ SPEC CHECKSUMS:
   ReactNativeCameraKit: 828fb284226257b33c5cb3c2dec17f4a97dc88c9
   ReactNativeDependencies: a5164c3ebbe90d992022b5d9cbabbf770a6d7d05
   RealmJS: 1c37c6bdfe060f4caa0f9175aa0eedb962622ee1
-  RNBackgroundFetch: 98f16e9b2549fe34eff34ce3a97c68214b19d2d4
+  RNBackgroundFetch: 31851defe832a90795c5584c9807e67ce4258bf6
   RNCAsyncStorage: 9aad1f18e1b3d98690ae696b01bd984054108916
   RNCClipboard: bb66681a9db1a732ea041a46968699bb5e54ae55
   RNDefaultPreference: 8a089ee8ce829a66c5453e3c5434f0785499d1c3
@@ -2994,9 +2991,8 @@ SPEC CHECKSUMS:
   RNSVG: d7004dcd21be898e95fd7330f7dee305b2440906
   RNWorklets: 488806637a21eb17812a48dadca7cb8c698c8cfd
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
-  TSBackgroundFetch: 1aa0448c432ad1ba117df140e55d11aeedc814cd
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
-PODFILE CHECKSUM: de65c7927bcb12c344046459348feef39e9b2dda
+PODFILE CHECKSUM: 9e2e18a1649bb7778f66c1cbbdc97fe4413cfae3
 
 COCOAPODS: 1.17.0
