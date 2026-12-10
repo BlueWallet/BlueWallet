@@ -1,0 +1,13 @@
+diff --git a/node_modules/realm/binding/android/CMakeLists.txt b/node_modules/realm/binding/android/CMakeLists.txt
+--- a/node_modules/realm/binding/android/CMakeLists.txt
++++ b/node_modules/realm/binding/android/CMakeLists.txt
+@@ -27,5 +27,9 @@ set_target_properties(realm-js-android-binding PROPERTIES
+     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/src/main/jniLibs/${ANDROID_ABI}"
+ )
++# Match React Native's Folly configuration when including its C++ headers.
++include("${REACT_NATIVE_ROOT_DIR}/ReactAndroid/cmake-utils/folly-flags.cmake")
++target_compile_options(realm-js-android-binding PRIVATE ${folly_FLAGS})
++
+ set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
+ set(CMAKE_CXX_FLAGS_RELEASE "-DNDEBUG -Oz")
+ set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,max-page-size=16384")

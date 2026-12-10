@@ -174,7 +174,7 @@ const SignVerify = () => {
         <TextInput
           multiline
           textAlignVertical="top"
-          blurOnSubmit
+          submitBehavior="blurAndSubmit"
           placeholder={loc.addresses.sign_placeholder_address}
           placeholderTextColor="#81868e"
           value={address}
@@ -209,7 +209,7 @@ const SignVerify = () => {
         <TextInput
           multiline
           textAlignVertical="top"
-          blurOnSubmit
+          submitBehavior="blurAndSubmit"
           placeholder={loc.addresses.sign_placeholder_signature}
           placeholderTextColor="#81868e"
           value={signature}
