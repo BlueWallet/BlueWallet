@@ -12,6 +12,8 @@ import {
 } from '@arkade-os/sdk';
 import { ExpoIndexerProvider, ExpoOperatorProvider } from '@arkade-os/sdk/adapters/expo';
 import { RealmContractRepository, RealmWalletRepository } from '@arkade-os/sdk/repositories/realm';
+import { createLnurlClient } from '@arkade-os/lnurl-client';
+import { arkadeLnurl, lnurlRailLimits, type Receiver } from '@arkade-os/lnurl-client/arkade';
 import type Realm from 'realm';
 
 import BIP32Factory from 'bip32';
@@ -53,6 +55,10 @@ const EXECUTOR_URLS = {
 // SDK steps in itself at half of it. Same values as the canonical wallet.
 const EXECUTOR_PARAMS: DelegationOptions = { renewalWindow: 30 * 60, maxFee: 1_000 };
 
+// Issues this wallet's receive invoices: its solver pays into a covenant bound
+// to our Arkade address, so funds land as plain VTXOs even with the app closed.
+const LNURL_SERVER = 'https://lnurl.arkade.sh';
+
 const staticWalletCache: Record<string, Wallet> = {};
 const initInFlight: Map<string, Promise<Wallet>> = new Map();
 const boardingLock: Record<string, boolean> = {};
@@ -69,6 +75,8 @@ const LIGHTNING_UNAVAILABLE = 'Lightning is temporarily unavailable on Arkade wa
 
 /** display row built from SDK history / boarding utxos; see getTransactions() */
 type ArkTxRow = LightningTransaction & { txid: string; walletID: string };
+/** An invoice from the LNURL server, watched while the receive screen is open. */
+type LnurlInvoice = { row: ArkTxRow; verify?: string };
 
 export class LightningArkWallet extends LightningCustodianWallet {
   static readonly type = 'lightningArkWallet';
@@ -102,11 +110,15 @@ export class LightningArkWallet extends LightningCustodianWallet {
   private _transactionsHistory: ArkTransaction[] = [];
   private _privateKeyCache = '';
   private _boardingUtxos: ExtendedCoin[] = [];
+  private _lnurlReceiver: Promise<{ destinations: string; receiver: Receiver }> | undefined;
+  // Saved with the wallet until they expire, so a restart keeps their paid mark and the self-payment check.
+  private _lnurlInvoices: LnurlInvoice[] = [];
 
   constructor() {
     super();
     Object.defineProperty(this, '_wallet', { value: undefined, writable: true, enumerable: false, configurable: true });
     Object.defineProperty(this, '_namespaceCache', { value: undefined, writable: true, enumerable: false, configurable: true });
+    Object.defineProperty(this, '_lnurlReceiver', { value: undefined, writable: true, enumerable: false, configurable: true });
   }
 
   /**
@@ -115,8 +127,11 @@ export class LightningArkWallet extends LightningCustodianWallet {
    * with no schema, so they come back as stray enumerable properties and the
    * next `Object.assign` would write them straight back out. Runs on the live
    * wallet immediately before the clone; one save cycle and the blob is clean.
+   * Expired LNURL invoices are dropped here too.
    */
   prepareForSerialization(): void {
+    const now = Date.now() / 1000;
+    this._lnurlInvoices = this._lnurlInvoices.filter(({ row }) => (row.timestamp ?? 0) + (row.expire_time ?? 0) > now);
     for (const key of [
       '_swapHistory',
       '_limitMin',
@@ -250,6 +265,23 @@ export class LightningArkWallet extends LightningCustodianWallet {
     }
   }
 
+  /**
+   * Calls back when funds reach the wallet, whether a VTXO or a boarding coin, so a payment to the Lightning address
+   * (which creates no invoice here) can be seen as it lands. Returns the unsubscribe.
+   */
+  async subscribeToIncomingFunds(callback: () => void): Promise<() => void> {
+    if (!this._wallet) await this.init();
+    const stop = await this._wallet?.notifyIncomingFunds(funds => {
+      if (funds.type === 'utxo' ? funds.coins.length > 0 : funds.newVtxos.length > 0) callback();
+    });
+    return stop ?? (() => {});
+  }
+
+  isInvoiceGeneratedByWallet(paymentRequest: string) {
+    const normalized = paymentRequest.trim().toLowerCase();
+    return this._lnurlInvoices.some(({ row }) => row.payment_request?.trim().toLowerCase() === normalized);
+  }
+
   async generate(): Promise<void> {
     const buf = await randomBytes(16);
     this.secret = 'arkade://' + bip39.entropyToMnemonic(uint8ArrayToHex(buf));
@@ -277,10 +309,13 @@ export class LightningArkWallet extends LightningCustodianWallet {
    * 2. `_boardingUtxos` → "Pending refill" rows (boarding UTXO not yet swept),
    *    with a live timestamp.
    *
+   * With `includeUnpaidInvoices`, the LNURL invoices follow, for the receive
+   * screen's poll.
+   *
    * Stable row ids survive status transitions: `boarding-<txid>`,
    * `boarding-utxo-<txid>:<vout>`, `ark-<arkTxid|commitmentTxid>`.
    */
-  getTransactions(): (Transaction & LightningTransaction)[] {
+  getTransactions(includeUnpaidInvoices = false): (Transaction & LightningTransaction)[] {
     const walletID = this.getID();
     const ret: ArkTxRow[] = [];
 
@@ -347,6 +382,10 @@ export class LightningArkWallet extends LightningCustodianWallet {
       });
     }
 
+    // Pass 3 — LNURL invoices, for the receive-screen poll only: a paid one is
+    // already in history as the VTXO it delivered (pass 1).
+    if (includeUnpaidInvoices) ret.push(...this._lnurlInvoices.map(({ row }) => row));
+
     // rows carry only the lightning fields; callers treat them as the on-chain shape too
     return ret as (Transaction & LightningTransaction)[];
   }
@@ -386,6 +425,28 @@ export class LightningArkWallet extends LightningCustodianWallet {
     this.balance = balance.available + balance.recoverable;
   }
 
+  /** The LNURL server's Lightning bounds in sats, or null when it offers none or cannot be reached. */
+  async getReceiveLimits(): Promise<{ min: number; max: number } | null> {
+    try {
+      const receiver = await this._getLnurlReceiver();
+      return lnurlRailLimits(await receiver.payRequest()).find(rail => rail.type === 'lightning') ?? null;
+    } catch (e) {
+      console.log('[ARK] LNURL receive limits failed:', errorMessage(e));
+      return null;
+    }
+  }
+
+  /** One address to receive over Arkade or Lightning: the `user@domain` name, absent while naming fails, and its LNURL for a QR. */
+  async getUnifiedAddress(): Promise<{ lightningAddress?: string; lnurl: string } | undefined> {
+    try {
+      const { lightningAddress, lnurl } = await this._getLnurlReceiver();
+      return { lightningAddress, lnurl };
+    } catch (e) {
+      console.log('[ARK] Unified address unavailable:', errorMessage(e));
+      return undefined;
+    }
+  }
+
   async payInvoice(invoice: string, freeAmount: number = 0) {
     if (!this._wallet) await this.init();
     if (!this._wallet) throw new Error('Arkade wallet not initialized');
@@ -400,12 +461,93 @@ export class LightningArkWallet extends LightningCustodianWallet {
   }
 
   async getUserInvoices(): Promise<LightningTransaction[]> {
-    return [];
+    await this.fetchTransactions();
+    await this._refreshLnurlInvoices();
+    const txs = this.getTransactions(true);
+    return txs.filter(tx => tx.value! > 0);
   }
 
-  async addInvoice(): Promise<string> {
-    throw new Error(LIGHTNING_UNAVAILABLE);
+  /**
+   * Our receiver, bound to our Arkade and boarding addresses. The key owns it, so a restore finds it
+   * again; `refresh` re-binds it if either address rotated. It is claimed nameless, then named in
+   * place with a server-picked name; naming is best-effort, so a refusal leaves receive working
+   * without a Lightning address until the next launch retries it.
+   */
+  private _getLnurlReceiver(): Promise<Receiver> {
+    // Chained so concurrent callers share one claim; an operator signer change rotates both addresses, so a new pair re-binds.
+    const previous = this._lnurlReceiver;
+    const current = (async () => {
+      if (!this._wallet) await this.init();
+      const wallet = this._wallet;
+      if (!wallet) throw new Error('Arkade wallet not initialized');
+      const arkadeAddress = await wallet.getAddress();
+      const boardingAddress = await wallet.getBoardingAddress();
+      const destinations = `${arkadeAddress} ${boardingAddress}`;
+      const held = await previous?.catch(() => undefined);
+      if (held?.destinations === destinations) return held;
+      const lnurl = arkadeLnurl({ identity: wallet.identity, arkadeAddress, boardingAddress, baseUrl: LNURL_SERVER });
+      const owned = (await lnurl.owned({ refresh: true })) ?? (await lnurl.claim({ nameless: true }));
+      if (owned.lightningAddress) return { destinations, receiver: owned };
+      const receiver = await owned.upgrade().catch((e: unknown) => {
+        console.log('[ARK] Lightning address naming failed:', errorMessage(e));
+        return owned;
+      });
+      return { destinations, receiver };
+    })();
+    this._lnurlReceiver = current;
+    current.catch(() => {
+      if (this._lnurlReceiver === current) this._lnurlReceiver = undefined;
+    });
+    return current.then(({ receiver }) => receiver);
   }
+
+  async addInvoice(amt: number, memo: string) {
+    const payRequest = await (await this._getLnurlReceiver()).payRequest();
+    const option = payRequest.paymentOptions?.find(o => o.type === 'lightning' && o.available !== false);
+    if (payRequest.paymentOptions && !option) throw new Error('Lightning receive is unavailable right now');
+
+    const answer = await createLnurlClient().requestInvoice(payRequest, { amountSat: amt, paymentOption: option?.id });
+    if (answer.kind !== 'bolt11') throw new Error('LNURL server did not return a Lightning invoice');
+
+    const { payment_hash, expiry } = this.decodeInvoice(answer.pr);
+    this._lnurlInvoices.push({
+      verify: answer.verify,
+      row: {
+        txid: `lnurl-${payment_hash}`,
+        type: 'user_invoice',
+        walletID: this.getID(),
+        description: memo,
+        memo,
+        value: amt,
+        amt,
+        timestamp: Math.floor(Date.now() / 1000),
+        ispaid: false,
+        payment_hash,
+        payment_request: answer.pr,
+        expire_time: expiry || 3600,
+      },
+    });
+    return answer.pr;
+  }
+
+  private async _refreshLnurlInvoices(): Promise<void> {
+    const now = Date.now() / 1000;
+    const pending = this._lnurlInvoices.filter(({ row }) => !row.ispaid && (row.timestamp ?? 0) + (row.expire_time ?? 0) > now);
+    await Promise.all(
+      pending.map(async ({ row, verify }) => {
+        if (!verify || !row.payment_request) return;
+        try {
+          // Resolves only when settled; a timeout of 0 makes this a single look.
+          const status = await createLnurlClient().pollVerify(verify, { timeoutMs: 0, expect: { pr: row.payment_request } });
+          row.ispaid = true;
+          if (status.kind === 'bolt11') row.payment_preimage = status.preimage ?? undefined;
+        } catch {
+          // Not settled yet, or the server cannot say: the next poll asks again.
+        }
+      }),
+    );
+  }
+
 
   async getArkAddress(): Promise<string> {
     if (!this._wallet) await this.init();
@@ -444,10 +586,6 @@ export class LightningArkWallet extends LightningCustodianWallet {
 
   async authorize() {
     // nop
-  }
-
-  isInvoiceGeneratedByWallet() {
-    return false;
   }
 
   async createAccount() {
@@ -558,6 +696,8 @@ export class LightningArkWallet extends LightningCustodianWallet {
     const cachedWallet = staticWalletCache[namespace];
 
     this._wallet = undefined;
+    this._lnurlReceiver = undefined;
+    this._lnurlInvoices = [];
     delete staticWalletCache[namespace];
     initInFlight.delete(namespace);
 

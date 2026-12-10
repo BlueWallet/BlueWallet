@@ -1,10 +1,14 @@
 import assert from 'assert';
 
+import { ArkAddress } from '@arkade-os/sdk';
+import bolt11 from 'bolt11';
+import { sha256 } from '@noble/hashes/sha256';
 import { ArkRealmSchemas, ARK_REALM_SCHEMA_VERSION } from '@arkade-os/sdk/repositories/realm';
 
 import { LightningArkWallet, __testing__ as walletTesting } from '../../class/wallets/lightning-ark-wallet.ts';
 import { hexToUint8Array } from '../../blue_modules/uint8array-extras/index';
 import { resetArkadeTestState } from '../helpers/arkadeMocks';
+import Lnurl from '../../class/lnurl';
 import { SENDER, storedChainSwap, storedReceive, storedSend } from '../helpers/strandedSend';
 
 const TEST_MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
@@ -382,14 +386,6 @@ describe('LightningArkWallet — payments without Lightning', () => {
     assert.strictEqual(fakeWallet.send.mock.calls.length, 0);
   });
 
-  it('addInvoice refuses', async () => {
-    await assert.rejects(() => w.addInvoice(), /Lightning is temporarily unavailable/);
-  });
-
-  it('has no invoices of its own', async () => {
-    assert.deepStrictEqual(await w.getUserInvoices(), []);
-    assert.strictEqual(w.isInvoiceGeneratedByWallet(), false);
-  });
 });
 
 describe('LightningArkWallet — fetchBalance (headline excludes boarding)', () => {
@@ -536,5 +532,298 @@ describe('LightningArkWallet — refill address', () => {
     assert.deepStrictEqual(w.refill_addressess, ['bc1pdelegated', 'bc1pown']);
     assert.strictEqual(await w.getAddressAsync(), 'bc1pdelegated');
     assert.ok(w.weOwnAddress('bc1pown'));
+  });
+});
+
+describe('LightningArkWallet LNURL receive', () => {
+  const ARK_ADDRESS = new ArkAddress(new Uint8Array(32).fill(2), new Uint8Array(32).fill(3), 'ark').encode();
+  const BOARDING_ADDRESS = 'bc1pboardingaddress';
+  const DOMAIN = 'lnurl.arkade.sh';
+  const PREIMAGE = 'ab'.repeat(32);
+  const named = (username: string, extra: Record<string, unknown> = {}) => ({
+    username,
+    handle: username,
+    lightningAddress: `${username}@${DOMAIN}`,
+    domain: DOMAIN,
+    status: 'active',
+    nameless: false,
+    sessionLnurl: null,
+    ...extra,
+  });
+  const nameless = () => ({
+    ...named('sid', { username: null, lightningAddress: null, nameless: true }),
+    sessionLnurl: `https://${DOMAIN}/lnurl/sid`,
+  });
+  const makeInvoice = (timestamp = Math.floor(Date.now() / 1000)) =>
+    bolt11.sign(
+      bolt11.encode({
+        network: { bech32: 'bc', pubKeyHash: 0, scriptHash: 5, validWitnessVersions: [0, 1] },
+        satoshis: 1000,
+        timestamp,
+        tags: [
+          { tagName: 'payment_hash', data: Buffer.from(sha256(Buffer.from(PREIMAGE, 'hex'))).toString('hex') },
+          { tagName: 'description', data: 'lnurl' },
+          { tagName: 'expire_time', data: 600 },
+        ],
+      }),
+      '11'.repeat(32),
+    ).paymentRequest!;
+
+  const originalFetch = global.fetch;
+  let w: LightningArkWallet;
+  let send: jest.Mock;
+  let server: {
+    addresses: any[];
+    paymentOptions: any[] | undefined;
+    invoice: string;
+    destination: string | undefined;
+    verify: Record<string, unknown>;
+    down: boolean;
+    namingRefused: boolean;
+    calls: { method: string; url: string; body?: any }[];
+  };
+
+  const payRequest = () => ({
+    tag: 'payRequest',
+    callback: 'https://lnurl.arkade.sh/lnurl/session-id/callback',
+    minSendable: 1000,
+    maxSendable: 100000000,
+    metadata: '[["text/plain","lnurl"]]',
+    commentAllowed: 10,
+    paymentOptions: server.paymentOptions,
+  });
+
+  beforeEach(() => {
+    server = {
+      addresses: [],
+      paymentOptions: [
+        { id: 'arkade', type: 'arkade', minSendable: 1000, maxSendable: 200000000 },
+        { id: 'offline-swap', type: 'lightning', minSendable: 500000, maxSendable: 50000000 },
+      ],
+      invoice: makeInvoice(),
+      destination: undefined,
+      verify: { status: 'OK', settled: false, preimage: null },
+      down: false,
+      namingRefused: false,
+      calls: [],
+    };
+    global.fetch = jest.fn(async (input: any, init: any) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      server.calls.push({ method, url, body: init?.body && JSON.parse(init.body) });
+      if (server.down) throw new TypeError('Network request failed');
+      const { pathname } = new URL(url);
+      let body: unknown;
+      if (pathname === '/lnurl/address' && method === 'GET') body = server.addresses;
+      else if (pathname === '/lnurl/address') body = JSON.parse(init.body).nameless ? nameless() : named('merry-comet');
+      else if (pathname.endsWith('/arkade')) body = {};
+      else if (method === 'PATCH' && server.namingRefused)
+        return new Response(JSON.stringify({ error: 'no names available' }), { status: 409 });
+      else if (method === 'PATCH') body = named('quiet-marlin', { sessionLnurl: `https://${DOMAIN}/lnurl/sid` });
+      else if (pathname.endsWith('/callback')) {
+        body = server.destination
+          ? { paymentOption: 'arkade', paymentDestination: server.destination }
+          : { pr: server.invoice, routes: [], verify: 'https://lnurl.arkade.sh/verify/1' };
+      } else if (pathname === '/verify/1') body = { ...server.verify, pr: server.invoice };
+      else body = payRequest();
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as any;
+
+    w = new LightningArkWallet();
+    w.setSecret('arkade://' + TEST_MNEMONIC);
+    send = jest.fn(async () => 'txid');
+    (w as any)._wallet = {
+      identity: w._getIdentity(),
+      getAddress: async () => ARK_ADDRESS,
+      getBoardingAddress: async () => BOARDING_ADDRESS,
+      send,
+    };
+    jest.spyOn(w, 'fetchTransactions').mockResolvedValue(undefined as any);
+  });
+
+  const claimPublicKey = async () => Buffer.from(await w._getIdentity().compressedPublicKey()).toString('hex');
+  const claims = () => server.calls.filter(c => c.method === 'POST' && c.url.endsWith('/lnurl/address'));
+  const lightningAddress = async () => (await w.getUnifiedAddress())?.lightningAddress;
+  // The session LNURL a nameless claim serves, which naming keeps: the QR stays the same once a name lands
+  const assertSessionLnurl = (lnurl: string | undefined) => {
+    assert.match(lnurl ?? '', /^LNURL1[02-9AC-HJ-NP-Z]+$/);
+    assert.match(String(Lnurl.getUrlFromLnurl(lnurl!)), new RegExp(`^https://${DOMAIN}/lnurl/[0-9a-f]{32}$`));
+  };
+  const binds = () => server.calls.filter(c => c.url.endsWith('/arkade'));
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
+  });
+
+  it('claims a receiver bound to the Arkade address and the boarding address once, names it in place, and asks for the Lightning rail', async () => {
+    const first = await w.addInvoice(1000, 'coffee');
+    await w.addInvoice(1000, 'tea');
+
+    assert.strictEqual(first, server.invoice);
+    const unified = await w.getUnifiedAddress();
+    assert.strictEqual(unified?.lightningAddress, `quiet-marlin@${DOMAIN}`);
+    assertSessionLnurl(unified?.lnurl);
+    assert.strictEqual(claims().length, 1);
+    assert.strictEqual(claims()[0].body.nameless, true);
+    assert.strictEqual(server.calls.filter(c => c.method === 'PATCH').length, 1);
+    assert.strictEqual(binds().length, 1);
+    assert.ok(binds()[0].url.endsWith('/lnurl/address/sid/arkade'));
+    assert.strictEqual(binds()[0].body.arkadeAddress, ARK_ADDRESS);
+    assert.strictEqual(binds()[0].body.boardingAddress, BOARDING_ADDRESS);
+    const callback = server.calls.find(c => c.url.includes('/callback'));
+    assert.ok(callback?.url.includes('paymentOption=offline-swap'));
+    assert.ok(callback?.url.includes('amount=1000000'));
+  });
+
+  it('adopts the address it already owns, re-binding it when the boarding address moved', async () => {
+    const bound = { arkadeAddress: ARK_ADDRESS, claimPublicKey: await claimPublicKey(), createdAt: 0 };
+    server.addresses = [named('merry-comet', { ...bound, boardingAddress: 'bc1pold' })];
+
+    const unified = await w.getUnifiedAddress();
+    assert.strictEqual(unified?.lightningAddress, `merry-comet@${DOMAIN}`);
+    // named before session LNURLs existed: its QR is the .well-known one
+    assert.strictEqual(Lnurl.getUrlFromLnurl(unified!.lnurl), `https://${DOMAIN}/.well-known/lnurlp/merry-comet`);
+    assert.strictEqual(claims().length, 0);
+    assert.strictEqual(binds().length, 1);
+    assert.strictEqual(binds()[0].body.boardingAddress, BOARDING_ADDRESS);
+  });
+
+  it('names a nameless receiver from an earlier build in place instead of claiming another', async () => {
+    server.addresses = [nameless()];
+
+    assert.strictEqual(await lightningAddress(), `quiet-marlin@${DOMAIN}`);
+    assert.strictEqual(claims().length, 0);
+    const upgrade = server.calls.find(c => c.method === 'PATCH');
+    assert.ok(upgrade?.url.includes('/lnurl/address/sid'));
+    assert.deepStrictEqual(upgrade?.body, {});
+  });
+
+  it('keeps receiving, and its LNURL, without a Lightning address when the server refuses a name', async () => {
+    server.namingRefused = true;
+    assert.strictEqual(await w.addInvoice(1000, ''), server.invoice);
+    assert.strictEqual((await w.getReceiveLimits())?.min, 500);
+    const unified = await w.getUnifiedAddress();
+    assert.strictEqual(unified?.lightningAddress, undefined);
+    assertSessionLnurl(unified?.lnurl);
+    assert.strictEqual(claims().length, 1);
+  });
+
+  it('claims once when the receive screen asks for the address and the limits together', async () => {
+    await Promise.all([w.getUnifiedAddress(), w.getReceiveLimits()]);
+    assert.strictEqual(claims().length, 1);
+  });
+
+  it('re-binds the address when the Arkade address rotates mid-session', async () => {
+    assert.strictEqual(await lightningAddress(), `quiet-marlin@${DOMAIN}`);
+    const bound = { arkadeAddress: ARK_ADDRESS, claimPublicKey: await claimPublicKey(), boardingAddress: BOARDING_ADDRESS, createdAt: 0 };
+    server.addresses = [named('merry-comet', bound)];
+    const rotated = new ArkAddress(new Uint8Array(32).fill(2), new Uint8Array(32).fill(4), 'ark').encode();
+    (w as any)._wallet.getAddress = async () => rotated;
+
+    assert.strictEqual(await lightningAddress(), `merry-comet@${DOMAIN}`);
+    assert.strictEqual(claims().length, 1);
+    assert.strictEqual(binds().length, 2);
+    assert.strictEqual(binds()[1].body.arkadeAddress, rotated);
+  });
+
+  it('refuses when the server offers no Lightning rail', async () => {
+    server.paymentOptions = [{ id: 'arkade', type: 'arkade' }];
+    await assert.rejects(() => w.addInvoice(1000, ''), /unavailable/);
+    assert.strictEqual(await w.getReceiveLimits(), null);
+  });
+
+  it('retries the claim after a failure rather than caching it', async () => {
+    server.down = true;
+    await assert.rejects(() => w.addInvoice(1000, ''));
+    assert.strictEqual(await w.getReceiveLimits(), null);
+
+    server.down = false;
+    assert.strictEqual(await w.addInvoice(1000, ''), server.invoice);
+  });
+
+  it("reads the Lightning rail's bounds in sats", async () => {
+    const limits = await w.getReceiveLimits();
+    assert.strictEqual(limits?.min, 500);
+    assert.strictEqual(limits?.max, 50000);
+  });
+
+  it('shows the invoice to the receive poll only, and marks it paid once verify proves it', async () => {
+    const invoice = await w.addInvoice(1000, 'coffee');
+
+    let [row] = await w.getUserInvoices();
+    assert.strictEqual(row.payment_request, invoice);
+    assert.strictEqual(row.ispaid, false);
+    assert.strictEqual(row.amt, 1000);
+    assert.strictEqual(w.isInvoiceGeneratedByWallet(invoice), true);
+    assert.strictEqual(w.getTransactions().length, 0, 'history shows the VTXO, not the invoice');
+
+    // A preimage that does not hash to the invoice is not settlement.
+    server.verify = { status: 'OK', settled: true, preimage: 'cd'.repeat(32) };
+    [row] = await w.getUserInvoices();
+    assert.strictEqual(row.ispaid, false);
+
+    server.verify = { status: 'OK', settled: true, preimage: PREIMAGE };
+    [row] = await w.getUserInvoices();
+    assert.strictEqual(row.ispaid, true);
+    assert.strictEqual(row.payment_preimage, PREIMAGE);
+
+    const asked = server.calls.length;
+    await w.getUserInvoices();
+    assert.strictEqual(server.calls.length, asked, 'a paid invoice is not asked about again');
+  });
+
+  it('stops asking about an expired invoice', async () => {
+    await w.addInvoice(1000, '');
+    jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 601_000);
+
+    const asked = server.calls.length;
+    const [row] = await w.getUserInvoices();
+    assert.strictEqual(server.calls.length, asked);
+    assert.strictEqual(row.ispaid, false);
+  });
+
+  it('saves unexpired LNURL invoices with the wallet, so a restart keeps the self-payment check', async () => {
+    const pr = await w.addInvoice(1000, '');
+    (w as any)._lnurlInvoices.push({ verify: '', row: { payment_request: 'lnbc1expired', timestamp: 1, expire_time: 1 } });
+    w.prepareForSerialization();
+    const saved = JSON.stringify(w);
+    assert.strictEqual('_lnurlReceiver' in JSON.parse(saved), false);
+
+    const restored = LightningArkWallet.fromJson(saved);
+    assert.ok(restored.isInvoiceGeneratedByWallet(pr));
+    assert.ok(!restored.isInvoiceGeneratedByWallet('lnbc1expired'), 'expired invoices are dropped before saving');
+  });
+});
+
+describe('LightningArkWallet — subscribeToIncomingFunds', () => {
+  const subscribe = async (...events: object[]) => {
+    const w = new LightningArkWallet();
+    const stop = jest.fn();
+    (w as any)._wallet = {
+      notifyIncomingFunds: async (cb: (funds: object) => void) => {
+        events.forEach(cb);
+        return stop;
+      },
+    };
+    const callback = jest.fn();
+    const unsubscribe = await w.subscribeToIncomingFunds(callback);
+    return { callback, unsubscribe, stop };
+  };
+
+  it('fires for received VTXOs and boarding coins', async () => {
+    const { callback } = await subscribe({ type: 'vtxo', newVtxos: [{}], spentVtxos: [] }, { type: 'utxo', coins: [{}] });
+    assert.strictEqual(callback.mock.calls.length, 2);
+  });
+
+  it('stays quiet when nothing was received', async () => {
+    const { callback } = await subscribe({ type: 'vtxo', newVtxos: [], spentVtxos: [{}] }, { type: 'utxo', coins: [] });
+    assert.strictEqual(callback.mock.calls.length, 0);
+  });
+
+  it('hands back the SDK unsubscribe', async () => {
+    const { unsubscribe, stop } = await subscribe();
+    unsubscribe();
+    assert.strictEqual(stop.mock.calls.length, 1);
   });
 });

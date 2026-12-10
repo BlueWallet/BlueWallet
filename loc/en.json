@@ -62,7 +62,10 @@
     "refill_external": "Refill with External Wallet",
     "refill_lnd_balance": "Refill Lightning Wallet Balance",
     "sameWalletAsInvoiceError": "You cannot pay an invoice with the same wallet used to create it.",
-    "title": "Manage Funds"
+    "title": "Manage Funds",
+    "receiveUnavailable": "Lightning receive is unavailable right now. Try again later.",
+    "receiveLimits": "Receivable between {min} and {max} sats",
+    "unifiedAddress": "Unified address"
   },
   "lndViewInvoice": {
     "additional_info": "Additional Information",

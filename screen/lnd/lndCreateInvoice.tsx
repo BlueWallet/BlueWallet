@@ -11,6 +11,7 @@ import {
   TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import Icon from '../../components/Icon';
@@ -20,6 +21,9 @@ import Lnurl from '../../class/lnurl';
 import presentAlert from '../../components/Alert';
 import * as AmountInput from '../../components/AmountInput';
 import Button from '../../components/Button';
+import CopyTextToClipboard from '../../components/CopyTextToClipboard';
+import QRCode from '../../components/QRCode';
+import Share from 'react-native-share';
 import { useTheme } from '../../components/themes';
 import { presentWalletExportReminder } from '../../helpers/presentWalletExportReminder';
 import loc, { formatBalance, formatBalancePlain, formatBalanceWithoutSuffix } from '../../loc';
@@ -37,11 +41,11 @@ import type { TWallet } from '../../class/wallets/types';
 import { errorMessage } from '../../helpers/errorMessage';
 
 const LNDCreateInvoice = () => {
-  const { wallets, saveToDisk } = useStorage();
+  const { wallets, saveToDisk, fetchAndSaveWalletTransactions } = useStorage();
   const { uri, walletID } = useRoute<RouteProp<LNDStackParamsList, 'LNDCreateInvoice'>>().params;
   const wallet = useRef(wallets.find(item => item.getID() === walletID));
   const { colors } = useTheme();
-  const { navigate, goBack, setParams } = useNavigation();
+  const { navigate, goBack, setParams, isFocused } = useNavigation();
   const [unit, setUnit] = useState(wallet.current?.getPreferredBalanceUnit() || BitcoinUnit.BTC);
   const [amount, setAmount] = useState<string>();
   const { direction } = useLocale();
@@ -49,6 +53,13 @@ const LNDCreateInvoice = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [description, setDescription] = useState('');
   const [lnurlParams, setLNURLParams] = useState<{ k1: string; callback: string; fixed: boolean; min: number; max: number }>();
+  // Receive bounds from the discovered card (never from a constant). A
+  // disabled side (null) means the flow is unavailable — hide it and say
+  // why, not "amount out of range".
+  const [receiveLimits, setReceiveLimits] = useState<{ min: number; max: number } | null | undefined>(undefined);
+  const [unifiedAddress, setUnifiedAddress] = useState<{ lightningAddress?: string; lnurl: string }>();
+  const { height } = useWindowDimensions();
+  const isArk = wallet.current instanceof LightningArkWallet;
 
   const styleHooks = StyleSheet.create({
     scanRoot: {
@@ -178,10 +189,30 @@ const LNDCreateInvoice = () => {
   useEffect(() => {
     const showSubscription = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', _keyboardDidShow);
     const hideSubscription = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', _keyboardDidHide);
+    let cancelled = false;
+    let stopWatching: (() => void) | undefined;
+    if (wallet.current instanceof LightningArkWallet) {
+      wallet.current.getReceiveLimits().then(limits => !cancelled && setReceiveLimits(limits));
+      wallet.current.getUnifiedAddress().then(address => !cancelled && setUnifiedAddress(address));
+      // A payment to the Unified address creates no invoice to poll, so watch the wallet itself
+      wallet.current
+        .subscribeToIncomingFunds(() => {
+          // once an invoice is created this screen sits under its view, which watches its own payment
+          if (!isFocused()) return;
+          triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
+          fetchAndSaveWalletTransactions(walletID);
+          goBack();
+        })
+        .then(stop => (cancelled ? stop() : (stopWatching = stop)))
+        .catch(error => console.log('[ARK] incoming funds watch failed:', errorMessage(error)));
+    }
     return () => {
+      cancelled = true;
+      stopWatching?.();
       showSubscription.remove();
       hideSubscription.remove();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const renderReceiveDetails = async () => {
@@ -274,6 +305,28 @@ const LNDCreateInvoice = () => {
 
       assert(wallet.current instanceof LightningArkWallet || wallet.current instanceof LightningCustodianWallet);
 
+      // LNURL server bounds pre-check (Ark only): addInvoice() enforces the same,
+      // but the screen owes a disabled-side message rather than a range error.
+      if (wallet.current instanceof LightningArkWallet && !lnurlParams) {
+        const limits = await wallet.current.getReceiveLimits();
+        if (!limits) {
+          triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+          presentAlert({ message: loc.lnd.receiveUnavailable });
+          setIsLoading(false);
+          return;
+        }
+        if (+invoiceAmount < limits.min || +invoiceAmount > limits.max) {
+          const text =
+            +invoiceAmount < limits.min
+              ? loc.formatString(loc.receive.minSats, { min: limits.min })
+              : loc.formatString(loc.receive.maxSats, { max: limits.max });
+          triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+          presentAlert({ message: text });
+          setIsLoading(false);
+          return;
+        }
+      }
+
       const invoiceRequest = await wallet.current.addInvoice(+invoiceAmount, description);
       triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
 
@@ -327,6 +380,45 @@ const LNDCreateInvoice = () => {
           <Button disabled={!(amount && +amount > 0)} onPress={createInvoice} title={loc.send.details_create} />
         )}
       </View>
+    );
+  };
+
+  const renderReceiveLimitsHint = () => {
+    if (!(wallet.current instanceof LightningArkWallet) || lnurlParams) return null;
+    if (receiveLimits === undefined) return null;
+    if (receiveLimits === null) return <Text style={styles.limitsHint}>{loc.lnd.receiveUnavailable}</Text>;
+    return (
+      <Text style={styles.limitsHint}>{loc.formatString(loc.lnd.receiveLimits, { min: receiveLimits.min, max: receiveLimits.max })}</Text>
+    );
+  };
+
+  const renderUnifiedAddress = () => {
+    if (!unifiedAddress || lnurlParams) return null;
+    // Without a name, the LNURL itself is what can be copied and shared
+    const address = unifiedAddress.lightningAddress ?? unifiedAddress.lnurl;
+    const qrSize = Math.round(height / 4);
+    return (
+      <>
+        {/* The screen does not scroll: the QR gives way to the keyboard so the amount and the Create button stay visible */}
+        {renderWalletSelectionButtonHidden ? null : (
+          <View style={styles.unifiedAddressQR}>
+            <QRCode value={`LIGHTNING:${unifiedAddress.lnurl}`} size={qrSize} logoSize={qrSize / 4} />
+          </View>
+        )}
+        <Text style={styles.limitsHint}>{loc.lnd.unifiedAddress}</Text>
+        <View style={styles.unifiedAddressRow}>
+          <View style={styles.unifiedAddressText}>
+            <CopyTextToClipboard text={address} truncated={!unifiedAddress.lightningAddress} style={styles.unifiedAddress} selectable />
+          </View>
+          <TouchableOpacity
+            onPress={() => Share.open({ message: address }).catch(error => console.log(error))}
+            accessibilityRole="button"
+            accessibilityLabel={loc.receive.details_share}
+          >
+            <Icon name="share-alternative" type="entypo" size={18} color="#81868e" />
+          </TouchableOpacity>
+        </View>
+      </>
     );
   };
 
@@ -406,21 +498,30 @@ const LNDCreateInvoice = () => {
             unit={unit}
             inputAccessoryViewID={DismissKeyboardInputAccessoryViewID}
           />
-          <View style={[styles.fiat, styleHooks.fiat]}>
-            <TextInput
-              onChangeText={setDescription}
-              placeholder={loc.receive.details_label}
-              value={description}
-              numberOfLines={1}
-              placeholderTextColor="#81868e"
-              style={styles.fiat2}
-              editable={!isLoading}
-              onSubmitEditing={Keyboard.dismiss}
-              inputAccessoryViewID={DismissKeyboardInputAccessoryViewID}
-            />
-            {lnurlParams ? null : renderScanClickable()}
-          </View>
+          {/* The Arkade invoice comes from the LNURL server with its own description */}
+          {isArk ? (
+            lnurlParams ? null : (
+              <View style={styles.scanAlone}>{renderScanClickable()}</View>
+            )
+          ) : (
+            <View style={[styles.fiat, styleHooks.fiat]}>
+              <TextInput
+                onChangeText={setDescription}
+                placeholder={loc.receive.details_label}
+                value={description}
+                numberOfLines={1}
+                placeholderTextColor="#81868e"
+                style={styles.fiat2}
+                editable={!isLoading}
+                onSubmitEditing={Keyboard.dismiss}
+                inputAccessoryViewID={DismissKeyboardInputAccessoryViewID}
+              />
+              {lnurlParams ? null : renderScanClickable()}
+            </View>
+          )}
           <DismissKeyboardInputAccessory />
+          {renderReceiveLimitsHint()}
+          {renderUnifiedAddress()}
           {renderCreateButton()}
         </View>
         {renderWalletSelectionButton()}
@@ -511,6 +612,37 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 19,
     color: '#81868e',
+  },
+  scanAlone: {
+    alignItems: 'center',
+    marginVertical: 8,
+  },
+  limitsHint: {
+    marginHorizontal: 20,
+    marginTop: 8,
+    fontSize: 13,
+    color: '#81868e',
+    textAlign: 'center',
+  },
+  unifiedAddressQR: {
+    alignItems: 'center',
+    marginTop: 16,
+  },
+  unifiedAddressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginHorizontal: 20,
+    marginTop: 4,
+  },
+  unifiedAddressText: {
+    flexShrink: 1,
+  },
+  unifiedAddress: {
+    marginRight: 8,
+    fontSize: 15,
+    color: '#81868e',
+    textAlign: 'center',
   },
 });
 
