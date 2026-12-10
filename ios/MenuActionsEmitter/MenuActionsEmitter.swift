@@ -47,13 +47,13 @@ final class MenuActionsController: NSObject {
         menuTitles[action] ?? fallback
     }
 
-    @objc func presentShare(urlString: String, message: String, title: String) {
-        guard let url = URL(string: urlString),
+    @objc func presentShare(urlString: String, message: String, title: String, completion: @escaping (Bool) -> Void) {
+        guard let url = URL(string: urlString), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
               let rootViewController = UIApplication.shared.connectedScenes
                 .compactMap({ $0 as? UIWindowScene })
                 .flatMap(\.windows)
                 .first(where: \.isKeyWindow)?
-                .rootViewController else { return }
+                .rootViewController else { completion(false); return }
 
         let configuration = UIActivityItemsConfiguration(objects: [url as NSURL, message as NSString])
         let activityViewController = UIActivityViewController(activityItemsConfiguration: configuration)
@@ -63,12 +63,13 @@ final class MenuActionsController: NSObject {
         while let presented = presenter.presentedViewController {
             presenter = presented
         }
+        guard !(presenter is UIActivityViewController), presenter.viewIfLoaded?.window != nil, !presenter.isBeingDismissed else { completion(false); return }
         if let popover = activityViewController.popoverPresentationController {
             popover.sourceView = presenter.view
             popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
             popover.permittedArrowDirections = []
         }
-        presenter.present(activityViewController, animated: true)
+        presenter.present(activityViewController, animated: true) { completion(true) }
     }
 
     @objc func setRecentItems(_ itemsJSON: String) {

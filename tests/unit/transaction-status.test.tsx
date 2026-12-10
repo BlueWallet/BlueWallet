@@ -5,7 +5,7 @@ import { _setSkipUpdateExchangeRate } from '../../blue_modules/currency';
 import TransactionStatus from '../../screen/transactions/TransactionStatus';
 
 const mockUseScreenMenuActions = jest.fn();
-const mockPresentShare = jest.fn();
+const mockPresentShare = jest.fn((..._args: unknown[]) => Promise.resolve());
 jest.mock('../../hooks/useScreenMenuActions', () => ({
   __esModule: true,
   default: (...args: unknown[]) => mockUseScreenMenuActions(...args),
@@ -192,6 +192,7 @@ jest.mock('../../loc', () => ({
       details_to: 'To',
       details_from: 'From',
       txid: 'txid',
+      details_copy_txid: 'Copy Transaction ID',
       details_received: 'received',
       details_sent: 'sent',
       details_inputs: 'inputs',
@@ -503,7 +504,7 @@ describe('TransactionStatus regression', () => {
     });
 
     mockUseScreenMenuActions.mock.lastCall?.[0].shareTransaction();
-    expect(mockPresentShare).toHaveBeenCalledWith('https://block.explorer/tx/mock-tx', 'txid: mock-tx', 'Share Transaction');
+    expect(mockPresentShare).toHaveBeenCalledWith('https://block.explorer/tx/mock-tx', 'Copy Transaction ID: mock-tx', 'Share Transaction');
   });
 
   it('removes fee-bump and cancel commands when a pending transaction becomes confirmed', async () => {

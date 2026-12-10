@@ -1,7 +1,7 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { lazy } from 'react';
 
-import navigationStyle, { CloseButtonPosition } from '../components/navigationStyle';
+import navigationStyle, { CloseButtonPosition, nestedScannerPresentation } from '../components/navigationStyle';
 import { useTheme } from '../components/themes';
 import loc from '../loc';
 import { withLazySuspense } from './LazyLoadingIndicator';
@@ -37,7 +37,7 @@ const ScanLNDInvoiceRoot = () => {
           statusBarStyle: 'light',
           closeButtonPosition: CloseButtonPosition.Right,
         })(theme)}
-        initialParams={{ uri: undefined, walletID: undefined }}
+        initialParams={{ uri: undefined }}
       />
       <Stack.Screen
         name="SelectWallet"
@@ -71,7 +71,7 @@ const ScanLNDInvoiceRoot = () => {
         options={navigationStyle({
           headerShown: false,
           statusBarHidden: true,
-          presentation: 'fullScreenModal',
+          presentation: nestedScannerPresentation,
           headerShadowVisible: false,
         })(theme)}
       />

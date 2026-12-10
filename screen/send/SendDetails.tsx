@@ -201,7 +201,7 @@ const SendDetails = () => {
         } = DeeplinkSchemaMatch.decodeBitcoinUri(routeParams.uri);
 
         setAddresses(addrs => {
-          addrs[scrollIndex.current].unit = BitcoinUnit.BTC;
+          if (Number(amount) > 0) addrs[scrollIndex.current].unit = BitcoinUnit.BTC;
           return [...addrs];
         });
 
@@ -270,8 +270,11 @@ const SendDetails = () => {
   }, [routeParams.uri, routeParams.address, routeParams.addRecipientParams]);
 
   useEffect(() => {
-    const suitable = wallets.filter(w => w.chain === Chain.ONCHAIN && w.allowSend());
-    const newWallet = (routeParams.walletID && wallets.find(w => w.getID() === routeParams.walletID)) || suitable[0]!;
+    const newWallet = wallets.find(w => w.getID() === routeParams.walletID);
+    if (!newWallet) {
+      navigation.goBack();
+      return;
+    }
     setWallet(newWallet);
     setParams({ feeUnit: newWallet.getPreferredBalanceUnit(), amountUnit: newWallet.getPreferredBalanceUnit() });
 
@@ -366,8 +369,9 @@ const SendDetails = () => {
         targets = [{ address: addr }];
         break;
       }
-      const value = transaction.amountSats;
-      if (Number(value) > 0) {
+      // amountSats may be a string (a cached conversion from currency): coinselect needs a number
+      const value = Number(transaction.amountSats);
+      if (value > 0) {
         targets.push({ address: transaction.address, value });
       } else if (transaction.amount) {
         if (btcToSatoshi(transaction.amount) > 0) {
@@ -474,11 +478,8 @@ const SendDetails = () => {
    */
 
   const processAddressData = useCallback(
-    (data: string | { data?: unknown }) => {
+    (data: string) => {
       assert(wallet, 'Internal error: wallet not set');
-      if (typeof data !== 'string') {
-        data = String(data.data);
-      }
       const currentIndex = scrollIndex.current;
       setIsLoading(true);
       if (!data.replace) {
@@ -593,15 +594,15 @@ const SendDetails = () => {
         }
 
         if (transaction.address.startsWith('PM')) {
-          if (!wallet.allowBIP47()) {
+          if (!(wallet instanceof AbstractHDElectrumWallet) || !wallet.allowBIP47()) {
             console.log('validation error');
             error = loc.send.cant_send_to_bip47;
-          } else if (!(wallet as unknown as AbstractHDElectrumWallet).getBIP47NotificationTransaction(transaction.address)) {
+          } else if (!wallet.getBIP47NotificationTransaction(transaction.address)) {
             console.log('validation error');
             error = loc.send.cant_find_bip47_notification;
           } else {
             // BIP47 is allowed, notif tx is in place, lets sync joint addresses with the receiver
-            await (wallet as unknown as AbstractHDElectrumWallet).syncBip47ReceiversAddresses(transaction.address);
+            await wallet.syncBip47ReceiversAddresses(transaction.address);
           }
         }
       }
@@ -642,7 +643,7 @@ const SendDetails = () => {
     const change = await getChangeAddressAsync();
     assert(change, 'Could not get change address');
     const requestedSatPerByte = Number(feeRate);
-    const lutxo: CreateTransactionUtxo[] = utxos || (wallet?.getUtxo() ?? []);
+    const lutxo: CreateTransactionUtxo[] = utxos || (wallet.getUtxo() ?? []);
     console.log({ requestedSatPerByte, lutxo: lutxo.length });
 
     const targets: CreateTransactionTarget[] = [];
@@ -666,7 +667,7 @@ const SendDetails = () => {
     // preserving original since it will be mutated
 
     // without forcing `HDSegwitBech32Wallet` i had a weird ts error, complaining about last argument (fp)
-    const { tx, outputs, psbt, fee } = (wallet as HDSegwitBech32Wallet)?.createTransaction(
+    const { tx, outputs, psbt, fee } = (wallet as HDSegwitBech32Wallet).createTransaction(
       lutxo,
       targets,
       requestedSatPerByte,
@@ -687,7 +688,7 @@ const SendDetails = () => {
       );
     }
 
-    if (wallet?.type === WatchOnlyWallet.type) {
+    if (wallet.type === WatchOnlyWallet.type) {
       // watch-only wallets with enabled HW wallet support have different flow. we have to show PSBT to user as QR code
       // so he can scan it and sign it. then we have to scan it back from user (via camera and QR code), and ask
       // user whether he wants to broadcast it
@@ -701,7 +702,7 @@ const SendDetails = () => {
       return;
     }
 
-    if (wallet?.type === MultisigHDWallet.type) {
+    if (wallet.type === MultisigHDWallet.type) {
       navigation.navigate('PsbtMultisig', {
         memo: transactionMemo,
         psbtBase64: psbt.toBase64(),
@@ -768,9 +769,8 @@ const SendDetails = () => {
   }, [navigateToQRCodeScanner, presentAlert, wallet?.type]);
 
   const importQrTransactionOnBarScanned = useCallback(
-    (ret: string | { data: string }) => {
+    (data: string) => {
       if (!wallet) return;
-      const data = typeof ret === 'string' ? ret : ret.data;
       if (data.toUpperCase().startsWith('UR')) {
         presentAlert({ title: loc.errors.error, message: 'BC-UR not decoded. This should never happen' });
       } else if (data.indexOf('+') === -1 && data.indexOf('=') === -1 && data.indexOf('=') === -1) {
@@ -863,14 +863,21 @@ const SendDetails = () => {
       try {
         const base64 = base64arg || (await fs.openSignedTransaction());
         if (!base64) return;
-        const psbt = bitcoin.Psbt.fromBase64(base64); // if it doesnt throw - all good, its valid
+        let psbt = bitcoin.Psbt.fromBase64(base64); // if it doesnt throw - all good, its valid
 
-        if ((wallet as MultisigHDWallet)?.howManySignaturesCanWeMake() > 0) {
-          setIsLoading(true);
-          await sleep(100);
-          (wallet as MultisigHDWallet).cosignPsbt(psbt);
-          setIsLoading(false);
-          await sleep(100);
+        if (wallet?.type === MultisigHDWallet.type) {
+          const multisig = wallet as MultisigHDWallet;
+          // Finalize at quorum, otherwise add our signatures. Signing derives seeds, so show the spinner for it.
+          const willSign = multisig.willCosignImportedPsbt(psbt);
+          if (willSign) {
+            setIsLoading(true);
+            await sleep(100);
+          }
+          psbt = multisig.prepareImportedPsbt(psbt);
+          if (willSign) {
+            setIsLoading(false);
+            await sleep(100);
+          }
         }
 
         if (wallet) {
@@ -895,22 +902,6 @@ const SendDetails = () => {
   const importTransactionMultisig = useCallback(() => {
     return _importTransactionMultisig(false);
   }, [_importTransactionMultisig]);
-
-  const onBarScanned = useCallback(
-    (ret: string | { data: string }) => {
-      const data = typeof ret === 'string' ? ret : ret.data;
-      if (data.toUpperCase().startsWith('UR')) {
-        presentAlert({ title: loc.errors.error, message: 'BC-UR not decoded. This should never happen' });
-      } else if (data.indexOf('+') === -1 && data.indexOf('=') === -1 && data.indexOf('=') === -1) {
-        // this looks like NOT base64, so maybe its transaction's hex
-        // we dont support it in this flow
-      } else {
-        // psbt base64?
-        return _importTransactionMultisig(data);
-      }
-    },
-    [_importTransactionMultisig, presentAlert],
-  );
 
   const handlePsbtSign = useCallback(
     async (psbtBase64: string) => {
@@ -983,7 +974,6 @@ const SendDetails = () => {
     setParams({ onBarScanned: undefined });
   }, [
     importQrTransactionOnBarScanned,
-    onBarScanned,
     routeParams.onBarScanned,
     setParams,
     processAddressData,
@@ -1067,7 +1057,7 @@ const SendDetails = () => {
   const handleCoinControl = useCallback(() => {
     if (!wallet) return;
     navigation.navigate('CoinControl', {
-      walletID: wallet?.getID(),
+      walletID: wallet.getID(),
     });
   }, [navigation, wallet]);
 
@@ -1345,7 +1335,7 @@ const SendDetails = () => {
     scrollIndex.current = index;
   };
 
-  const formatFee = (fee: number) => formatBalance(fee, feeUnit!, true);
+  const formatFee = (fee: number) => formatBalance(fee, feeUnit, true);
 
   const stylesHook = StyleSheet.create({
     root: {
@@ -1396,7 +1386,7 @@ const SendDetails = () => {
 
   const renderWalletSelectionOrCoinsSelected = () => {
     if (isVisible) return null;
-    if (utxos && utxos?.length > 0) {
+    if (utxos && utxos.length > 0) {
       return (
         <View style={styles.select}>
           <CoinsSelected
@@ -1420,7 +1410,7 @@ const SendDetails = () => {
               navigation.navigate('SelectWallet', { chainType: Chain.ONCHAIN, selectedWalletID: wallet?.getID() });
             }}
           >
-            <Text style={styles.selectText}>{loc.wallets.select_wallet.toLowerCase()}</Text>
+            <Text style={styles.selectText}>{loc.wallets.select_wallet}</Text>
             <Icon name={direction === 'rtl' ? 'angle-left' : 'angle-right'} size={18} type="font-awesome" color="#9aa0aa" />
           </Pressable>
         )}

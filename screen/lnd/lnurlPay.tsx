@@ -80,7 +80,7 @@ const LnurlPay: React.FC = () => {
   useEffect(() => {
     if (payload && _LN) {
       let originalSatAmount: number | false;
-      let newAmount: number | boolean | string = (originalSatAmount = _LN.getMin());
+      let newAmount: number | false | string = (originalSatAmount = _LN.getMin());
       if (!newAmount) {
         presentAlert({ message: 'Internal error: incorrect LNURL amount' });
         return;
@@ -104,17 +104,18 @@ const LnurlPay: React.FC = () => {
   };
 
   const pay = async () => {
-    setPayButtonDisabled(true);
     if (!_LN || !amount) return;
+    setPayButtonDisabled(true);
 
     const isBiometricsEnabled = await isBiometricUseCapableAndEnabled();
     if (isBiometricsEnabled) {
       if (!(await unlockWithBiometrics())) {
+        setPayButtonDisabled(false);
         return;
       }
     }
 
-    let amountSats: number | false;
+    let amountSats: number;
     switch (unit) {
       case BitcoinUnit.SATS:
         amountSats = parseInt(amount, 10);
@@ -175,7 +176,7 @@ const LnurlPay: React.FC = () => {
           style={styles.walletSelectTouch}
           onPress={() => navigate('SelectWallet', { onWalletSelect, chainType: Chain.OFFCHAIN })}
         >
-          <Text style={styles.walletSelectText}>{loc.wallets.select_wallet.toLowerCase()}</Text>
+          <Text style={styles.walletSelectText}>{loc.wallets.select_wallet}</Text>
           <Icon name={direction === 'rtl' ? 'angle-left' : 'angle-right'} size={18} type="font-awesome" color="#9aa0aa" />
         </TouchableOpacity>
       )}

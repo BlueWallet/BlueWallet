@@ -50,10 +50,13 @@ RCT_EXPORT_MODULE(MenuActionsEmitter)
   });
 }
 
-- (void)presentShare:(NSString *)url message:(NSString *)message title:(NSString *)title
+- (void)presentShare:(NSString *)url message:(NSString *)message title:(NSString *)title resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   dispatch_async(dispatch_get_main_queue(), ^{
-    [MenuActionsController.shared presentShareWithUrlString:url message:message title:title];
+    [MenuActionsController.shared presentShareWithUrlString:url message:message title:title completion:^(BOOL presented) {
+      if (presented) resolve(nil);
+      else reject(@"share_failed", @"Unable to present the share sheet", nil);
+    }];
   });
 }
 

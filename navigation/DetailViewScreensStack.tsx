@@ -3,7 +3,7 @@ import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Animated, AppState, View, Platform, Text, StyleSheet, Pressable, Image, useWindowDimensions } from 'react-native';
 import Share from 'react-native-share';
 import type { NativeStackHeaderItem, NativeStackNavigationOptions } from '@react-navigation/native-stack';
-import navigationStyle, { CloseButtonPosition, withRouteParamHeaderOptions, receiveSheetOptions } from '../components/navigationStyle';
+import navigationStyle, { CloseButtonPosition, receiveSheetOptions } from '../components/navigationStyle';
 import type { ScreenDeps } from '../components/navigationStyle';
 import { useTheme } from '../components/themes';
 import type { Theme } from '../components/themes';
@@ -54,7 +54,6 @@ import ReleaseNotes from '../screen/settings/ReleaseNotes';
 import SettingsTools from '../screen/settings/SettingsTools';
 import PromptPasswordConfirmationSheet from '../screen/PromptPasswordConfirmationSheet';
 import getWalletTransactionsOptions from './helpers/getWalletTransactionsOptions';
-import getTransactionStatusOptions from './helpers/getTransactionStatusOptions';
 import { createSettingsScreenOptions, getSettingsHeaderOptions } from './helpers/getSettingsHeaderOptions';
 import { isDesktop, isIOS26OrHigher } from '../blue_modules/environment';
 import { shouldUseWideLayout } from '../blue_modules/layout';
@@ -68,6 +67,10 @@ import ReceiveAddressLabelSheet from '../screen/receive/ReceiveAddressLabelSheet
 import type { DetailViewStackParamList } from './DetailViewStackParamList';
 
 type HeaderRightItem = ReturnType<NonNullable<NativeStackNavigationOptions['unstable_headerRightItems']>>[number];
+
+const TransactionStatusByIdentity = ({ route }: { route: { params: { hash?: string; walletID?: string } } }) => (
+  <TransactionStatus key={`${route.params.walletID}:${route.params.hash}`} />
+);
 
 const PaymentCodesList = lazy(() => import('../screen/wallets/PaymentCodesList'));
 const PaymentCodesListComponent = withLazySuspense(PaymentCodesList);
@@ -166,7 +169,7 @@ const DetailViewStackScreensStack = () => {
   const navigation = useNavigation();
   const { walletTransactionUpdateStatus } = useStorage();
   const { isElectrumDisabled } = useSettings();
-  const { height: windowHeight, width: windowWidth, fontScale } = useWindowDimensions();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const isWideLayout = shouldUseWideLayout(windowWidth, windowHeight);
   const [electrumConnected, setElectrumConnected] = useState<boolean | null>(null);
 
@@ -413,20 +416,14 @@ const DetailViewStackScreensStack = () => {
         />
         <DetailViewStack.Screen
           name="TransactionStatus"
-          component={TransactionStatus}
+          component={TransactionStatusByIdentity}
           initialParams={{
             hash: undefined,
             walletID: undefined,
           }}
           options={({ route, navigation: transactionNavigation }) =>
             navigationStyle({
-              ...getTransactionStatusOptions({
-                route,
-                screenWidth: windowWidth,
-                fontScale,
-                foregroundColor: theme.colors.foregroundColor,
-                secondaryTextColor: theme.colors.alternativeTextColor,
-              }),
+              title: loc.transactions.details_title,
               headerStyle: {
                 backgroundColor: theme.colors.customHeader,
               },
@@ -537,10 +534,7 @@ const DetailViewStackScreensStack = () => {
         <DetailViewStack.Screen
           name="ElectrumSettings"
           component={ElectrumSettings}
-          options={navigationStyle(
-            getSettingsHeaderOptions(loc.settings.electrum_settings_server, theme),
-            withRouteParamHeaderOptions({ headerRight: true }),
-          )(theme)}
+          options={navigationStyle(getSettingsHeaderOptions(loc.settings.electrum_settings_server, theme))(theme)}
           initialParams={{ server: undefined }}
         />
         <DetailViewStack.Screen

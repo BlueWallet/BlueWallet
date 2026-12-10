@@ -26,7 +26,7 @@ Community: [telegram group](https://t.me/bluewallet)
 
 ## BUILD & RUN IT
 
-Please refer to the engines field in package.json file for the minimum required versions of Node and npm. It is preferred that you use an even-numbered version of Node as these are LTS versions.
+Please refer to the engines field in package.json for the minimum required versions of Node and npm. BlueWallet uses npm 12.2.2. It is preferred that you use an even-numbered version of Node as these are LTS versions.
 
 To view the version of Node and npm in your environment, run the following in your console:
 
@@ -92,6 +92,8 @@ Open ios/BlueWallet.xcworkspace. Once the project loads, select the scheme/targe
 ```bash
 npm run test
 ```
+
+Lint, unit and integration tests. End-to-end tests: Detox for iOS and Android in `tests/e2e`, Appium for Mac Catalyst in `tests/e2e-appium` (see its [README](tests/e2e-appium/README.md)).
 
 
 ## LICENSE

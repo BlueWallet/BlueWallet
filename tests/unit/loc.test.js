@@ -30,6 +30,14 @@ describe('Localization', () => {
     assert.strictEqual(loc._.never, enValue, 'en strings restored');
   });
 
+  it('falls back to English for missing transaction shortcut descriptions', async () => {
+    await saveLanguage('ru');
+    for (const key of Object.keys(enJson.menu).filter(key => key.startsWith('shortcut_scope_transaction_'))) {
+      assert.strictEqual(loc.menu[key], ruJson.menu?.[key] ?? enJson.menu[key]);
+    }
+    await saveLanguage('en');
+  });
+
   it('caches parsed language dictionaries across toggles', async () => {
     // fr_fr is untouched by other tests so we observe the first cache fill, not a residue.
     await saveLanguage('fr_fr');

@@ -26,7 +26,16 @@ export type ScreenMenuAction =
   | 'co_sign_transaction'
   | 'sign_psbt'
   | 'insert_contact'
-  | 'coin_control';
+  | 'coin_control'
+  | 'editWalletName'
+  | 'showAddresses'
+  | 'showXpub'
+  | 'signVerify'
+  | 'importWalletNotes'
+  | 'exportWalletBackup'
+  | 'exportAccountingCsv'
+  | 'exportBip329Backup'
+  | 'deleteWallet';
 export type MenuAction =
   | ScreenMenuAction
   | 'settings'
@@ -43,7 +52,10 @@ export type MenuActionHandlers = Partial<Record<ScreenMenuAction, () => void>>;
 export type MenuActionState = { disabled?: boolean; checked?: boolean };
 export type MenuActionStates = Partial<Record<ScreenMenuAction, MenuActionState>>;
 
-export type MenuActionTitles = Record<MenuAction | 'tools' | 'transactionMenu' | 'openRecent' | 'noRecent' | 'unlockRecent', string>;
+export type MenuActionTitles = Record<
+  MenuAction | 'tools' | 'transactionMenu' | 'openRecent' | 'noRecent' | 'unlockRecent' | 'exportHistory',
+  string
+>;
 
 const sendDetailsActionAliases: Readonly<Record<string, ScreenMenuAction>> = {
   AddRecipient: 'add_recipient',
@@ -81,6 +93,18 @@ const screenActions: Record<string, readonly ScreenMenuAction[]> = {
     'sign_psbt',
     'insert_contact',
     'coin_control',
+  ],
+  WalletDetails: [
+    'editWalletName',
+    'showAddresses',
+    'showXpub',
+    'signVerify',
+    'coin_control',
+    'importWalletNotes',
+    'exportWalletBackup',
+    'exportAccountingCsv',
+    'exportBip329Backup',
+    'deleteWallet',
   ],
 };
 const walletDetailScreens = new Set(['WalletTransactions', 'WalletDetails', 'TransactionStatus', 'ReceiveDetails', 'WalletAddresses']);
@@ -128,6 +152,7 @@ export const menuShortcuts: readonly {
     | 'transaction'
     | 'confirmedOnchainTransaction'
     | 'walletDetails'
+    | 'walletHistoryExport'
     | 'sendDetails';
   platform?: 'ios' | 'android';
 }[] = [
@@ -166,6 +191,15 @@ export const menuShortcuts: readonly {
   { action: 'sign_psbt', key: 'Alt+S', scope: 'sendDetails' },
   { action: 'insert_contact', key: 'Alt+P', scope: 'sendDetails' },
   { action: 'coin_control', key: 'Alt+O', scope: 'sendDetails' },
+  { action: 'editWalletName', key: 'Alt+N', scope: 'walletDetails' },
+  { action: 'showAddresses', key: 'Alt+A', scope: 'walletDetails' },
+  { action: 'showXpub', key: 'Alt+X', scope: 'walletDetails' },
+  { action: 'signVerify', key: 'Alt+V', scope: 'walletDetails' },
+  { action: 'coin_control', key: 'Alt+O', scope: 'walletDetails' },
+  { action: 'importWalletNotes', key: 'Alt+I', scope: 'walletDetails' },
+  { action: 'exportWalletBackup', key: 'Alt+E', scope: 'walletDetails' },
+  { action: 'exportAccountingCsv', key: 'Alt+Shift+C', scope: 'walletDetails' },
+  { action: 'exportBip329Backup', key: 'Alt+Shift+B', scope: 'walletHistoryExport' },
   { action: 'settings', key: ',', scope: 'anywhere' },
   { action: 'keyboardShortcuts', key: '/', scope: 'anywhere' },
 ] as const;

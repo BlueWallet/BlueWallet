@@ -13,7 +13,7 @@ import { useTheme } from '../components/themes';
 import DeeplinkSchemaMatch from '../class/deeplink-schema-match';
 import { useStorage } from '../hooks/context/useStorage';
 import loc from '../loc';
-import { navigationRef } from '../NavigationService';
+import { getCurrentWalletID, navigationRef } from '../NavigationService';
 import { DetailViewStackParamList } from '../navigation/DetailViewStackParamList';
 
 type NavigationProps = NativeStackNavigationProp<DetailViewStackParamList, 'ClipboardDetected'>;
@@ -52,9 +52,9 @@ const copyForKind = (kind: ClipboardPaymentKind) => {
 const ClipboardDetected = () => {
   const navigation = useNavigation<NavigationProps>();
   const routeParams = useRoute<RouteProps>().params;
-  const payload = routeParams?.payload ?? '';
-  const kind = routeParams?.kind ?? ClipboardPaymentKind.Bitcoin;
-  const contentHash = routeParams?.contentHash;
+  const payload = routeParams.payload;
+  const kind = routeParams.kind;
+  const contentHash = routeParams.contentHash;
   const theme = useTheme();
   const { colors } = theme;
   const { wallets, addWallet, saveToDisk, setSharedCosigner } = useStorage();
@@ -106,6 +106,7 @@ const ClipboardDetected = () => {
           addWallet,
           saveToDisk,
           setSharedCosigner,
+          preferredWalletID: getCurrentWalletID(),
         });
       });
     });

@@ -123,6 +123,7 @@ it('sends localized menu titles to the native renderers', () => {
       toggleBlockDetails: 'Block Details',
       toggleAdvancedDetails: 'Advanced',
       manageWallets: 'Manage Wallets',
+      editWalletName: 'Edit Wallet Name',
     }),
   );
   hook.unmount();
@@ -250,6 +251,14 @@ it('rebuilds the available commands for each focused screen', () => {
         'transaction',
       ),
       hook.result.current.registerMenuActions({ add_recipient: jest.fn(), coin_control: jest.fn() }, 'send'),
+      hook.result.current.registerMenuActions(
+        {
+          editWalletName: jest.fn(),
+          exportWalletBackup: jest.fn(),
+          deleteWallet: jest.fn(),
+        },
+        'details',
+      ),
     );
   });
 
@@ -295,6 +304,7 @@ it('rebuilds the available commands for each focused screen', () => {
     'toggleAdvancedDetails',
   ]);
   expectActionsFor('SendDetails', 'send', [...globalActions, 'add_recipient', 'coin_control']);
+  expectActionsFor('WalletDetails', 'details', [...globalActions, 'backToWallets', 'editWalletName', 'exportWalletBackup', 'deleteWallet']);
   expectActionsFor('Settings', 'settings', globalActions);
   expectActionsFor('UnlockWithScreen', 'locked', []);
 

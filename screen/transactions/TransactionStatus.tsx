@@ -1,3 +1,4 @@
+import Clipboard from '@react-native-clipboard/clipboard';
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -44,6 +45,7 @@ import useWalletSubscribe from '../../hooks/useWalletSubscribe';
 import loc, { formatBalance, formatBalanceWithoutSuffix } from '../../loc';
 import { BitcoinUnit } from '../../models/bitcoinUnits';
 import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
+import getTransactionStatusOptions from '../../navigation/helpers/getTransactionStatusOptions';
 import { isOnChainTransaction, resolveTxDisplayState } from '../../blue_modules/transactionDisplayState';
 import { isWatchOnlySegwitBech32 } from '../../util/isWatchOnlySegwitBech32';
 import { AbstractHDElectrumWallet } from '../../class/wallets/abstract-hd-electrum-wallet';
@@ -51,12 +53,13 @@ import { AbstractHDElectrumWallet } from '../../class/wallets/abstract-hd-electr
 /** Mutates Electrum `vin` entries with `value` and `addresses` from previous outputs so fee = sum(inputs) − sum(outputs) works. */
 async function populateVinValuesFromPrevTxs(fetchedTx: ElectrumTransaction): Promise<void> {
   if (!fetchedTx?.vin?.length) return;
-  const vinTxids = fetchedTx.vin.map(vin => vin.txid).filter(tid => !!tid);
+  const vinTxids = fetchedTx.vin.map(vin => vin.txid).filter((tid): tid is string => !!tid);
   if (vinTxids.length === 0) return;
   try {
     const prevTransactions = await BlueElectrum.multiGetTransactionByTxid(vinTxids, true, 10);
     for (let i = 0; i < fetchedTx.vin.length; i++) {
       const vin = fetchedTx.vin[i];
+      if (vin.txid === undefined || vin.vout === undefined) continue;
       const prevOut = prevTransactions[vin.txid]?.vout?.[vin.vout];
       if (prevOut) {
         vin.value = prevOut.value;
@@ -119,14 +122,14 @@ type Action =
       type: ActionType.SetCPFPPossible | ActionType.SetRBFBumpFeePossible | ActionType.SetRBFCancelPossible | ActionType.SetAllButtonStatus;
       payload: ButtonStatus;
     }
-  | { type: ActionType.SetTransaction; payload: Transaction | undefined }
+  | { type: ActionType.SetTransaction; payload: Transaction }
   | {
       type: ActionType.SetLoading | ActionType.SetLoadingError;
       payload: boolean;
     }
   | { type: ActionType.SetEta; payload: string }
   | { type: ActionType.SetIntervalMs; payload: number }
-  | { type: ActionType.SetWallet; payload: TWallet | null };
+  | { type: ActionType.SetWallet; payload: TWallet };
 
 const reducer = (state: State, action: Action): State => {
   switch (action.type) {
@@ -201,7 +204,7 @@ const TransactionStatus: React.FC = () => {
       presentAlert({ message: e.message });
     });
   }, [tx?.hash]);
-  const { navigate, goBack, setParams } = useNavigation<NavigationProps>();
+  const { navigate, goBack, setOptions } = useNavigation<NavigationProps>();
   const { colors } = useTheme();
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const { selectedBlockExplorer } = useSettings();
@@ -318,16 +321,22 @@ const TransactionStatus: React.FC = () => {
 
   // mirrors tx state synchronously: the watchdog timeout and the fetch catch may run before the dispatch commits
   const txRef = useRef<Transaction | undefined>(undefined);
-  const setTX = (value: Transaction | undefined) => {
+  const setTX = (value: Transaction) => {
     txRef.current = value;
     dispatch({ type: ActionType.SetTransaction, payload: value });
   };
 
-  // The stack owns the transaction-aware title, so keep its route params in sync
-  // when this screen enriches or refreshes the transaction.
   useEffect(() => {
-    setParams({ tx });
-  }, [setParams, tx]);
+    setOptions(
+      getTransactionStatusOptions({
+        route: { key: '', name: 'TransactionStatus', params: { hash, walletID, tx } },
+        screenWidth: windowWidth,
+        fontScale,
+        foregroundColor: colors.foregroundColor,
+        secondaryTextColor: colors.alternativeTextColor,
+      }),
+    );
+  }, [setOptions, hash, walletID, tx, windowWidth, fontScale, colors.foregroundColor, colors.alternativeTextColor]);
 
   const setIntervalMs = (ms: number) => {
     dispatch({ type: ActionType.SetIntervalMs, payload: ms });
@@ -550,13 +559,14 @@ const TransactionStatus: React.FC = () => {
 
           // Populate vin.value for fee calculation when transaction becomes confirmed
           if (fetchedTx.vin && fetchedTx.vin.length > 0) {
-            const vinTxids = fetchedTx.vin.map(vin => vin.txid).filter(tid => !!tid);
+            const vinTxids = fetchedTx.vin.map(vin => vin.txid).filter((tid): tid is string => !!tid);
             if (vinTxids.length > 0) {
               try {
                 const prevTxs = await BlueElectrum.multiGetTransactionByTxid(vinTxids, true, 10);
                 // Populate vin.value from previous transaction outputs
                 for (let i = 0; i < fetchedTx.vin.length; i++) {
                   const vin = fetchedTx.vin[i];
+                  if (vin.txid === undefined || vin.vout === undefined) continue;
                   if (prevTxs[vin.txid]?.vout?.[vin.vout]) {
                     vin.value = prevTxs[vin.txid].vout[vin.vout].value;
                   }
@@ -726,7 +736,7 @@ const TransactionStatus: React.FC = () => {
     if (!wallet || !tx?.hash) {
       return setIsCPFPPossible(ButtonStatus.Unknown);
     }
-    if (!wallet?.allowRBF() || isWatchOnlySegwitBech32(wallet)) {
+    if (!wallet.allowRBF() || isWatchOnlySegwitBech32(wallet)) {
       return setIsCPFPPossible(ButtonStatus.NotPossible);
     }
 
@@ -743,7 +753,7 @@ const TransactionStatus: React.FC = () => {
     if (!wallet || !tx?.hash) {
       return setIsRBFBumpFeePossible(ButtonStatus.Unknown);
     }
-    if (!wallet?.allowRBF()) {
+    if (!wallet.allowRBF()) {
       return setIsRBFBumpFeePossible(ButtonStatus.NotPossible);
     }
 
@@ -769,7 +779,7 @@ const TransactionStatus: React.FC = () => {
     if (!wallet || !tx?.hash) {
       return setIsRBFCancelPossible(ButtonStatus.Unknown);
     }
-    if (!wallet?.allowRBF()) {
+    if (!wallet.allowRBF()) {
       return setIsRBFCancelPossible(ButtonStatus.NotPossible);
     }
 
@@ -883,11 +893,15 @@ const TransactionStatus: React.FC = () => {
 
   const handleShareTransaction = useCallback(() => {
     if (!tx?.hash || !selectedBlockExplorer) return;
-    MenuActionsEmitter?.presentShare(
+    if (!MenuActionsEmitter) {
+      presentAlert({ message: loc.transactions.open_url_error });
+      return;
+    }
+    MenuActionsEmitter.presentShare(
       `${selectedBlockExplorer.url}/tx/${tx.hash}`,
-      `${loc.transactions.txid}: ${tx.hash}`,
+      `${loc.transactions.details_copy_txid}: ${tx.hash}`,
       loc.transactions.details_share,
-    );
+    ).catch(() => presentAlert({ message: loc.transactions.open_url_error }));
   }, [tx?.hash, selectedBlockExplorer]);
 
   const shortenCounterpartyName = (addr: string): string => {
@@ -1008,7 +1022,7 @@ const TransactionStatus: React.FC = () => {
   useScreenMenuActions(
     {
       copyTransactionId: transactionId && !showLoadingError ? () => transactionIdCopyRef.current?.copy() : undefined,
-      copyTransactionHex: txHex && isAdvancedExpanded ? () => transactionHexCopyRef.current?.copy() : undefined,
+      copyTransactionHex: txHex ? () => Clipboard.setString(txHex) : undefined,
       bumpFeeRbf:
         isPending && tx && wallet && isRBFBumpFeePossible === ButtonStatus.Possible
           ? () => navigateToRBF('RBFBumpFee', tx, wallet)
