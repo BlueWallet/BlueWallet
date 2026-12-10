@@ -39,7 +39,7 @@ import { useSettings } from '../../hooks/context/useSettings';
 import useScreenMenuActions from '../../hooks/useScreenMenuActions';
 import SafeAreaSectionList from '../../components/SafeAreaSectionList';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { scanQrHelper } from '../../helpers/scan-qr';
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import { errorMessage } from '../../helpers/errorMessage';
 
 const WalletsListSections = { CAROUSEL: 'CAROUSEL', TRANSACTIONS: 'TRANSACTIONS' };
@@ -85,6 +85,7 @@ function reducer(state: WalletListState, action: WalletListAction) {
 type NavigationProps = NativeStackNavigationProp<RootParamList, 'WalletsList'>;
 
 const WalletsList: React.FC = () => {
+  const scanQRCode = useScanQRCode();
   const [state, dispatch] = useReducer(reducer, initialState);
   const { isLoading } = state;
   const walletsCarousel = useRef<CarouselListRefType>(null);
@@ -380,8 +381,10 @@ const WalletsList: React.FC = () => {
   );
 
   const onScanButtonPressed = useCallback(() => {
-    scanQrHelper().then(onBarScanned);
-  }, [onBarScanned]);
+    scanQRCode({ showFileImportButton: true }).then(result => {
+      if (result.status === 'scanned') onBarScanned(result.data);
+    });
+  }, [onBarScanned, scanQRCode]);
 
   const pasteFromClipboard = useCallback(async () => {
     onBarScanned(await getClipboardContent());
@@ -412,7 +415,9 @@ const WalletsList: React.FC = () => {
             });
           break;
         case 2:
-          scanQrHelper().then(onBarScanned);
+          scanQRCode({ showFileImportButton: true }).then(result => {
+            if (result.status === 'scanned') onBarScanned(result.data);
+          });
           break;
         case 3:
           if (!isClipboardEmpty) {
@@ -421,7 +426,7 @@ const WalletsList: React.FC = () => {
           break;
       }
     });
-  }, [onBarScanned, pasteFromClipboard]);
+  }, [onBarScanned, pasteFromClipboard, scanQRCode]);
 
   const renderScanButton = useCallback(() => {
     if (wallets.length > 0) {

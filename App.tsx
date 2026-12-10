@@ -1,3 +1,5 @@
+import { isScanRequestActive, scanNavigationFailed } from './hooks/useScanQRCode';
+import { requestCameraAuthorization } from './helpers/scan-qr';
 import {
   CommonActions,
   NavigationAction,
@@ -18,7 +20,6 @@ import { StorageProvider } from './components/Context/StorageProvider';
 import { useStorage } from './hooks/context/useStorage';
 import { unlockWithBiometrics, useBiometrics } from './hooks/useBiometrics';
 import { presentWalletExportReminder } from './helpers/presentWalletExportReminder';
-import { requestCameraAuthorization } from './helpers/scan-qr';
 import presentAlert from './components/Alert';
 import triggerHapticFeedback, { HapticFeedbackTypes } from './blue_modules/hapticFeedback';
 import loc from './loc';
@@ -32,14 +33,13 @@ import {
 } from './navigation/navigationGuard';
 import { linking } from './navigation/linking';
 
-const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorScheme> }) => {
+export const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorScheme> }) => {
   const { wallets, walletsInitialized, saveToDisk } = useStorage();
   const { isBiometricUseEnabled } = useBiometrics();
 
   const validateNavigation = useCallback(
     (route: GuardedRoute) =>
       validateGuardedRoute(route, {
-        currentRouteName: navigationRef.getCurrentRoute()?.name,
         isBiometricUseEnabled,
         unlockWithBiometrics,
         wallets,
@@ -57,14 +57,30 @@ const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorSc
         console.error('Unhandled navigation action', action);
         return;
       }
+      const scanRequestId =
+        guardedRoute.name === 'ScanQRCode' && typeof guardedRoute.params?.requestId === 'string'
+          ? guardedRoute.params.requestId
+          : undefined;
+      if (guardedRoute.name === 'ScanQRCode' && (!scanRequestId || !isScanRequestActive(scanRequestId))) return;
+      if ((action as GuardedNavigationAction).navigationGuardValidated) {
+        if (scanRequestId) scanNavigationFailed(scanRequestId);
+        console.error('Unhandled validated navigation action', action);
+        return;
+      }
 
       const actionRouteName =
         action.payload && 'name' in action.payload && typeof action.payload.name === 'string' ? action.payload.name : undefined;
       const navigatorKey =
         actionRouteName === guardedRoute.name ? findNavigatorKeyForRoute(navigationRef.getRootState(), guardedRoute.name) : undefined;
 
+      if (scanRequestId && !navigatorKey) {
+        scanNavigationFailed(scanRequestId);
+        return;
+      }
+
       validateNavigation(guardedRoute)
         .then(result => {
+          if (scanRequestId && !isScanRequestActive(scanRequestId)) return;
           if (result.failure) {
             triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
             const isShortcut = guardedRoute.name === 'AppShortcut';
@@ -106,7 +122,8 @@ const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorSc
           }
 
           if (!result.allowed && !result.redirect) {
-            // a denied shortcut (e.g. cancelled biometrics) has no screen of its own to stay on
+            if (scanRequestId) scanNavigationFailed(scanRequestId);
+            // A denied shortcut has no screen of its own to stay on.
             if (navigationRef.getCurrentRoute()?.name === 'AppShortcut') navigationRef.dispatch(StackActions.popTo('DrawerRoot'));
             return;
           }
@@ -130,7 +147,10 @@ const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorSc
             } as GuardedNavigationAction);
           }
         })
-        .catch(error => console.error('Navigation validation failed', error));
+        .catch(error => {
+          if (scanRequestId) scanNavigationFailed(scanRequestId);
+          console.error('Navigation validation failed', error);
+        });
     },
     [validateNavigation],
   );

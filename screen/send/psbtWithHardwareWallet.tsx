@@ -1,3 +1,4 @@
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { useNavigation, RouteProp, StackActions, useIsFocused, useRoute } from '@react-navigation/native';
 import * as bitcoin from 'bitcoinjs-lib';
@@ -25,6 +26,7 @@ import { SendDetailsStackParamList } from '../../navigation/SendDetailsStackPara
 import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
 
 const PsbtWithHardwareWallet = () => {
+  const scanQRCode = useScanQRCode();
   const { txMetadata, fetchAndSaveWalletTransactions, wallets } = useStorage();
   const { isElectrumDisabled } = useSettings();
   const { isBiometricUseCapableAndEnabled } = useBiometrics();
@@ -247,8 +249,8 @@ const PsbtWithHardwareWallet = () => {
   }, [navigation, onBarScanned, route.params.onBarScanned]);
 
   const openScanner = async () => {
-    navigation.navigate('ScanQRCode', {
-      showFileImportButton: true,
+    scanQRCode({ showFileImportButton: true }).then(result => {
+      if (result.status === 'scanned') onBarScanned({ data: result.data });
     });
   };
 

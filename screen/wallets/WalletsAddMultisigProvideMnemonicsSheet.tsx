@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Switch, View } from 'react-native';
 import { RouteProp, StackActions, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -15,6 +15,7 @@ import {
 import { AddressInputScanButton } from '../../components/AddressInputScanButton';
 import SheetKeyboardForm from '../../components/SheetKeyboardForm';
 import { useKeyboard } from '../../hooks/useKeyboard';
+import { retainScanResult } from '../../hooks/useScanQRCode';
 import SheetHeader, { useSheetBottomPadding } from '../../components/SheetHeader';
 import { useTheme } from '../../components/themes';
 import loc from '../../loc';
@@ -32,10 +33,26 @@ const WalletsAddMultisigProvideMnemonicsSheet = () => {
   const [importText, setImportText] = useState(initialImportText);
   const [askPassphrase, setAskPassphrase] = useState(initialAskPassphrase);
   const scanTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const cancelPendingScan = useCallback(() => {
+    clearTimeout(scanTimeoutRef.current);
+    scanTimeoutRef.current = undefined;
+  }, []);
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('beforeRemove', cancelPendingScan);
+    return () => {
+      unsubscribe();
+      cancelPendingScan();
+    };
+  }, [navigation, cancelPendingScan]);
+
+  const closeSheet = () => {
+    cancelPendingScan();
+    navigation.goBack();
+  };
 
   const handleImport = useCallback(
     (text?: string) => {
-      clearTimeout(scanTimeoutRef.current);
+      cancelPendingScan();
       const textToUse = (text ?? importText).trim();
       if (!textToUse) return;
       navigation.dispatch(
@@ -50,27 +67,26 @@ const WalletsAddMultisigProvideMnemonicsSheet = () => {
         ),
       );
     },
-    [askPassphrase, importText, navigation],
+    [askPassphrase, cancelPendingScan, importText, navigation],
   );
 
   const handleScanResult = useCallback(
     (text: string) => {
-      // Delay navigation to let the ScanQRCode → Sheet transition animation finish.
-      // On Android, two rapid popTo actions cause react-native-screens to get stuck
-      // when the first Fragment transition hasn't completed.
+      // Allow the native modal transition to settle before popping the sheet on Android.
+      cancelPendingScan();
       scanTimeoutRef.current = setTimeout(() => {
         navigation.dispatch(
           StackActions.popTo(
             'WalletsAddMultisigStep2',
             {
-              onBarScanned: { data: text },
+              scanResultId: retainScanResult(text),
             },
             { merge: true },
           ),
         );
       }, 500);
     },
-    [navigation],
+    [cancelPendingScan, navigation],
   );
 
   const stylesHook = StyleSheet.create({
@@ -83,7 +99,7 @@ const WalletsAddMultisigProvideMnemonicsSheet = () => {
 
   return (
     <View style={stylesHook.root}>
-      <SheetHeader title={loc.wallets.import_title} onClose={() => navigation.goBack()} />
+      <SheetHeader title={loc.wallets.import_title} onClose={closeSheet} />
       <SheetKeyboardForm style={styles.contentContainer}>
         <BlueTextCentered>{loc.multisig.type_seed_or_public_key}</BlueTextCentered>
         <BlueSpacing20 />

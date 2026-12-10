@@ -1,3 +1,4 @@
+import { takeScanResult } from '../../hooks/useScanQRCode';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigation, RouteProp, useFocusEffect, useRoute } from '@react-navigation/native';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -503,13 +504,14 @@ const WalletsAddMultisigStep2 = () => {
   );
 
   useEffect(() => {
-    const scannedData = params.onBarScanned;
-    if (scannedData) {
-      onBarScanned(scannedData);
-      navigation.setParams({ onBarScanned: undefined });
+    const id = params.scanResultId;
+    if (id) {
+      const scannedText = takeScanResult(id);
+      navigation.setParams({ scanResultId: undefined });
+      if (scannedText !== undefined) onBarScanned({ data: scannedText });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigation, params.onBarScanned]);
+  }, [navigation, params.scanResultId]);
 
   useEffect(() => {
     const { sheetAction, sheetImportText, sheetAskPassphrase } = params;

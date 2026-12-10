@@ -37,7 +37,6 @@ type GuardWallet = {
 };
 
 export type NavigationGuardDependencies = {
-  currentRouteName?: string;
   isBiometricUseEnabled: () => Promise<boolean>;
   unlockWithBiometrics: () => Promise<boolean>;
   wallets: readonly GuardWallet[];
@@ -166,8 +165,6 @@ export const validateGuardedRoute = async (
     }
   }
 
-  if (dependencies.currentRouteName === 'ScanQRCode') return { allowed: true };
-
   if ('biometrics' in policy && (await dependencies.isBiometricUseEnabled())) {
     if (!(await dependencies.unlockWithBiometrics())) return { allowed: false };
   }
@@ -201,10 +198,8 @@ export const findNavigatorKeyForRoute = (
 ): string | undefined => {
   if (!state) return undefined;
 
-  // The focused navigator chain wins over this navigator's own registration: a
-  // route registered both at the root (e.g. the modal ScanQRCode) and inside the
-  // focused stack must resolve to the in-stack one, so popTo/launchedBy flows
-  // return to the launching screen. Unfocused siblings are only a last resort.
+  // Prefer the focused navigator when a route is registered in multiple stacks.
+  // Unfocused siblings are only a last resort.
   const focusedRoute = state.routes[state.index ?? 0];
   const focusedKey = findNavigatorKeyForRoute(focusedRoute?.state, routeName);
   if (focusedKey) return focusedKey;

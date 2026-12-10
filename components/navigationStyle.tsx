@@ -7,9 +7,9 @@ import { isDesktop, isHandset, isIOS26OrHigher } from '../blue_modules/environme
 import loc from '../loc';
 import { Theme } from './themes';
 
-// Scanner inside a nested stack. Catalyst rehosts a fullScreenModal shown from a sheet into its own window,
+// The root scanner can be presented over a sheet. Catalyst rehosts a fullScreenModal into its own window,
 // then crashes on menu validation ("rehostedVC should be in a UIWindow"); a plain modal is fine.
-export const nestedScannerPresentation: NativeStackNavigationOptions['presentation'] = isDesktop ? 'modal' : 'fullScreenModal';
+export const scannerPresentation: NativeStackNavigationOptions['presentation'] = isDesktop ? 'modal' : 'fullScreenModal';
 
 const styles = StyleSheet.create({
   button: {

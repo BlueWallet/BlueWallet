@@ -14,7 +14,7 @@ import { registerArkBackgroundTask, stopArkBackgroundTask } from '../../blue_mod
 import { startAndDecrypt } from '../../blue_modules/start-and-decrypt';
 import { majorTomToGroundControl, unsubscribe } from '../../blue_modules/notifications';
 import { navigationRef } from '../../NavigationService';
-import { getScanWasBBQR } from '../../helpers/scan-qr.ts';
+import { getScanWasBBQR } from '../../hooks/useScanQRCode';
 import { setWalletIdMustUseBBQR } from '../../blue_modules/ur';
 
 const BlueApp = BlueAppClass.getInstance();
@@ -407,10 +407,8 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
         registerArkBackgroundTask().catch(e => console.warn('[StorageProvider] Ark background task register failed:', e?.message ?? e));
       }
       if (getScanWasBBQR()) {
-        // to avoid proxying `useBBQR` through a bunch of screens during import procedure, we use a trick:
-        // on add-wallet screen we reset `lastScanWasBBQR` to false. then potentially user scans QR in BBQR format
-        // and saves his wallet to storage, in which case execution lands here, where we check last scan and save walletID
-        // internally as a marker that this wallet should display animated QR codes in this format
+        // The add-wallet flow resets this accumulated preference when it starts.
+        // Preserve the scanned format for animated QR exports of the imported wallet.
         await setWalletIdMustUseBBQR(w.getID());
       }
       triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
