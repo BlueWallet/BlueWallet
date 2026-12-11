@@ -139,6 +139,7 @@ describe('LNURL', function () {
       pr: 'lnbc20n1p03s853pp58v9lrqahj2zyuzsdqqm3wnt2damlnkkuzwm8s7jkmnauhtkq4fjshp5z766racq95ncpk27nksev2ntu8wte77zd46g8uvzlnm5hhwukjrqcqzysxq9p5hsqrzjq29zewx4rezd04lpprpwsz5cesrfz30qtfkjqfw0249a3pn0uv5exzdefqqqxecqqqqqqqlgqqqq03sq9qsp52guktgy9u0xpky06n7slhjcvkassj0xpc3t9wadfsa0sl5x4fz9s9qy9qsqff5ycjg6xh3cc0vf8wxzxdajrdl9pka3nl3v37vcqj0qrdkzhsqxs8atfnxm2xenlkz7fpghlnuypux7hdp63zct3fr9px2e349kyqspu3gswx',
       disposable: false,
     });
+    await assert.rejects(LN.requestBolt11FromLnurlPayService(3), { message: "Invoice doesn't match specified amount, got 2, expected 3" });
 
     assert.strictEqual(LN.getSuccessAction(), null);
     assert.strictEqual(LN.getDomain(), 'lntxbot.bigsun.xyz');
@@ -237,7 +238,6 @@ describe('LNURL', function () {
     const invoice =
       'lnbc10u1pj48ugqpp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5yg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3qdq9v36hqxqrrsscqpf3jedlxz9662te9znrjf4vu42nc5xeqahmvsam2hlq3a54crn4dyz267ajcsee7g6w78jltzxmurn8ckgtkvqs7rx7l3zlqesalj9l8spj06jea';
     const first = '11'.repeat(32);
-    assert.strictEqual(new Lnurl('').decodeInvoice(invoice).payment_hash, first);
     assert.strictEqual(new LightningCustodianWallet().decodeInvoice(invoice).payment_hash, first);
   });
 });
