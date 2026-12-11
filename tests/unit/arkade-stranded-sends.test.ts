@@ -277,21 +277,18 @@ describe('arkade-stranded-sends — isSettledBoltzRow', () => {
     }
   });
 
-  it('settles a receive that paid out or was never funded', () => {
+  it('settles every receive: an unclaimed lockup is Boltz’s, and its payer was refunded', () => {
     for (const status of [
       'invoice.settled',
       'invoice.expired',
       'invoice.failedToPay',
       'transaction.lockupFailed',
       'transaction.refunded',
+      'swap.created',
+      'transaction.mempool',
+      'transaction.confirmed',
     ]) {
       assert.strictEqual(isSettledBoltzRow(row(storedReceive({ status }))), true, status);
-    }
-  });
-
-  it('keeps a receive Boltz funded but we never claimed, or one whose status may be stale', () => {
-    for (const status of ['swap.created', 'transaction.mempool', 'transaction.confirmed']) {
-      assert.strictEqual(isSettledBoltzRow(row(storedReceive({ status }))), false, status);
     }
   });
 
@@ -317,7 +314,7 @@ describe('arkade-stranded-sends — processStrandedBoltzSwaps', () => {
     const { wallet } = fakeWallet(19_000n, [LOCKUP.currentSigner], []);
 
     assert.strictEqual(await processStrandedBoltzSwaps(realm, wallet), true);
-    assert.deepStrictEqual(ids(), ['paid-not-swept', 'funded-receive', 'chain']);
+    assert.deepStrictEqual(ids(), ['paid-not-swept', 'chain']);
   });
 
   it('keeps a send the recovery could not get back', async () => {
@@ -330,7 +327,7 @@ describe('arkade-stranded-sends — processStrandedBoltzSwaps', () => {
   });
 
   it('prunes without a recovery to run, and is a no-op the second time', () => {
-    const { realm, ids } = fakeRealm(storedReceive({ status: 'invoice.settled' }), storedReceive({ id: 'keep' }));
+    const { realm, ids } = fakeRealm(storedReceive({ status: 'invoice.settled' }), storedChainSwap({ id: 'keep' }));
 
     assert.strictEqual(pruneSettledBoltzRows(realm), 1);
     assert.deepStrictEqual(ids(), ['keep']);

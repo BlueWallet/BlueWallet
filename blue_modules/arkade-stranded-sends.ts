@@ -22,17 +22,6 @@ const PAID_STATUSES = ['invoice.paid', 'transaction.claim.pending', 'transaction
 // A send at these statuses has no lockup left: we took it back, or Boltz did.
 const SETTLED_SEND_STATUSES = ['transaction.claimed', 'transaction.refunded'];
 
-// A receive at these statuses has no lockup of ours: never funded, already
-// settled, or Boltz took its own back. `swap.created` is kept: a payment the
-// app never saw leaves that status on a lockup only its preimage can claim.
-const SETTLED_RECEIVE_STATUSES = [
-  'invoice.settled',
-  'invoice.expired',
-  'invoice.failedToPay',
-  'transaction.lockupFailed',
-  'transaction.refunded',
-];
-
 type StoredSubmarineSwap = {
   status: string;
   refunded?: boolean;
@@ -188,10 +177,11 @@ export async function refundStrandedSends(
  * leg, and a kept row costs bytes where a wrong delete costs funds.
  */
 export function isSettledBoltzRow(row: BoltzSwapRow): boolean {
+  // A receive's lockup is Boltz's own coin behind a hold invoice: unclaimed, the payer was refunded.
+  if (row.type === 'reverse') return true;
   try {
     const swap = JSON.parse(row.data);
     if (row.type === 'submarine') return swap.refunded === true || SETTLED_SEND_STATUSES.includes(swap.status);
-    if (row.type === 'reverse') return SETTLED_RECEIVE_STATUSES.includes(swap.status);
     return false;
   } catch {
     return false;
