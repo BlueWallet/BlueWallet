@@ -344,6 +344,22 @@ const LNDViewInvoice = () => {
         );
       }
 
+      // A swap row is a payment this wallet made, never an invoice to pay. An
+      // unknown outcome (record cache not loaded yet) reads as in progress.
+      if (swapId) {
+        const message =
+          outcome === 'refunded' || outcome === 'cancelled'
+            ? loc.lndViewInvoice.payment_refunded
+            : outcome === 'failed' || outcome === 'lapsed'
+              ? loc.lndViewInvoice.payment_failed
+              : loc.lnd.paymentInProgress;
+        return (
+          <View style={[styles.root, stylesHook.root, styles.justifyContentCenter]}>
+            <BlueTextCentered>{message}</BlueTextCentered>
+          </View>
+        );
+      }
+
       if (invoiceExpiration ? invoiceExpiration < now : undefined) {
         return (
           <View style={[styles.root, stylesHook.root, styles.justifyContentCenter]}>
