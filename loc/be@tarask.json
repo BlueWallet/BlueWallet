@@ -236,8 +236,6 @@
     "currency_source": "Курс атрыманы з",
     "currency_fetch_error": "Узьнікла памылка пры атрыманьні курсу для выбранай валюты.",
     "default_title": "Пры запуску",
-    "donate": "Ахвяраваць",
-    "donate_description": "Дапамажыце нам захаваць Blue бясплатнай!",
     "electrum_connected": "Падключана",
     "electrum_connected_not": "Не падключана",
     "electrum_error_connect": "Немагчыма падключыцца да ўказанага сэрвэра Electrum",

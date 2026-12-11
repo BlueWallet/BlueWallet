@@ -236,8 +236,6 @@
     "currency_source": "Norma merret nga",
     "currency_fetch_error": "Ndodhi një gabim gjatë marrjes së normës për valutën e zgjedhur.",
     "default_title": "Në nisje",
-    "donate": "Dhuro",
-    "donate_description": "Na ndihmoni ta mbajmë Blue falas!",
     "electrum_connected": "I lidhur",
     "electrum_connected_not": "I palidhur",
     "electrum_error_connect": "Nuk mund të lidhet me serverin Elektrum të dhënë",

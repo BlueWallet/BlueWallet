@@ -236,8 +236,6 @@
     "currency_source": "La cotització s'obté de",
     "currency_fetch_error": "S'ha produït un error en obtenir la cotització per a la moneda seleccionada.",
     "default_title": "En obrir",
-    "donate": "Donar",
-    "donate_description": "Ajudeu-nos a mantenir Blue gratuït!",
     "electrum_connected": "Connectat",
     "electrum_connected_not": "No connectat",
     "electrum_error_connect": "No es pot connectar al servidor Electrum proporcionat",

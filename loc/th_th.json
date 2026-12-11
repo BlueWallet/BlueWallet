@@ -236,8 +236,6 @@
     "currency_source": "อัตราได้มาจาก",
     "currency_fetch_error": "เกิดข้อผิดพลาดในขณะรับอัตราสำหรับสกุลเงินที่เลือก",
     "default_title": "เมื่อเปิดตัว",
-    "donate": "บริจาค",
-    "donate_description": "ช่วยเราให้ Blue ฟรีต่อไป!",
     "electrum_connected": "เชื่อมต่อแล้ว",
     "electrum_connected_not": "ไม่ได้เชื่อมต่อ",
     "electrum_error_connect": "ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์ Electrum ที่ให้มา",

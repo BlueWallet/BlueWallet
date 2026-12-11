@@ -236,8 +236,6 @@
     "currency_source": "Η τιμή λαμβάνεται από",
     "currency_fetch_error": "Παρουσιάστηκε σφάλμα κατά τη λήψη της τιμής για το επιλεγμένο νόμισμα.",
     "default_title": "Στην έναρξη",
-    "donate": "Δωρεά",
-    "donate_description": "Βοηθήστε μας να κρατήσουμε το Blue δωρεάν!",
     "electrum_connected": "Σε σύνδεση",
     "electrum_connected_not": "Εκτός σύνδεσης",
     "electrum_error_connect": "Αδυναμία σύνδεσης με τον παρεχόμενο διακομιστή Electrum",

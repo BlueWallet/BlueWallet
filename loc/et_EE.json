@@ -236,8 +236,6 @@
     "currency_source": "Kurss saadakse",
     "currency_fetch_error": "Valitud valuuta kursi hankimisel tekkis viga.",
     "default_title": "Käivitamisel",
-    "donate": "Anneta",
-    "donate_description": "Aita meil Blue tasuta hoida!",
     "electrum_connected": "Ühendatud",
     "electrum_connected_not": "Pole ühendatud",
     "electrum_error_connect": "Ei saa määratud Electrumi serveriga ühendust",

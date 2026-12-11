@@ -236,8 +236,6 @@
     "currency_source": "Курсът се получава от",
     "currency_fetch_error": "Възникна грешка при получаването на курса за избраната валута.",
     "default_title": "При Стартиране",
-    "donate": "Дарение",
-    "donate_description": "Помогнете ни да запазим Blue безплатен!",
     "electrum_connected": "Свързан",
     "electrum_connected_not": "Няма връзка",
     "electrum_error_connect": "Не може да се свърже с предоставения Electrum сървър",

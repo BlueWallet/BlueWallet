@@ -236,8 +236,6 @@
     "currency_source": "Kurs hentes fra",
     "currency_fetch_error": "Det oppsto en feil under henting av kursen for den valgte valutaen.",
     "default_title": "Ved åpning",
-    "donate": "Doner",
-    "donate_description": "Hjelp oss å holde Blue gratis!",
     "electrum_connected": "Tilkoblet",
     "electrum_connected_not": "Ikke Tilkoblet",
     "electrum_error_connect": "Kan ikke koble til den oppgitte Electrum-serveren",

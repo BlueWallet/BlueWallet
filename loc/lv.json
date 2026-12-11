@@ -236,8 +236,6 @@
     "currency_source": "Likme tiek iegūta no",
     "currency_fetch_error": "Iegūstot izvēlētās valūtas likmi, radās kļūda.",
     "default_title": "Palaižot",
-    "donate": "Ziedot",
-    "donate_description": "Palīdziet mums saglabāt Blue bezmaksas!",
     "electrum_connected": "Savienots",
     "electrum_connected_not": "Nav savienots",
     "electrum_error_connect": "Nevar izveidot savienojumu ar norādīto Electrum serveri",

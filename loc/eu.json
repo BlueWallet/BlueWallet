@@ -236,8 +236,6 @@
     "currency_source": "Tasa nondik lortzen den",
     "currency_fetch_error": "Errore bat gertatu da hautatutako monetaren tasa lortzean.",
     "default_title": "Abiaraztean",
-    "donate": "Egin dohaintza",
-    "donate_description": "Lagundu Blue doan mantentzen!",
     "electrum_connected": "Konektatuta",
     "electrum_connected_not": "Konektatu gabe",
     "electrum_error_connect": "Ezin da emandako Electrum zerbitzarira konektatu",

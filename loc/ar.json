@@ -236,8 +236,6 @@
     "currency_source": "يتم الحصول على السعر من",
     "currency_fetch_error": "حدث خطأ أثناء الحصول على سعر العملة المحددة.",
     "default_title": "عند التشغيل",
-    "donate": "تبرع",
-    "donate_description": "ساعدنا في إبقاء Blue مجانيًا!",
     "electrum_connected": "متصل",
     "electrum_connected_not": "غير متصل",
     "electrum_error_connect": "تعذر الاتصال بخادم Electrum المقدم",
