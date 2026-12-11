@@ -1,6 +1,6 @@
 import assert from 'assert';
 
-import { DefaultVtxo, ExecutorManagerImpl, networks } from '@arkade-os/sdk';
+import { DefaultVtxo, ExecutorManagerImpl, Wallet, networks } from '@arkade-os/sdk';
 
 import { createSwapClient } from '@arkade-os/swap';
 import { LightningArkWallet, __testing__ } from '../../class/wallets/lightning-ark-wallet.ts';
@@ -164,11 +164,14 @@ describe('LightningArkWallet derivation regression — full init pipeline', () =
     const create = createSwapClient as jest.Mock;
     create.mockClear();
     create.mockImplementationOnce(() => ({ ready: Promise.reject(new Error('restore failed')) }));
+    const dispose = jest.spyOn(Wallet.prototype, 'dispose');
     const w = new LightningArkWallet();
     w.setSecret('arkade://' + TEST_MNEMONIC);
 
     await assert.rejects(w.init(), /restore failed/);
     assert.strictEqual(__testing__.staticSwapClientCache[EXPECTED_NAMESPACE], undefined);
+    assert.strictEqual(__testing__.staticWalletCache[EXPECTED_NAMESPACE], undefined);
+    assert.strictEqual(dispose.mock.calls.length, 1, 'the abandoned wallet is disposed');
 
     await w.init();
     assert.strictEqual(create.mock.calls.length, 2);

@@ -361,16 +361,22 @@ export class LightningArkWallet extends LightningCustodianWallet {
           storage: { walletRepository, contractRepository },
           executorProvider,
         });
-        staticWalletCache[namespace] = wallet;
         mm.end();
 
         const swapClient = createSwapClient({ wallet, repository, discovery: { localCards: BUNDLED_CARDS } });
 
         // `await client.ready` performs the restore read and arms the drive
         // where there is live work. The client is idempotent about arming.
-        await swapClient.ready;
+        try {
+          await swapClient.ready;
+        } catch (e) {
+          // The retry builds a new wallet, so stop this one's contract watcher.
+          await wallet.dispose().catch(() => {});
+          throw e;
+        }
         // Cached only once ready: the library memoizes a rejected `ready`, so a
         // client cached before it would stay dead until restart.
+        staticWalletCache[namespace] = wallet;
         staticSwapClientCache[namespace] = swapClient;
         staticSwapRepositoryCache[namespace] = repository;
 
