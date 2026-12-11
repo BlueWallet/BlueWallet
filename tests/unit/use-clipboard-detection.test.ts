@@ -1,109 +1,344 @@
 import { act, renderHook } from '@testing-library/react-native';
+import Clipboard from '@react-native-clipboard/clipboard';
 import { AppState, AppStateStatus } from 'react-native';
 
-import { CLIPBOARD_IDLE_DELAY_MS } from '../../blue_modules/clipboardPayment';
-import { readClipboardForDetection } from '../../blue_modules/clipboard';
+import { getLastSeenClipboardHash, readClipboardForDetection, setLastSeenClipboardHash } from '../../blue_modules/clipboard';
+import { hashClipboardContent } from '../../blue_modules/clipboardPayment';
+import triggerHapticFeedback from '../../blue_modules/hapticFeedback';
 import useClipboardDetection from '../../hooks/useClipboardDetection';
-import { navigationRef } from '../../NavigationService';
 
+const mockNavigate = jest.fn();
+const mockDispatch = jest.fn();
+const mockGoBack = jest.fn();
+let mockCurrentRoute = 'DrawerRoot';
+const mockGetState = () => ({ index: 0, routes: [{ name: mockCurrentRoute, key: 'route-key', params: { revision: 0 } }] });
+const mockNavigation = { navigate: mockNavigate, dispatch: mockDispatch, goBack: mockGoBack, getState: mockGetState };
 jest.mock('@react-navigation/native', () => ({
-  CommonActions: { navigate: (name: string, params: unknown) => ({ type: 'NAVIGATE', name, params }) },
+  CommonActions: { setParams: (params: unknown) => ({ type: 'SET_PARAMS', payload: { params } }) },
+  useNavigation: () => mockNavigation,
+  useNavigationState: (selector: (state: unknown) => unknown) => selector(mockGetState()),
 }));
 jest.mock('../../blue_modules/clipboard', () => ({
   readClipboardForDetection: jest.fn(),
   getLastSeenClipboardHash: jest.fn(async () => undefined),
   setLastSeenClipboardHash: jest.fn(async () => {}),
-  isClipboardSheetFocused: jest.fn(() => false),
 }));
+jest.mock('../../NavigationService', () => ({ navigationRef: {} }));
 jest.mock('../../blue_modules/hapticFeedback', () => ({
   __esModule: true,
   default: jest.fn(),
-  HapticFeedbackTypes: { ImpactLight: 'impactLight' },
+  HapticFeedbackTypes: { ImpactLight: 'impactLight', NotificationWarning: 'notificationWarning' },
 }));
 jest.mock('../../blue_modules/environment', () => ({ isDesktop: false }));
 jest.mock('../../hooks/context/useStorage', () => ({
   useStorage: () => ({ wallets: [{ chain: 'ONCHAIN', isAddressValid: () => true, weOwnAddress: () => false }] }),
 }));
-jest.mock('../../NavigationService', () => ({
-  navigationRef: { isReady: jest.fn(() => true), getCurrentRoute: jest.fn(() => ({ name: 'WalletsList' })), dispatch: jest.fn() },
-}));
-
 const P2WPKH = 'bc1qykcp2x3djgdtdwelxn9z4j2y956npte0a4sref';
 
-const appStateListeners: Array<(state: AppStateStatus) => void> = [];
-const emitAppState = (state: AppStateStatus) => {
-  (AppState as { currentState: AppStateStatus }).currentState = state;
-  act(() => {
-    appStateListeners.forEach(listener => listener(state));
-  });
+let clipboardListener: (() => void) | undefined;
+let appStateListener: ReturnType<typeof useClipboardDetection> | undefined;
+const renderClipboardDetection = (enabled: boolean) => {
+  const hook = renderHook(useClipboardDetection, { initialProps: enabled });
+  appStateListener = hook.result.current;
+  return hook;
 };
-const flush = async (ms: number) => {
-  await act(async () => {
-    await jest.advanceTimersByTimeAsync(ms);
-  });
+const removeListener = jest.fn();
+const flush = async () => {
+  await act(async () => {});
 };
 
 beforeEach(() => {
-  jest.useFakeTimers();
   jest.clearAllMocks();
-  appStateListeners.length = 0;
-  jest.spyOn(AppState, 'addEventListener').mockImplementation((_type, listener) => {
-    appStateListeners.push(listener as (state: AppStateStatus) => void);
-    return { remove: () => appStateListeners.splice(appStateListeners.indexOf(listener as never), 1) } as never;
-  });
+  jest.mocked(getLastSeenClipboardHash).mockResolvedValue(undefined);
+  clipboardListener = undefined;
+  appStateListener = undefined;
   (AppState as { currentState: AppStateStatus }).currentState = 'active';
+  jest.spyOn(Clipboard, 'addListener').mockImplementation(listener => {
+    clipboardListener = listener;
+    return { remove: removeListener } as never;
+  });
   jest.mocked(readClipboardForDetection).mockResolvedValue({ content: P2WPKH, pasteBlocked: false });
-  jest.mocked(navigationRef.isReady).mockReturnValue(true);
-  jest.mocked(navigationRef.getCurrentRoute).mockReturnValue({ name: 'WalletsList', key: 'WalletsList' });
+  mockCurrentRoute = 'DrawerRoot';
 });
 
-afterEach(() => {
-  jest.useRealTimers();
-});
-
-/** Mirrors what useCompanionListeners does around a background → active cycle. */
-const resume = async (hook: ReturnType<typeof renderHook<ReturnType<typeof useClipboardDetection>, boolean>>, skipRead: boolean) => {
-  emitAppState('background');
-  act(() => hook.result.current.onLeaveForeground('background'));
-  emitAppState('active');
-  act(() => hook.result.current.onEnterForeground('background', { skipRead }));
-  await flush(CLIPBOARD_IDLE_DELAY_MS + 1);
-};
-
-it('presents the Detected sheet after a plain resume', async () => {
-  const hook = renderHook(useClipboardDetection, { initialProps: true });
-  await flush(CLIPBOARD_IDLE_DELAY_MS + 1); // launch read
-  jest.mocked(readClipboardForDetection).mockClear();
-  jest.mocked(navigationRef.dispatch).mockClear();
-
-  await resume(hook, false);
-
+it('checks the clipboard when enabled and when it changes', async () => {
+  const hook = renderClipboardDetection(true);
+  await flush();
   expect(readClipboardForDetection).toHaveBeenCalledTimes(1);
-  expect(navigationRef.dispatch).toHaveBeenCalledWith(expect.objectContaining({ name: 'ClipboardDetected' }));
+  expect(mockNavigate).toHaveBeenCalledWith('ClipboardDetected', expect.objectContaining({ payload: P2WPKH }));
+
+  act(() => clipboardListener?.());
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+  hook.unmount();
+  expect(removeListener).toHaveBeenCalledTimes(1);
 });
 
-it('defers the launch read until the app is active and the companion reports it', async () => {
+it('does not subscribe or read when disabled', async () => {
+  renderClipboardDetection(false);
+  await flush();
+  expect(Clipboard.addListener).not.toHaveBeenCalled();
+  expect(readClipboardForDetection).not.toHaveBeenCalled();
+});
+
+it('coalesces changes while a read is in flight and unsubscribes on unmount', async () => {
+  const hook = renderClipboardDetection(true);
+  act(() => {
+    clipboardListener?.();
+    clipboardListener?.();
+  });
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+  hook.unmount();
+  expect(removeListener).toHaveBeenCalledTimes(1);
+});
+
+it('reads the latest clipboard content when it changes during a pending read', async () => {
+  let finishRead!: (value: { content: string; pasteBlocked: boolean }) => void;
+  jest
+    .mocked(readClipboardForDetection)
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finishRead = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ content: P2WPKH, pasteBlocked: false });
+  renderClipboardDetection(true);
+  await flush();
+
+  act(() => clipboardListener?.());
+  await flush();
+  await act(async () => {
+    finishRead({ content: 'old content', pasteBlocked: false });
+  });
+  await flush();
+
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+  expect(mockNavigate).toHaveBeenCalledWith('ClipboardDetected', expect.objectContaining({ payload: P2WPKH }));
+});
+
+it('updates the current clipboard sheet when new payment data is read', async () => {
+  mockCurrentRoute = 'ClipboardDetected';
+  renderClipboardDetection(true);
+  await flush();
+  expect(mockNavigate).not.toHaveBeenCalled();
+  expect(triggerHapticFeedback).toHaveBeenCalledWith('notificationWarning');
+  expect(mockDispatch).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'SET_PARAMS',
+      source: 'route-key',
+      payload: { params: expect.objectContaining({ payload: P2WPKH }) },
+    }),
+  );
+});
+
+it('defers reads while inactive until the app becomes active', async () => {
   (AppState as { currentState: AppStateStatus }).currentState = 'inactive';
-  const hook = renderHook(useClipboardDetection, { initialProps: true });
-  await flush(CLIPBOARD_IDLE_DELAY_MS + 1);
+  renderClipboardDetection(true);
+  await flush();
   expect(readClipboardForDetection).not.toHaveBeenCalled();
-
-  emitAppState('active');
-  act(() => hook.result.current.onEnterForeground('inactive'));
-  await flush(CLIPBOARD_IDLE_DELAY_MS + 1);
-
+  act(() => appStateListener?.('active'));
+  await flush();
   expect(readClipboardForDetection).toHaveBeenCalledTimes(1);
-  expect(navigationRef.dispatch).toHaveBeenCalledWith(expect.objectContaining({ name: 'ClipboardDetected' }));
 });
 
-it('does not read the clipboard on resume when a push notification was handled', async () => {
-  const hook = renderHook(useClipboardDetection, { initialProps: true });
-  await flush(CLIPBOARD_IDLE_DELAY_MS + 1);
-  jest.mocked(readClipboardForDetection).mockClear();
-  jest.mocked(navigationRef.dispatch).mockClear();
+it('does not schedule another read for a paste prompt while a read is in flight', async () => {
+  let finishRead!: (value: { content: string; pasteBlocked: boolean }) => void;
+  jest.mocked(readClipboardForDetection).mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finishRead = resolve;
+      }),
+  );
+  renderClipboardDetection(true);
+  await flush();
+  act(() => {
+    appStateListener?.('inactive');
+    appStateListener?.('active');
+  });
+  await act(async () => {
+    finishRead({ content: P2WPKH, pasteBlocked: false });
+  });
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(1);
+  expect(mockNavigate).toHaveBeenCalledWith('ClipboardDetected', expect.objectContaining({ payload: P2WPKH }));
+});
 
-  await resume(hook, true);
+it('rechecks on activation when a successful read finished while inactive', async () => {
+  let finishRead!: (value: { content: string; pasteBlocked: boolean }) => void;
+  jest.mocked(readClipboardForDetection).mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finishRead = resolve;
+      }),
+  );
+  renderClipboardDetection(true);
+  act(() => appStateListener?.('inactive'));
+  await act(async () => finishRead({ content: P2WPKH, pasteBlocked: false }));
+  expect(mockNavigate).not.toHaveBeenCalled();
 
-  expect(readClipboardForDetection).not.toHaveBeenCalled();
-  expect(navigationRef.dispatch).not.toHaveBeenCalled();
+  act(() => appStateListener?.('active'));
+  await flush();
+  expect(mockNavigate).toHaveBeenCalledWith('ClipboardDetected', expect.objectContaining({ payload: P2WPKH }));
+});
+
+it('retries a blocked paste once on activation without polling', async () => {
+  jest.mocked(readClipboardForDetection).mockResolvedValue({ content: undefined, pasteBlocked: true });
+  renderClipboardDetection(true);
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(1);
+  act(() => {
+    appStateListener?.('inactive');
+    appStateListener?.('active');
+  });
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+  act(() => {
+    appStateListener?.('inactive');
+    appStateListener?.('active');
+  });
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+});
+
+it('detects content when the app becomes active after a blocked paste', async () => {
+  jest
+    .mocked(readClipboardForDetection)
+    .mockResolvedValueOnce({ content: undefined, pasteBlocked: true })
+    .mockResolvedValueOnce({ content: P2WPKH, pasteBlocked: false });
+  renderClipboardDetection(true);
+  await flush();
+  expect(mockNavigate).not.toHaveBeenCalled();
+  act(() => {
+    appStateListener?.('inactive');
+    appStateListener?.('active');
+  });
+  await flush();
+  expect(mockNavigate).toHaveBeenCalledWith('ClipboardDetected', expect.objectContaining({ payload: P2WPKH }));
+});
+
+it('retries a blocked in-flight read after an activation transition', async () => {
+  let finishRead!: (value: { content: string | undefined; pasteBlocked: boolean }) => void;
+  jest
+    .mocked(readClipboardForDetection)
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finishRead = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ content: P2WPKH, pasteBlocked: false });
+  renderClipboardDetection(true);
+  await flush();
+  act(() => {
+    appStateListener?.('inactive');
+    appStateListener?.('active');
+  });
+  await act(async () => {
+    finishRead({ content: undefined, pasteBlocked: true });
+  });
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+  expect(mockNavigate).toHaveBeenCalledWith('ClipboardDetected', expect.objectContaining({ payload: P2WPKH }));
+});
+
+it('starts a read immediately after a clipboard event', async () => {
+  renderClipboardDetection(true);
+  await flush();
+  act(() => clipboardListener?.());
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+});
+
+it('checks on resume when native clipboard notifications are unavailable', async () => {
+  jest.mocked(Clipboard.addListener).mockImplementationOnce(() => {
+    throw new Error('unsupported');
+  });
+  renderClipboardDetection(true);
+  await flush();
+  act(() => {
+    appStateListener?.('background');
+    appStateListener?.('active');
+  });
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+});
+
+it('skips a notification resume and reads again on the next ordinary resume', async () => {
+  jest.mocked(readClipboardForDetection).mockResolvedValueOnce({ content: undefined, pasteBlocked: false });
+  renderClipboardDetection(true);
+  await flush();
+
+  act(() => {
+    appStateListener?.('background');
+    clipboardListener?.();
+  });
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(1);
+  act(() => appStateListener?.('active', true));
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(1);
+  expect(mockNavigate).not.toHaveBeenCalled();
+
+  act(() => {
+    appStateListener?.('background');
+    appStateListener?.('active');
+  });
+  await flush();
+  expect(mockNavigate).toHaveBeenCalledWith('ClipboardDetected', expect.objectContaining({ payload: P2WPKH }));
+});
+
+it('does not rewrite the last-seen hash when clipboard content is unchanged', async () => {
+  jest.mocked(getLastSeenClipboardHash).mockResolvedValue(hashClipboardContent(P2WPKH));
+  renderClipboardDetection(true);
+  await flush();
+  expect(setLastSeenClipboardHash).not.toHaveBeenCalled();
+  expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+it('checks newly changed content after a blocked paste exhausted its retry', async () => {
+  jest
+    .mocked(readClipboardForDetection)
+    .mockResolvedValueOnce({ content: undefined, pasteBlocked: true })
+    .mockResolvedValueOnce({ content: undefined, pasteBlocked: true })
+    .mockResolvedValueOnce({ content: P2WPKH, pasteBlocked: false });
+  renderClipboardDetection(true);
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(1);
+  act(() => {
+    appStateListener?.('inactive');
+    appStateListener?.('active');
+  });
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+  act(() => clipboardListener?.());
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(3);
+  expect(mockNavigate).toHaveBeenCalledWith('ClipboardDetected', expect.objectContaining({ payload: P2WPKH }));
+});
+
+it('rechecks after a real background transition during a pending read', async () => {
+  let finishRead!: (value: { content: string | undefined; pasteBlocked: boolean }) => void;
+  jest
+    .mocked(readClipboardForDetection)
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finishRead = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ content: P2WPKH, pasteBlocked: false });
+  renderClipboardDetection(true);
+  await flush();
+  act(() => {
+    appStateListener?.('background');
+    appStateListener?.('active');
+  });
+  await act(async () => {
+    finishRead({ content: 'old text', pasteBlocked: false });
+  });
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+  expect(mockNavigate).toHaveBeenCalledWith('ClipboardDetected', expect.objectContaining({ payload: P2WPKH }));
 });

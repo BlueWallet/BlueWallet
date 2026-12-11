@@ -8,6 +8,7 @@ export type ClipboardDetectedItemProps = {
   value: string;
   label?: string;
   onPress: () => void;
+  disabled?: boolean;
   testID?: string;
   accessibilityHint?: string;
 };
@@ -16,6 +17,7 @@ const ClipboardDetectedItem: React.FC<ClipboardDetectedItemProps> = ({
   value,
   label = loc.wallets.from_clipboard,
   onPress,
+  disabled = false,
   testID = 'ClipboardDetectedItem',
   accessibilityHint,
 }) => {
@@ -42,24 +44,35 @@ const ClipboardDetectedItem: React.FC<ClipboardDetectedItemProps> = ({
   return (
     <View style={[styles.card, stylesHook.card]} testID={testID}>
       <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityHint={accessibilityHint}
+        accessible={false}
+        importantForAccessibility="no"
         android_ripple={{ color: colors.androidRippleColor }}
         onPress={onPress}
+        disabled={disabled}
         style={({ pressed }) => [styles.labelPressable, pressed && stylesHook.pressed]}
       >
-        <Text style={[styles.label, stylesHook.label]}>{label}</Text>
+        <Text accessible={false} importantForAccessibility="no" style={[styles.label, stylesHook.label]}>
+          {label}
+        </Text>
       </Pressable>
       <ScrollView style={styles.valueScroll} nestedScrollEnabled bounces={false} showsVerticalScrollIndicator>
         <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          accessibilityHint={accessibilityHint}
+          accessible={!disabled}
+          importantForAccessibility={disabled ? 'no' : 'yes'}
+          accessibilityRole={disabled ? undefined : 'button'}
+          accessibilityLabel={disabled ? undefined : `${label}: ${value}`}
+          accessibilityHint={disabled ? undefined : accessibilityHint}
           onPress={onPress}
+          disabled={disabled}
+          accessibilityState={{ disabled }}
           style={({ pressed }) => (pressed ? stylesHook.pressed : undefined)}
         >
-          <Text style={[styles.value, stylesHook.value]} selectable>
+          <Text
+            accessible={disabled}
+            accessibilityLabel={disabled ? `${label}: ${value}` : undefined}
+            style={[styles.value, stylesHook.value]}
+            selectable
+          >
             {value}
           </Text>
         </Pressable>

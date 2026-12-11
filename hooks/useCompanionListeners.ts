@@ -47,6 +47,7 @@ const useCompanionListeners = () => {
     isStorageEncrypted,
   } = useStorage();
   const appState = useRef<AppStateStatus>(AppState.currentState);
+  const appStateVersion = useRef(0);
   const hasHandledInitialURL = useRef(false);
   const navigation = useNavigation();
 
@@ -55,7 +56,7 @@ const useCompanionListeners = () => {
   const shouldActivateListeners = walletsInitialized;
   const { isClipboardGetContentEnabled } = useSettings();
 
-  const { onLeaveForeground, onEnterForeground } = useClipboardDetection(shouldActivateListeners && isClipboardGetContentEnabled);
+  const updateClipboardAppState = useClipboardDetection(shouldActivateListeners && isClipboardGetContentEnabled);
 
   // Initialize other hooks regardless of activation status
   // They'll handle their own conditional logic internally
@@ -66,21 +67,14 @@ const useCompanionListeners = () => {
   const processPushNotifications = useCallback(async () => {
     if (!shouldActivateListeners) return false;
 
-    await new Promise(resolve => setTimeout(resolve, 200));
+    let readDeliveredNotifications = false;
     try {
       const notifications2process = await getStoredNotifications();
       await clearStoredNotifications();
       setApplicationIconBadgeNumber(0);
 
       const deliveredNotifications = await getDeliveredNotifications();
-      setTimeout(async () => {
-        try {
-          removeAllDeliveredNotifications();
-        } catch (error) {
-          console.error('Failed to remove delivered notifications:', error);
-        }
-      }, 5000);
-
+      readDeliveredNotifications = true;
       // Process notifications
       for (const payload of notifications2process) {
         const wasTapped = payload.foreground === false || (payload.foreground === true && payload.userInteraction);
@@ -260,6 +254,12 @@ const useCompanionListeners = () => {
       }
     } catch (error) {
       console.error('Failed to process push notifications:', error);
+    } finally {
+      try {
+        if (readDeliveredNotifications) removeAllDeliveredNotifications();
+      } catch (error) {
+        console.error('Failed to remove delivered notifications:', error);
+      }
     }
     return false;
   }, [shouldActivateListeners, wallets, fetchAndSaveWalletTransactions, saveToDisk, navigation, refreshAllWalletTransactions]);
@@ -363,31 +363,30 @@ const useCompanionListeners = () => {
   const handleAppStateChange = useCallback(
     async (nextAppState: AppStateStatus) => {
       const previousState = appState.current;
+      if (previousState === nextAppState) return;
       appState.current = nextAppState;
+      const version = ++appStateVersion.current;
 
       if (!shouldActivateListeners || wallets.length === 0) return;
 
       if (nextAppState !== 'active') {
-        onLeaveForeground(nextAppState);
+        updateClipboardAppState(nextAppState);
         return;
       }
 
       const wasBackgroundOrInactive = /inactive|background/.test(previousState);
       if (wasBackgroundOrInactive) {
         updateExchangeRate();
-        const processed = await processPushNotifications();
-        // Reconcile in-process Ark background task results before the
-        // notification-handled early return: if the background task observed
-        // status changes while the app was backgrounded, the affected
-        // wallets need a transactions refresh whether or not a notification
-        // also fired.
+        const handledNotification = await processPushNotifications();
+        // Refresh wallets when the Ark background task observed status changes.
         reconcileArkBackgroundTaskResults(fetchAndSaveWalletTransactions);
-        if (AppState.currentState !== 'active') return;
-
-        onEnterForeground(previousState, { skipRead: processed });
+        if (appStateVersion.current !== version) return;
+        updateClipboardAppState(nextAppState, handledNotification);
+      } else {
+        updateClipboardAppState(nextAppState);
       }
     },
-    [processPushNotifications, fetchAndSaveWalletTransactions, onLeaveForeground, onEnterForeground, wallets, shouldActivateListeners],
+    [processPushNotifications, fetchAndSaveWalletTransactions, wallets, shouldActivateListeners, updateClipboardAppState],
   );
 
   const addListeners = useCallback(() => {
