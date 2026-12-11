@@ -28,9 +28,8 @@ describe('LightningArkWallet (integration)', () => {
     }
     w.setSecret('arkade://' + process.env.HD_MNEMONIC_OLD);
     await w.init();
-    // Corridor records restore from the local repository only — `await
-    // client.ready` inside init() already ran the restore read. No
-    // server-side swap refetch exists.
+    // Swap records are read from the local Realm only; init() already
+    // waited for that read. There is no server-side swap restore.
   });
 
   afterAll(async () => {
