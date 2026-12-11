@@ -11,7 +11,6 @@ const resolveAliases = {
   '@arkade-os/sdk/repositories/realm': path.join(__dirname, 'node_modules/@arkade-os/sdk/dist/repositories/realm/index.cjs'),
   '@arkade-os/swap': path.join(__dirname, 'node_modules/@arkade-os/swap/dist/index.cjs'),
   '@arkade-os/swap/protocol': path.join(__dirname, 'node_modules/@arkade-os/swap/dist/protocol.cjs'),
-  '@arkade-os/swap/advanced': path.join(__dirname, 'node_modules/@arkade-os/swap/dist/advanced.cjs'),
   '@arkade-os/swap/repositories/realm': path.join(__dirname, 'node_modules/@arkade-os/swap/dist/repositories/realm/index.cjs'),
   'expo/fetch': path.join(__dirname, 'util/expo-fetch.js'),
 };
