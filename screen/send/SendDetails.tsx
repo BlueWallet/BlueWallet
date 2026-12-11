@@ -318,8 +318,8 @@ const SendDetails = () => {
     setParams({
       ...(walletActuallyChanged ? { utxos: null } : {}),
       isTransactionReplaceable:
-        (wallet.type === HDSegwitBech32Wallet.type || isWatchOnlySegwitBech32(wallet)) && !routeParams.isTransactionReplaceable
-          ? true
+        wallet.type === HDSegwitBech32Wallet.type || isWatchOnlySegwitBech32(wallet)
+          ? (routeParams.isTransactionReplaceable ?? true)
           : undefined,
     });
     prevWalletIdForCoinResetRef.current = currentId;
