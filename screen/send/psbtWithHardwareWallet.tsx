@@ -24,6 +24,42 @@ import { BlueSpacing10, BlueSpacing20 } from '../../components/BlueSpacing';
 import { SendDetailsStackParamList } from '../../navigation/SendDetailsStackParamList';
 import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
 
+function fingerprintIsZero(fp: Uint8Array | undefined): boolean {
+  if (!fp) return true;
+  for (const byte of fp) {
+    if (byte !== 0) return false;
+  }
+  return true;
+}
+
+/**
+ * True when the PSBT a signer acted on carries no usable key origin — every input's
+ * `bip32Derivation` / `tapBip32Derivation` master fingerprint is `00000000` (the bare
+ * zpub/ypub/xpub sentinel) and no input was signed. A fingerprint-matching hardware wallet
+ * (e.g. Blockstream Jade) adds no signatures to such a PSBT, so a later `Not finalized`
+ * almost certainly means "missing fingerprint" rather than some other signing failure.
+ */
+export function psbtHasMissingMasterFingerprint(psbt: bitcoin.Psbt): boolean {
+  for (const input of psbt.data.inputs) {
+    if ((input.partialSig && input.partialSig.length > 0) || input.finalScriptSig || input.finalScriptWitness) {
+      return false; // the signer added something, so the failure is finalization, not a missing fingerprint
+    }
+    const derivations = [...(input.bip32Derivation ?? []), ...(input.tapBip32Derivation ?? [])];
+    if (derivations.some(d => !fingerprintIsZero(d.masterFingerprint))) {
+      return false; // a real fingerprint exists to match against
+    }
+  }
+  return true;
+}
+
+export function combineErrorMessage(err: unknown, psbt: bitcoin.Psbt | undefined): string {
+  const message = err instanceof Error ? err.message : typeof err === 'string' ? err : 'Unknown error';
+  if (message === 'Not finalized' && psbt && psbtHasMissingMasterFingerprint(psbt)) {
+    return loc.wallets.missing_fingerprint_for_hardware_wallet;
+  }
+  return message;
+}
+
 const PsbtWithHardwareWallet = () => {
   const { txMetadata, fetchAndSaveWalletTransactions, wallets } = useStorage();
   const { isElectrumDisabled } = useSettings();
@@ -74,20 +110,7 @@ const PsbtWithHardwareWallet = () => {
     [psbt, wallet],
   );
 
-  const messageForCombineError = useCallback(
-    (Err: unknown): string => {
-      const message = Err instanceof Error ? Err.message : typeof Err === 'string' ? Err : 'Unknown error';
-      // `Not finalized` usually means the signer added no signatures. A watch-only wallet imported from a bare
-      // zpub/ypub/xpub has no key origin, so its PSBT carries master fingerprint 00000000 and fingerprint-matching
-      // hardware wallets cannot sign it. Only then surface the actionable message; 00000000 can also be a real
-      // (colliding) short fingerprint, so never block on it elsewhere.
-      if (message === 'Not finalized' && wallet.getMasterFingerprintHex() === '00000000') {
-        return loc.wallets.missing_fingerprint_for_hardware_wallet;
-      }
-      return message;
-    },
-    [wallet],
-  );
+  const messageForCombineError = useCallback((Err: unknown): string => combineErrorMessage(Err, psbt), [psbt]);
 
   const onBarScanned = useCallback(
     (ret: string | { data: string }) => {

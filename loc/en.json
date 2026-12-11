@@ -491,7 +491,7 @@
     "details_master_fingerprint": "Master Fingerprint",
     "details_master_fingerprint_edit": "e.g. 73c5da0a. Export/Backup of a zpub, ypub, or xpub will not keep this.",
     "details_master_fingerprint_invalid": "Invalid master fingerprint. It should be 8 hexadecimal characters.",
-    "missing_fingerprint_for_hardware_wallet": "This wallet has no master fingerprint, so the hardware wallet could not sign the transaction. Open the wallet settings and set the correct master fingerprint, then try again.",
+    "missing_fingerprint_for_hardware_wallet": "This transaction has no master fingerprint, so the hardware wallet could not sign it. Set the correct master fingerprint in the wallet's details (Advanced) and create the transaction again.",
     "details_multisig_type": "multisig",
     "details_options": "Options",
     "details_show_xpub": "Show Wallet XPUB",
