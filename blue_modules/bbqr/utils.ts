@@ -5,7 +5,6 @@
  */
 
 import { base32 } from '@scure/base';
-// @ts-ignore not installing types
 import pako from 'pako';
 import { QR_DATA_CAPACITY } from './consts';
 import type { Encoding, SplitOptions, Version } from './types';
@@ -170,12 +169,10 @@ export function encodeData(raw: Uint8Array, encoding?: Encoding) {
 
     const compressed = pako.deflate(raw, { windowBits: -10 });
 
-    // @ts-ignore wont install types
     if (compressed.length >= raw.length) {
       encoding = '2';
     } else {
       encoding = 'Z';
-      // @ts-ignore wont install types
       raw = compressed;
     }
   }
