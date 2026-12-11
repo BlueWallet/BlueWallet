@@ -70,6 +70,7 @@
     "quoteExpires": "Quote expires: {time}",
     "quoteExpired": "Quote expired. Please review the new quote and confirm again.",
     "paymentInProgress": "The payment is still in progress. Its result will appear in this wallet's transactions.",
+    "lnurlNoRoute": "This wallet can't pay this recipient: none of the amounts they accept is within what it can send.",
     "receiveUnavailable": "Lightning receive is unavailable right now. Try again later.",
     "receiveLimits": "Receivable between {min} and {max} sats",
     "unifiedAddress": "Unified address"

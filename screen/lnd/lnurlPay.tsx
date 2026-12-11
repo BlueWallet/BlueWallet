@@ -44,7 +44,8 @@ const LnurlPay: React.FC = () => {
   const [payButtonDisabled, setPayButtonDisabled] = useState<boolean>(true);
   const [payload, setPayload] = useState<LnurlPayServicePayload | undefined>();
   // What the chosen wallet can send to this payee, in sats.
-  const [range, setRange] = useState<{ min: number; max: number } | undefined>();
+  // `null`: nothing this wallet can send fits the payee's range.
+  const [range, setRange] = useState<{ min: number; max: number } | null | undefined>();
   const { setParams, navigate } = useNavigation();
   const [amount, setAmount] = useState<string | undefined>();
   // Ark confirm step: the first tap quotes, the second sends that quote.
@@ -97,7 +98,7 @@ const LnurlPay: React.FC = () => {
     let live = true;
     wallet
       .getLnurlPayRange({ minSendable: payload.min * 1000, maxSendable: payload.max * 1000, paymentOptions: payload.paymentOptions })
-      .then(r => live && setRange(r ?? { min: payload.min, max: payload.max }));
+      .then(r => live && setRange(r));
     return () => {
       live = false;
     };
@@ -288,16 +289,18 @@ const LnurlPay: React.FC = () => {
               amount={amount}
               onAmountUnitChange={setUnit}
               onChangeText={setAmount}
-              disabled={range?.min === range?.max}
+              disabled={range === null || range?.min === range?.max}
               unit={unit}
               inputAccessoryViewID={DismissKeyboardInputAccessoryViewID}
             />
             <DismissKeyboardInputAccessory />
             <BlueText style={styles.alignSelfCenter}>
-              {loc.formatString(loc.lndViewInvoice.please_pay_between_and, {
-                min: formatBalance(range?.min ?? 0, unit),
-                max: formatBalance(range?.max ?? 0, unit),
-              })}
+              {range === null
+                ? loc.lnd.lnurlNoRoute
+                : loc.formatString(loc.lndViewInvoice.please_pay_between_and, {
+                    min: formatBalance(range?.min ?? 0, unit),
+                    max: formatBalance(range?.max ?? 0, unit),
+                  })}
             </BlueText>
             <BlueSpacing20 />
             {payload?.image && (
@@ -320,7 +323,8 @@ const LnurlPay: React.FC = () => {
                 <BlueSpacing20 />
               </>
             )}
-            {payButtonDisabled ? <BlueLoading /> : <Button title={held ? loc.lnd.confirmPayment : loc.lnd.payButton} onPress={pay} />}
+            {range !== null &&
+              (payButtonDisabled ? <BlueLoading /> : <Button title={held ? loc.lnd.confirmPayment : loc.lnd.payButton} onPress={pay} />)}
             {held && !payButtonDisabled && <Button title={loc._.cancel} onPress={() => setHeld(undefined)} />}
             <BlueSpacing20 />
           </BlueCard>
@@ -330,7 +334,7 @@ const LnurlPay: React.FC = () => {
     );
   };
 
-  return isLoading || !wallet || amount === undefined ? (
+  return isLoading || !wallet || (amount === undefined && range !== null) ? (
     <View style={[styles.root, stylesHook.root]}>
       <BlueLoading />
     </View>
