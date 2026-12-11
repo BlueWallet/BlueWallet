@@ -572,8 +572,30 @@ export class LightningArkWallet extends LightningCustodianWallet {
    */
   async subscribeToIncomingFunds(callback: () => void): Promise<() => void> {
     if (!this._wallet) await this.init();
-    const stop = await this._wallet?.notifyIncomingFunds(funds => {
-      if (funds.type === 'utxo' ? funds.coins.length > 0 : funds.newVtxos.length > 0) callback();
+    const wallet = this._wallet;
+    if (!wallet) return () => {};
+    // Change, renewals and lockup refunds are not payments: only a new non-gated RECEIVED history row is.
+    const receipts = async () =>
+      new Set(
+        (await wallet.getTransactionHistory())
+          .filter(tx => tx.type === TxType.TxReceived && tx.tag !== 'gated')
+          .map(tx => `${tx.key.boardingTxid}:${tx.key.commitmentTxid}:${tx.key.arkTxid}`),
+      );
+    const seen = await receipts();
+    const stop = await wallet.notifyIncomingFunds(funds => {
+      if (funds.type === 'utxo') {
+        if (funds.coins.length > 0) callback();
+        return;
+      }
+      if (funds.newVtxos.length === 0) return;
+      receipts()
+        .then(now => {
+          // Each receipt counts once: later events (a renewal) must not find it new again.
+          const fresh = [...now].some(key => !seen.has(key));
+          now.forEach(key => seen.add(key));
+          if (fresh) callback();
+        })
+        .catch(e => console.log('[ARK] incoming funds check failed:', errorMessage(e)));
     });
     return stop ?? (() => {});
   }

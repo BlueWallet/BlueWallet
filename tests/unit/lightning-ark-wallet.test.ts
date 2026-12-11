@@ -1187,32 +1187,77 @@ describe('LightningArkWallet LNURL receive', () => {
 });
 
 describe('LightningArkWallet — subscribeToIncomingFunds', () => {
-  const subscribe = async (...events: object[]) => {
+  const row = (arkTxid: string, tag: string, type = TxType.TxReceived) => ({
+    key: { boardingTxid: '', commitmentTxid: '', arkTxid },
+    type,
+    tag,
+    amount: 1000,
+    settled: true,
+    createdAt: 0,
+  });
+  const existing = [row('old', 'offchain'), row('sent', 'offchain', TxType.TxSent)];
+  const vtxoEvent = { type: 'vtxo', newVtxos: [{}], spentVtxos: [] };
+
+  // `history` is what getTransactionHistory returns after the subscribe-time baseline (`existing`).
+  const subscribe = async (history: object[] | Error, ...events: object[]) => {
     const w = new LightningArkWallet();
     const stop = jest.fn();
+    let fire: (funds: object) => void = () => {};
+    const getTransactionHistory = jest.fn().mockResolvedValueOnce(existing);
+    if (history instanceof Error) getTransactionHistory.mockRejectedValue(history);
+    else getTransactionHistory.mockResolvedValue(history);
     (w as any)._wallet = {
+      getTransactionHistory,
       notifyIncomingFunds: async (cb: (funds: object) => void) => {
-        events.forEach(cb);
+        fire = cb;
         return stop;
       },
     };
     const callback = jest.fn();
     const unsubscribe = await w.subscribeToIncomingFunds(callback);
+    events.forEach(e => fire(e));
+    await new Promise(resolve => setImmediate(resolve));
     return { callback, unsubscribe, stop };
   };
 
-  it('fires for received VTXOs and boarding coins', async () => {
-    const { callback } = await subscribe({ type: 'vtxo', newVtxos: [{}], spentVtxos: [] }, { type: 'utxo', coins: [{}] });
-    assert.strictEqual(callback.mock.calls.length, 2);
+  it('fires for a new offchain receipt', async () => {
+    const { callback } = await subscribe([...existing, row('new', 'offchain')], vtxoEvent);
+    assert.strictEqual(callback.mock.calls.length, 1);
+  });
+
+  it('fires once per receipt, not again on a later event', async () => {
+    const { callback } = await subscribe([...existing, row('new', 'offchain')], vtxoEvent, vtxoEvent);
+    assert.strictEqual(callback.mock.calls.length, 1);
+  });
+
+  it('stays quiet for change and renewals, which add no received row', async () => {
+    const { callback } = await subscribe([...existing, row('change', 'offchain', TxType.TxSent)], vtxoEvent);
+    assert.strictEqual(callback.mock.calls.length, 0);
+  });
+
+  it('stays quiet for a lockup refund', async () => {
+    const { callback } = await subscribe([...existing, row('refund', 'gated')], vtxoEvent);
+    assert.strictEqual(callback.mock.calls.length, 0);
+  });
+
+  it('fires for boarding coins without reading history again', async () => {
+    const { callback } = await subscribe(new Error('unused'), { type: 'utxo', coins: [{}] });
+    assert.strictEqual(callback.mock.calls.length, 1);
+  });
+
+  it('stays quiet when the history read fails after the event', async () => {
+    const { callback } = await subscribe(new Error('indexer down'), vtxoEvent);
+    assert.strictEqual(callback.mock.calls.length, 0);
   });
 
   it('stays quiet when nothing was received', async () => {
-    const { callback } = await subscribe({ type: 'vtxo', newVtxos: [], spentVtxos: [{}] }, { type: 'utxo', coins: [] });
+    const received = [...existing, row('new', 'offchain')];
+    const { callback } = await subscribe(received, { type: 'vtxo', newVtxos: [], spentVtxos: [{}] }, { type: 'utxo', coins: [] });
     assert.strictEqual(callback.mock.calls.length, 0);
   });
 
   it('hands back the SDK unsubscribe', async () => {
-    const { unsubscribe, stop } = await subscribe();
+    const { unsubscribe, stop } = await subscribe(existing);
     unsubscribe();
     assert.strictEqual(stop.mock.calls.length, 1);
   });
