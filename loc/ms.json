@@ -236,8 +236,6 @@
     "currency_source": "Kadar diperoleh daripada",
     "currency_fetch_error": "Terdapat ralat semasa memperoleh kadar untuk mata wang yang dipilih.",
     "default_title": "Ketika Pelancaran",
-    "donate": "Derma",
-    "donate_description": "Bantu kami pastikan Blue percuma!",
     "electrum_connected": "Terhubung",
     "electrum_connected_not": "Tidak Terhubung",
     "electrum_error_connect": "Tidak dapat menghubungi pelayan Electrum yang diberikan",

@@ -236,8 +236,6 @@
     "currency_source": "Koers is verkry van",
     "currency_fetch_error": "Daar was 'n fout terwyl die koers vir die gekose geldeenheid verkry is.",
     "default_title": "By aanvang",
-    "donate": "Skenk",
-    "donate_description": "Help ons om Blue gratis te hou!",
     "electrum_connected": "Gekoppel",
     "electrum_connected_not": "Nie gekoppel nie",
     "electrum_error_connect": "Kan nie aan die verskafde Electrum-bediener koppel nie",

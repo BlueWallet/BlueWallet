@@ -236,8 +236,6 @@
     "currency_source": "Sekgahla se fumanwa ho",
     "currency_fetch_error": "Ho bile le phoso ha ho fumanwa sekgahla sa tjhelete e kgethilweng.",
     "default_title": "Ha ho Qalwa",
-    "donate": "Nyehela",
-    "donate_description": "Re thuse ho boloka Blue e lokolohile!",
     "electrum_connected": "E hokahantswe",
     "electrum_connected_not": "Ha e a Hokahanngwa",
     "electrum_error_connect": "Ha ho kgonehe ho hokahana le seva sa Electrum se fanweng",

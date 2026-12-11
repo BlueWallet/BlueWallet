@@ -236,8 +236,6 @@
     "currency_source": "Tečaj je pridobljen iz",
     "currency_fetch_error": "Pri pridobivanju tečaja za izbrano valuto je prišlo do napake.",
     "default_title": "Ob zagonu",
-    "donate": "Doniraj",
-    "donate_description": "Pomagajte nam ohranjati Blue brezplačen!",
     "electrum_connected": "Povezano",
     "electrum_connected_not": "Brez povezave",
     "electrum_error_connect": "Povezave z navedenim Electrum strežnikom ni mogoče vzpostaviti",

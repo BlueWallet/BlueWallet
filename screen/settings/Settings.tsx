@@ -1,6 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
-import React, { useMemo, useLayoutEffect, useCallback } from 'react';
-import { View, StyleSheet, Linking, Image, StyleProp, ViewStyle } from 'react-native';
+import React, { useLayoutEffect, useCallback } from 'react';
+import { StyleProp, ViewStyle } from 'react-native';
 import loc from '../../loc';
 import { SettingsSection, SettingsListItem, SettingsScrollView } from '../../components/SettingsSection';
 import { useSettings } from '../../hooks/context/useSettings';
@@ -20,33 +20,8 @@ type SettingsContentProps = {
 };
 
 export const SettingsContent = ({ onNavigate, style }: SettingsContentProps) => {
-  const handleDonatePress = useCallback(() => {
-    Linking.openURL('https://donate.bluewallet.io/');
-  }, []);
-
-  const donateIcon = useMemo(
-    () => (
-      <View style={styles.donateIconContainer}>
-        <Image source={require('../../img/bluebeast.png')} style={styles.donateIconImage} resizeMode="contain" />
-      </View>
-    ),
-    [],
-  );
-
   return (
     <SettingsScrollView testID="SettingsRoot" style={style}>
-      <SettingsSection>
-        <SettingsListItem
-          title={loc.settings.donate}
-          subtitle={loc.settings.donate_description}
-          subtitleNumberOfLines={0}
-          leftAvatar={donateIcon}
-          onPress={handleDonatePress}
-          testID="Donate"
-          bottomDivider={false}
-        />
-      </SettingsSection>
-
       <SettingsSection>
         <SettingsListItem
           title={loc.settings.general}
@@ -126,13 +101,3 @@ const Settings = () => {
 };
 
 export default Settings;
-
-const styles = StyleSheet.create({
-  donateIconContainer: {
-    padding: 4,
-  },
-  donateIconImage: {
-    width: 48,
-    height: 48,
-  },
-});

@@ -236,8 +236,6 @@
     "currency_source": "A ráta forrása",
     "currency_fetch_error": "Hiba történt a ráta lekérdezésekor a kijelölt fiat pénznél.",
     "default_title": "Indításkor",
-    "donate": "Adományozás",
-    "donate_description": "Segíts, hogy a Blue ingyenes maradjon!",
     "electrum_connected": "Kapcsolódva",
     "electrum_connected_not": "Nincs kapcsolat",
     "electrum_error_connect": "Nem tud csatlakozni a kiválasztott Electrum szerverhez",
