@@ -347,7 +347,7 @@ export const SHIFT = 2;
 export const pressKey = async (driver: Driver, key: string, modifierFlags = 0) => {
   await driver.execute('macos: keys', { keys: [{ key, modifierFlags }] });
 };
-// Catalyst opens UIContextMenuInteraction menus (text views, ToolTipMenu buttons) on a
+// Catalyst opens UIContextMenuInteraction menus (ToolTipMenu buttons) on a
 // secondary click; holding the mouse button is delivered as a plain press.
 export const openContextMenu = async (driver: Driver, element: { elementId: string }) => {
   await driver.execute('macos: rightClick', { elementId: element.elementId });
@@ -379,22 +379,8 @@ export const clickContextMenuItem = async (driver: Driver, title: string) => {
 export const replaceId = async (driver: Driver, id: string, text: string) => {
   const element = await waitForId(driver, id);
   await element.click();
-  const elementType = String(await element.getAttribute('elementType'));
-  if (elementType === '52') {
-    // Catalyst UITextView disables the app's Edit-menu Paste action. Its own
-    // contextual editing menu remains the native path for multiline fields.
-    const previous = await clipboard(driver);
-    try {
-      await setClipboard(driver, text);
-      await openContextMenu(driver, await element.getElement());
-      await clickContextMenuItem(driver, 'Paste');
-    } finally {
-      await setClipboard(driver, previous);
-    }
-  } else {
-    await replaceFocusedText(driver, text);
-  }
-  if (elementType === '50') {
+  await replaceFocusedText(driver, text);
+  if (String(await element.getAttribute('elementType')) === '50') {
     // Secure fields expose a masked value. The encryption/unlock flow verifies
     // the actual password; ordinary fields must still match their exact text.
     await driver.waitUntil(async () => Boolean(await element.getAttribute('value')) === Boolean(text));
@@ -416,8 +402,10 @@ export const replaceAmount = async (driver: Driver, text: string, rowId?: string
   }
   await replaceFocusedText(driver, text);
 };
+// Shortcuts instead of the Edit menu: every menu pick costs four element queries, each a snapshot
+// of the whole accessibility tree, and one field replacement needs two picks (about 20 s locally).
 export const replaceFocusedText = async (driver: Driver, text: string) => {
-  await selectMenuItem(driver, 'Edit', 'Select All');
+  await pressKey(driver, 'a', COMMAND);
   await pressKey(driver, 'XCUIKeyboardKeyDelete');
   if (text) await pasteText(driver, text);
 };
@@ -535,12 +523,12 @@ export const readSeed = async (driver: Driver): Promise<string> => {
 };
 
 // XCTest typing can silently leave Catalyst fields empty even with ABC selected.
-// Paste uses native editing actions; replaceId verifies the actual field value.
+// Paste uses the native editing action; replaceId verifies the actual field value.
 const pasteText = async (driver: Driver, text: string) => {
   const previous = await clipboard(driver);
   try {
     await setClipboard(driver, text);
-    await selectMenuItem(driver, 'Edit', 'Paste');
+    await pressKey(driver, 'v', COMMAND);
   } finally {
     await setClipboard(driver, previous);
   }

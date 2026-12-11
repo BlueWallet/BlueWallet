@@ -51,8 +51,13 @@ jest.mock('../../components/themes', () => ({
 jest.mock('../../components/TooltipMenu', () => ({ children }: { children: React.ReactNode }) => <>{children}</>);
 
 jest.mock('../../components/ListItem', () => {
-  const { View } = require('react-native');
-  return ({ children, testID }: { children: React.ReactNode; testID?: string }) => <View testID={testID}>{children}</View>;
+  const { Text, View } = require('react-native');
+  return ({ title, subtitle, testID }: { title?: string; subtitle?: string; testID?: string }) => (
+    <View testID={testID}>
+      <Text>{title}</Text>
+      <Text>{subtitle}</Text>
+    </View>
+  );
 });
 
 jest.mock('../../components/icons/TransactionExpiredIcon', () => () => null);
