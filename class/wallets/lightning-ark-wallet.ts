@@ -272,6 +272,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
   prepareForSerialization(): void {
     const now = Date.now() / 1000;
     this._lnurlInvoices = this._lnurlInvoices.filter(({ row }) => (row.timestamp ?? 0) + (row.expire_time ?? 0) > now);
+    // TODO: remove this scrub after 2028-01-01, old blobs are clean by then.
     for (const key of [
       '_swapHistory',
       '_limitMin',
@@ -388,6 +389,8 @@ export class LightningArkWallet extends LightningCustodianWallet {
 
         // Once per fresh init, so an app launch is enough to self-heal (#8804).
         // Not awaited: best-effort, never a gate on wallet startup.
+        // TODO: remove the legacy Boltz recovery after 2028-01-01: this call, arkade-stranded-sends.ts,
+        // BoltzSwapSchema and _boltzDeletionRefusal.
         this._processStrandedBoltzSwaps(realm, wallet).catch((e: unknown) => {
           console.log('[ARK] stranded Boltz swap recovery failed:', errorMessage(e));
         });

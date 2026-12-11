@@ -98,7 +98,9 @@ export async function getArkadeRealm(namespace: string): Promise<Realm> {
       schemaVersion: ARKADE_REALM_SCHEMA_VERSION,
       onMigration: (oldRealm, newRealm) => {
         runArkRealmMigrations(oldRealm, newRealm);
-        // BoltzSwap is kept; the suppression table has no subject left.
+        // Drops the Boltz-era notification suppression table. The BoltzSwap table
+        // stays in the schema: it holds the lockups refundStrandedSends recovers.
+        // TODO: remove after 2028-01-01, installs that old are long migrated.
         try {
           newRealm.deleteModel('ArkSwapNotificationSuppression');
         } catch {
