@@ -154,8 +154,8 @@ const SETTLED_OUTCOMES: ReadonlySet<Outcome> = new Set(['paid', 'claimed', 'fill
 const REFUNDED_OUTCOMES: ReadonlySet<Outcome> = new Set(['refunded', 'cancelled']);
 /** Outcomes where the payment never arrived. */
 const FAILED_OUTCOMES: ReadonlySet<Outcome> = new Set(['failed', 'lapsed']);
-/** Send-leg outcomes under which deletion is safe: the solver took the lockup, or it came back. */
-const SAFE_SEND_OUTCOMES: ReadonlySet<Outcome> = new Set(['paid', 'claimed', 'refunded']);
+/** Send-leg outcomes under which deletion is safe: the solver took the lockup, it came back, or it never left the wallet. */
+const SAFE_SEND_OUTCOMES: ReadonlySet<Outcome> = new Set(['paid', 'claimed', 'refunded', 'cancelled']);
 
 /**
  * A swap as the screens read it: the durable record joined with the drive's
@@ -1284,26 +1284,20 @@ export class LightningArkWallet extends LightningCustodianWallet {
   // swap needs — but by the time `onDelete()` runs the decision is already
   // made and recorded, and a refusal thrown from there lands in a
   // fire-and-forget `.catch` after the wallet has left the collection. So
-  // refusal is an awaited preflight, before the collection is mutated; the
-  // check inside `onDelete()` stays as defence in depth.
+  // refusal is an awaited preflight, before the collection is mutated.
   //
   // The test is not "is the swap terminal" but "can a lockup of ours still
-  // hold value", and it is leg-aware: send legs are unsafe unless paid,
-  // claimed or refunded (a terminal `failed` can still hold an unspent
-  // lockup); receive legs are safe at every outcome (the trader funded
-  // nothing — `lapsed` and `failed` cost the incoming payment, never
-  // principal). For an unsafe send, resolution evidence is required: a chain
-  // read answering `returned` or `claimed` clears it; `open`, `exited` or
-  // `unknown` does not. If the read cannot be made — offline, no indexer —
-  // refuse and say why. An explicit destructive override (`force=true`) is
-  // the only way past that.
+  // hold value": a swap is safe once paid, claimed, refunded or cancelled (a
+  // terminal `failed` can still hold an unspent lockup). For any other,
+  // resolution evidence is required: a chain read answering `returned` or
+  // `claimed` clears it; `open`, `exited` or `unknown` does not. If the read
+  // cannot be made — offline, no indexer — refuse and say why. The user can
+  // still delete anyway from the refusal alert.
   // ---------------------------------------------------------------------------
 
-  async canDeleteWallet(force = false): Promise<{ safe: boolean; message?: string }> {
-    if (!force) {
-      const refusal = await this._boltzDeletionRefusal();
-      if (refusal) return { safe: false, message: refusal };
-    }
+  async canDeleteWallet(): Promise<{ safe: boolean; message?: string }> {
+    const refusal = await this._boltzDeletionRefusal();
+    if (refusal) return { safe: false, message: refusal };
     // An empty swap history needs no network, so init gets no vote on it.
     if (await this._swapHistoryIsEmpty()) return { safe: true };
     try {
@@ -1315,7 +1309,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
       return { safe: false, message: 'Cannot verify swap state while offline' };
     }
     const [recordsRead] = await Promise.all([this.refreshSwapRecords(), this.refreshSwapStatuses()]);
-    if (!recordsRead && !force) return { safe: false, message: 'Cannot verify swap state: the swap records could not be read' };
+    if (!recordsRead) return { safe: false, message: 'Cannot verify swap state: the swap records could not be read' };
 
     const unsafe: ArkSwapView[] = [];
     for (const view of this.getSwapViews()) {
@@ -1323,7 +1317,6 @@ export class LightningArkWallet extends LightningCustodianWallet {
       unsafe.push(view);
     }
     if (unsafe.length === 0) return { safe: true };
-    if (force) return { safe: true };
 
     let indexer: LockupSpendIndexer;
     try {
@@ -1331,7 +1324,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
     } catch {
       return {
         safe: false,
-        message: `Cannot verify ${unsafe.length} pending Lightning swap(s) while offline. Let them settle first, or delete anyway knowing the funds may become unrecoverable.`,
+        message: `Cannot verify ${unsafe.length} pending Lightning swap(s) while offline. Let them settle first.`,
       };
     }
 

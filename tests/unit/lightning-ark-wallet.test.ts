@@ -580,13 +580,12 @@ describe('LightningArkWallet — deletion guard', () => {
     return getContractsWithVtxos;
   };
 
-  it('refuses deletion while a failed Boltz send still holds its sats, unless forced', async () => {
+  it('refuses deletion while a failed Boltz send still holds its sats', async () => {
     await storeBoltzSwaps(storedSend({ status: 'invoice.failedToPay' }));
     lockupHolds(1);
     const verdict = await w.canDeleteWallet();
     assert.strictEqual(verdict.safe, false);
     assert.match(verdict.message ?? '', /1 failed Lightning payment/);
-    assert.strictEqual((await w.canDeleteWallet(true)).safe, true);
   });
 
   it('allows deletion once a Boltz send lockup is empty, whatever its last status', async () => {
@@ -616,7 +615,7 @@ describe('LightningArkWallet — deletion guard', () => {
     assert.strictEqual(init.mock.calls.length, 0);
   });
 
-  it('refuses deletion when the swap records cannot be read, unless forced', async () => {
+  it('refuses deletion when the swap records cannot be read', async () => {
     seedGuard([], []);
     (w as any)._swapRepository = {
       getSwapRecordsPage: async () => {
@@ -624,7 +623,6 @@ describe('LightningArkWallet — deletion guard', () => {
       },
     };
     assert.strictEqual((await w.canDeleteWallet()).safe, false);
-    assert.strictEqual((await w.canDeleteWallet(true)).safe, true);
   });
 
   it('a send in terminal failed with an unspent lockup refuses deletion', async () => {
@@ -634,6 +632,20 @@ describe('LightningArkWallet — deletion guard', () => {
     const verdict = await w.canDeleteWallet();
     assert.strictEqual(verdict.safe, false, 'failed is terminal but the lockup still holds value');
     assert.ok(verdict.message);
+  });
+
+  it('a cancelled send never funded its lockup, so it allows deletion without a chain read', async () => {
+    seedGuard([sendRecord()], [{ id: 'rfq:quote-send-1', outcome: 'cancelled' }]);
+    readLockupFateMock.mockResolvedValue({ fate: 'unknown', spends: [] });
+
+    assert.strictEqual((await w.canDeleteWallet()).safe, true);
+  });
+
+  it('a failed send whose lockup reads unknown still refuses deletion', async () => {
+    seedGuard([sendRecord()], [{ id: 'rfq:quote-send-1', outcome: 'failed' }]);
+    readLockupFateMock.mockResolvedValue({ fate: 'unknown', spends: [] });
+
+    assert.strictEqual((await w.canDeleteWallet()).safe, false);
   });
 
   it('a chain read answering returned clears an unsafe send', async () => {

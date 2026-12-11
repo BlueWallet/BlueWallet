@@ -462,6 +462,7 @@
     "details_del_wb_err": "The provided balance amount does not match this wallet’s balance. Please try again.",
     "details_del_wb_q": "This wallet has a balance. Before proceeding, please be aware that you will not be able to recover the funds without this wallet’s seed phrase. In order to avoid accidental removal, please enter your wallet’s balance of {balance} satoshis.",
     "details_delete": "Delete",
+    "details_delete_anyway": "Delete anyway",
     "details_delete_wallet": "Delete Wallet",
     "details_derivation_path": "derivation path",
     "details_derivation_path_edit": "e.g. m/84'/0'/0'. This does not change addresses. Export/Backup of a zpub, ypub, or xpub will not keep the path or fingerprint.",

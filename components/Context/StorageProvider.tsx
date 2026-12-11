@@ -210,17 +210,23 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
 
       // Awaited preflight, before the collection is mutated. Deleting a wallet
       // destroys the only copy of the material a pending swap needs, so an
-      // unsafe send refuses here with a message saying why — rather than the
-      // generic failure path.
+      // unsafe send asks here with a message saying why, and deletes only if
+      // the user chooses to anyway.
       if (wallet.type === LightningArkWallet.type) {
         const preflight = await (wallet as LightningArkWallet).canDeleteWallet();
         if (!preflight.safe) {
-          presentAlert({
-            title: loc.errors.error,
-            message: preflight.message ?? loc.wallets.details_delete_wallet_error_message,
-          });
           triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
-          return false;
+          const deleteAnyway = await new Promise<boolean>(resolve =>
+            presentAlert({
+              title: loc.errors.error,
+              message: preflight.message ?? loc.wallets.details_delete_wallet_error_message,
+              buttons: [
+                { text: loc._.cancel, style: 'cancel', onPress: () => resolve(false) },
+                { text: loc.wallets.details_delete_anyway, style: 'destructive', onPress: () => resolve(true) },
+              ],
+            }),
+          );
+          if (!deleteAnyway) return false;
         }
       }
 
