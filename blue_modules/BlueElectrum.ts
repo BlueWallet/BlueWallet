@@ -18,6 +18,7 @@ import { triggerWarningHapticFeedback } from './hapticFeedback';
 import { AlertButton } from 'react-native';
 import { uint8ArrayToHex, stringToUint8Array, hexToUint8Array } from './uint8array-extras/index';
 import { errorMessage } from '../helpers/errorMessage';
+import A from './analytics';
 
 const ElectrumClient = require('electrum-client');
 const net = require('net');
@@ -398,6 +399,7 @@ function scheduleReconnectFromClient(client: typeof ElectrumClient, usingPeer: P
  */
 async function attemptConnectOnce(): Promise<{ ok: boolean; peer: Peer }> {
   const usingPeer = await pickPeer();
+  A.leaveBreadcrumb('Electrum: connection started');
   console.log('[electrum] Using peer:', JSON.stringify(usingPeer));
 
   // Drop any prior client before allocating a new one. Closing also neutralises
@@ -440,6 +442,7 @@ async function attemptConnectOnce(): Promise<{ ok: boolean; peer: Peer }> {
       try {
         client.close();
       } catch {}
+      A.leaveBreadcrumb('Electrum: connection failed');
       return { ok: false, peer: usingPeer };
     }
 
@@ -473,10 +476,13 @@ async function attemptConnectOnce(): Promise<{ ok: boolean; peer: Peer }> {
           time: Math.floor(+new Date() / 1000),
         };
       }
+      A.leaveBreadcrumb('Electrum: connection completed');
       return { ok: true, peer: usingPeer };
     }
+    A.leaveBreadcrumb('Electrum: connection failed');
     return { ok: false, peer: usingPeer };
   } catch (e) {
+    A.leaveBreadcrumb('Electrum: connection failed');
     console.log('[electrum] bad connection:', JSON.stringify(usingPeer), e);
     if (mainClient) {
       try {

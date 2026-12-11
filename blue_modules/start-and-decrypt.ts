@@ -4,6 +4,7 @@ import { BlueApp as BlueAppClass } from '../class/blue-app';
 import prompt from '../helpers/prompt';
 import { showKeychainWipeAlert } from '../hooks/useBiometrics';
 import loc from '../loc';
+import A from './analytics';
 
 const BlueApp = BlueAppClass.getInstance();
 // If attempt reaches 10, a wipe keychain option will be provided to the user.
@@ -29,6 +30,7 @@ export const startAndDecrypt = async (retry?: boolean, passwordPrompt?: Password
   }
   let success = false;
   let wasException = false;
+  A.leaveBreadcrumb('Storage: load started');
   try {
     success = await BlueApp.loadFromDisk(password);
   } catch (error) {
@@ -49,11 +51,13 @@ export const startAndDecrypt = async (retry?: boolean, passwordPrompt?: Password
   }
 
   if (success) {
+    A.leaveBreadcrumb('Storage: load completed');
     console.log('loaded from disk');
     return true;
   }
 
   if (password) {
+    A.leaveBreadcrumb('Storage: load failed');
     // we had password and yet could not load/decrypt
     unlockAttempt++;
     if (unlockAttempt < 10 || Platform.OS !== 'ios') {
@@ -66,6 +70,7 @@ export const startAndDecrypt = async (retry?: boolean, passwordPrompt?: Password
       return false;
     }
   } else {
+    A.leaveBreadcrumb(wasException ? 'Storage: load failed' : 'Storage: load completed');
     unlockAttempt = 0;
     // Return true because there was no wallet data in keychain. Proceed.
     return true;

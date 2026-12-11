@@ -11,6 +11,7 @@ import { Transaction } from 'bitcoinjs-lib';
 import * as BlueElectrum from '../../blue_modules/BlueElectrum';
 import { Alert } from 'react-native';
 import { runAfterAlertDismissed } from '../../components/Alert';
+import A from '../../blue_modules/analytics';
 
 // Jest hoists these above the import above. The factories close over `globalThis`
 // so the test body can swap implementations per-test without re-mocking.
@@ -126,6 +127,7 @@ function resolveLastConnect(serverName = 'Fulcrum 1.10.0') {
 
 describe('BlueElectrum lifecycle', () => {
   beforeEach(async () => {
+    jest.mocked(A.leaveBreadcrumb).mockClear();
     BlueElectrum.forceDisconnect();
     await BlueElectrum.setDisabled(false);
     created.length = 0;
@@ -145,6 +147,7 @@ describe('BlueElectrum lifecycle', () => {
 
       await flush();
       expect(created.length).toBe(1);
+      expect(A.leaveBreadcrumb).toHaveBeenCalledWith('Electrum: connection started');
 
       resolveLastConnect();
       const [r1, r2] = await Promise.all([p1, p2]);
@@ -152,6 +155,7 @@ describe('BlueElectrum lifecycle', () => {
       expect(r1).toBe(true);
       expect(r2).toBe(true);
       expect(BlueElectrum.getConnectionState()).toBe('connected');
+      expect(A.leaveBreadcrumb).toHaveBeenCalledWith('Electrum: connection completed');
       expect(created.length).toBe(1);
     });
   });
@@ -179,6 +183,7 @@ describe('BlueElectrum lifecycle', () => {
 
       presentationGate.resolve();
       await expect(handoff).resolves.toBe(false);
+      expect(A.leaveBreadcrumb).toHaveBeenCalledWith('Electrum: connection failed');
       expect(alertSpy).toHaveBeenCalledTimes(1);
       expect(afterDismiss).not.toHaveBeenCalled();
       await alertSpy.mock.calls[0][2]?.[2].onPress?.();
