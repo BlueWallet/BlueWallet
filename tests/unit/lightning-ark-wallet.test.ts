@@ -415,16 +415,27 @@ describe('LightningArkWallet — quoting a BOLT11', () => {
 
   it('refuses to quote an invoice a live swap is already paying', async () => {
     const quote = jest.fn();
-    (w as any)._swapClient = {
-      swaps: async () => [
-        { id: 'rfq:q', outcome: 'funded', route: { take: { instrument: { kind: 'invoice', bolt11: INVOICE.toUpperCase() } } } },
-      ],
-      quote,
-    };
+    (w as any)._swapClient = { swaps: async () => [{ id: 'rfq:q', outcome: 'funded', lock: { hash: 'cd'.repeat(32) } }], quote };
     for (const target of [INVOICE, `lightning:${INVOICE}`]) {
       await assert.rejects(w.quoteSend(target), /already has a live swap \(rfq:q\)/);
     }
     assert.strictEqual(quote.mock.calls.length, 0);
+  });
+
+  it('refuses to quote an invoice a swap already paid', async () => {
+    const quote = jest.fn();
+    (w as any)._swapClient = { swaps: async () => [{ id: 'rfq:q', outcome: 'paid', lock: { hash: 'cd'.repeat(32) } }], quote };
+    await assert.rejects(w.quoteSend(INVOICE), /already paid/);
+    assert.strictEqual(quote.mock.calls.length, 0);
+  });
+
+  it('quotes an invoice again once the swap paying it was refunded', async () => {
+    const quote = jest.fn(async () => {
+      throw new Error('quoted');
+    });
+    (w as any)._swapClient = { swaps: async () => [{ id: 'rfq:q', outcome: 'refunded', lock: { hash: 'cd'.repeat(32) } }], quote };
+    await assert.rejects(w.quoteSend(INVOICE), /quoted/);
+    assert.strictEqual(quote.mock.calls.length, 1);
   });
 });
 
@@ -496,6 +507,13 @@ describe('LightningArkWallet — sending a quote', () => {
 
     settle({ railId: 'lightning', swapId: 'rfq:quote-send-1' });
     assert.strictEqual((await inProgress.receipt)?.payment_preimage, 'ab'.repeat(32));
+  });
+
+  it('refuses to send a held quote whose invoice was paid after quoting', async () => {
+    (w as any)._swapClient = { swaps: async () => [{ id: 'rfq:other', outcome: 'paid', lock: { hash: 'cd'.repeat(32) } }] };
+    const send = jest.fn();
+    await assert.rejects(w.sendQuote({ ...settling(paid), meta: { paymentHash: 'cd'.repeat(32) }, send }), /already paid/);
+    assert.strictEqual(send.mock.calls.length, 0);
   });
 });
 

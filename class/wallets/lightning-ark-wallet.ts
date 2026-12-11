@@ -935,17 +935,17 @@ export class LightningArkWallet extends LightningCustodianWallet {
   // re-quote, so the fee confirmed is the fee paid.
   // ---------------------------------------------------------------------------
 
-  /** A live swap already paying this BOLT11: quoting it again would fund a second lockup. */
-  async findLiveSwapForInvoice(invoice: string): Promise<AssetSwapId | undefined> {
+  /** Refuses a payment hash a swap already paid or is still paying; one whose money came back may be paid again. */
+  private async _assertInvoiceUnpaid(paymentHash: string): Promise<void> {
     if (!this._swapClient) await this.init();
     if (!this._swapClient) throw new Error('Swap client not initialized');
-    const normalized = invoice.trim().toLowerCase();
     for (const swap of await this._swapClient.swaps()) {
-      const take = swap.route?.take?.instrument;
-      const done = SETTLED_OUTCOMES.has(swap.outcome) || REFUNDED_OUTCOMES.has(swap.outcome) || FAILED_OUTCOMES.has(swap.outcome);
-      if (!done && take?.kind === 'invoice' && take.bolt11.toLowerCase() === normalized) return swap.id;
+      if (swap.lock?.hash !== paymentHash) continue;
+      if (SETTLED_OUTCOMES.has(swap.outcome)) throw new Error('This invoice is already paid.');
+      if (!REFUNDED_OUTCOMES.has(swap.outcome) && !FAILED_OUTCOMES.has(swap.outcome)) {
+        throw new Error(`This invoice already has a live swap (${swap.id}). Wait for its outcome instead of paying again.`);
+      }
     }
-    return undefined;
   }
 
   /** `arkRail()` held to our operator: another's address fails only at send, after an LNURL could have fallen back to Lightning. */
@@ -976,8 +976,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
 
     const invoice = invoiceTarget(raw);
     if (invoice !== undefined) {
-      const live = await this.findLiveSwapForInvoice(invoice);
-      if (live) throw new Error(`This invoice already has a live swap (${live}). Wait for its outcome instead of paying again.`);
+      await this._assertInvoiceUnpaid(this.decodeInvoice(invoice).payment_hash);
       try {
         return await lightningRail(client).quote({ raw }, ctx);
       } catch (e) {
@@ -1007,6 +1006,8 @@ export class LightningArkWallet extends LightningCustodianWallet {
 
   /** Sends a confirmed quote and waits for it to settle; a Lightning payment's preimage lands in `last_paid_invoice_result`. */
   async sendQuote(quote: RouteQuote): Promise<void> {
+    // A quote writes no record, so another one for the same invoice may have been sent since.
+    if (typeof quote.meta?.paymentHash === 'string') await this._assertInvoiceUnpaid(quote.meta.paymentHash);
     const handle = await quote.send();
     let result: RouteResult;
     try {
