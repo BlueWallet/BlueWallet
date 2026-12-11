@@ -133,6 +133,13 @@ export default class SelfTest extends Component {
         if (!ecc.verifySchnorr!(message, pubkey, await identity.signMessage(message, 'schnorr'))) {
           throw new Error('Arkade Schnorr message signature does not verify');
         }
+        const deterministic = await identity.signSchnorrDeterministic(message);
+        if (
+          uint8ArrayToHex(deterministic) !== uint8ArrayToHex(await identity.signSchnorrDeterministic(message)) ||
+          !ecc.verifySchnorr!(message, pubkey, deterministic)
+        ) {
+          throw new Error('Arkade deterministic Schnorr signature regression');
+        }
       } else {
         // skipping RN-specific test
       }
