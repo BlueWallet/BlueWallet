@@ -155,7 +155,6 @@
     "electrum-mnemonic": "2.0.0",
     "events": "3.3.0",
     "lottie-react-native": "7.5.1",
-    "nostr-tools": "2.25.2",
     "pako": "file:blue_modules/pako",
     "prop-types": "15.8.1",
     "qr": "0.6.0",

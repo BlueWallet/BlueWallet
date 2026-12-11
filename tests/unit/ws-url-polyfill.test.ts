@@ -1,7 +1,8 @@
 import assert from 'assert';
 
 const { WsURL, installWsUrlSupport, isCapableURL } = require('../../util/ws-url-polyfill');
-const { SimplePool } = require('nostr-tools');
+// The copy @arkade-os/swap runs in the app, not whatever npm hoists to the root.
+const { SimplePool } = require(require.resolve('nostr-tools', { paths: [require.resolve('@arkade-os/swap')] }));
 
 /**
  * Faithful stand-in for React Native's `Libraries/Blob/URL` shim: stores any
