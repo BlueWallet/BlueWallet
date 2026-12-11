@@ -236,8 +236,6 @@
     "currency_source": "Məzənnə bu mənbədən alınır:",
     "currency_fetch_error": "Seçilmiş valyuta üçün məzənnəni alarkən xəta baş verdi.",
     "default_title": "Başlanğıcda",
-    "donate": "İanə et",
-    "donate_description": "Blue-nu pulsuz saxlamağa kömək edin!",
     "electrum_connected": "Qoşuldu",
     "electrum_connected_not": "Qoşulmadı",
     "electrum_error_connect": "Təqdim edilən Electrum serverinə qoşulmaq mümkün deyil",

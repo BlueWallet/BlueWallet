@@ -236,8 +236,6 @@
     "currency_source": "Rate dey come from",
     "currency_fetch_error": "Error dey as we dey find rate for the currency you select. ",
     "default_title": "As you launch",
-    "donate": "Donate something",
-    "donate_description": "Helep us make Blue dey free!",
     "electrum_connected": "Don Connect",
     "electrum_connected_not": "No Connect",
     "electrum_error_connect": "We no fit connect to the Electrum server",

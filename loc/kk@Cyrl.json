@@ -236,8 +236,6 @@
     "currency_source": "Мөлшерлеме қайдан алынады",
     "currency_fetch_error": "Таңдалған валюта мөлшерлемесін алу барысында қате орын алды.",
     "default_title": "Қосылған кезде",
-    "donate": "Қайырымдылық жасау",
-    "donate_description": "Blue-ді тегін ұстауға көмектесіңіз!",
     "electrum_connected": "Қосылған",
     "electrum_connected_not": "Қосылмаған",
     "electrum_error_connect": "Көрсетілген Electrum серверіне қосылу мүмкін болмады",

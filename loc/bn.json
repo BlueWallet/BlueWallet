@@ -236,8 +236,6 @@
     "currency_source": "রেটের উৎস:",
     "currency_fetch_error": "নির্বাচিত মুদ্রার জন্য রেট সংগ্রহ করার সময় একটি ত্রুটি হয়েছে।",
     "default_title": "চালু করার সময়",
-    "donate": "অনুদান দিন",
-    "donate_description": "Blue বিনামূল্যে রাখতে আমাদের সাহায্য করুন!",
     "electrum_connected": "সংযুক্ত",
     "electrum_connected_not": "সংযুক্ত নয়",
     "electrum_error_connect": "প্রদত্ত Electrum সার্ভারে সংযোগ করা যাচ্ছে না",

@@ -236,8 +236,6 @@
     "currency_source": "نرخ از این منبع به‌دست می‌آید",
     "currency_fetch_error": "حین دریافت نرخ برای واحد پول انتخاب‌شده خطایی رخ داد.",
     "default_title": "هنگام راه‌اندازی",
-    "donate": "اهدای کمک مالی",
-    "donate_description": "به ما کمک کنید تا Blue را رایگان نگه داریم!",
     "electrum_connected": "متصل",
     "electrum_connected_not": "عدم اتصال",
     "electrum_error_connect": "اتصال به سرور Electrum ارائه‌شده ممکن نیست",

@@ -236,8 +236,6 @@
     "currency_source": "Izinga litholwa ku",
     "currency_fetch_error": "Kube khona iphutha ngenkathi kutholwa izinga lemali ekhethiwe.",
     "default_title": "Lapho Kuqalwa",
-    "donate": "Nikela",
-    "donate_description": "Sisize sigcine i-Blue imahhala!",
     "electrum_connected": "Kuxhunyiwe",
     "electrum_connected_not": "Akuxhunyiwe",
     "electrum_error_connect": "Akukwazi ukuxhuma kuseva ye-Electrum enikeziwe",

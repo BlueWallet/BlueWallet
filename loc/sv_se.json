@@ -236,8 +236,6 @@
     "currency_source": "Kursen hämtas från",
     "currency_fetch_error": "Det uppstod ett fel när kursen för den valda valutan skulle hämtas.",
     "default_title": "Vid uppstart",
-    "donate": "Donera",
-    "donate_description": "Hjälp oss att hålla Blue gratis!",
     "electrum_connected": "Ansluten",
     "electrum_connected_not": "Inte ansluten",
     "electrum_error_connect": "Det gick inte att ansluta till den angivna Electrum-servern",

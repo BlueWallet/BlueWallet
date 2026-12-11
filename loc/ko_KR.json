@@ -236,8 +236,6 @@
     "currency_source": "환율 정보 제공처:",
     "currency_fetch_error": "선택된 통화로 된 환율을 가져오는 중 에러발생",
     "default_title": "실행 시",
-    "donate": "기부",
-    "donate_description": "BlueWallet을 무료로 유지할 수 있도록 도와주세요!",
     "electrum_connected": "연결되었습니다.",
     "electrum_connected_not": "연결되지 않았습니다.",
     "electrum_error_connect": "입력한 Electrum 서버에 연결할 수 없습니다.",

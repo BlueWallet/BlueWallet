@@ -236,8 +236,6 @@
     "currency_source": "Cyfradd wedi'i chael o",
     "currency_fetch_error": "Bu camgymeriad wrth gael y gyfradd ar gyfer yr arian a ddewiswyd.",
     "default_title": "Wrth Gychwyn",
-    "donate": "Cyfrannu",
-    "donate_description": "Cynorthwya ni i gadw Blue yn rhad ac am ddim!",
     "electrum_connected": "Wedi Cysylltu",
     "electrum_connected_not": "Heb Gysylltu",
     "electrum_error_connect": "Methu cysylltu â'r gweinydd Electrum a ddarparwyd",
