@@ -365,12 +365,14 @@ export class LightningArkWallet extends LightningCustodianWallet {
         mm.end();
 
         const swapClient = createSwapClient({ wallet, repository, discovery: { localCards: BUNDLED_CARDS } });
-        staticSwapClientCache[namespace] = swapClient;
-        staticSwapRepositoryCache[namespace] = repository;
 
         // `await client.ready` performs the restore read and arms the drive
         // where there is live work. The client is idempotent about arming.
         await swapClient.ready;
+        // Cached only once ready: the library memoizes a rejected `ready`, so a
+        // client cached before it would stay dead until restart.
+        staticSwapClientCache[namespace] = swapClient;
+        staticSwapRepositoryCache[namespace] = repository;
 
         // Not awaited, for the same reason: an unreachable Executor costs the
         // offline renewal, never the wallet its startup.

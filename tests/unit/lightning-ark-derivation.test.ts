@@ -2,10 +2,16 @@ import assert from 'assert';
 
 import { DefaultVtxo, ExecutorManagerImpl, networks } from '@arkade-os/sdk';
 
-import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet.ts';
+import { createSwapClient } from '@arkade-os/swap';
+import { LightningArkWallet, __testing__ } from '../../class/wallets/lightning-ark-wallet.ts';
 import { hexToUint8Array } from '../../blue_modules/uint8array-extras';
 import { resetArkadeTestState } from '../helpers/arkadeMocks';
 import { FAKE_ASP_INFO, installSdkProviderSpies, restoreSdkProviderSpies } from '../helpers/sdkProviderMocks';
+
+jest.mock('@arkade-os/swap', () => {
+  const actual = jest.requireActual('@arkade-os/swap');
+  return { ...actual, createSwapClient: jest.fn(actual.createSwapClient) };
+});
 
 const TEST_MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 
@@ -151,6 +157,22 @@ describe('LightningArkWallet derivation regression — full init pipeline', () =
     await w.init();
     await jest.advanceTimersByTimeAsync(10);
 
+    assert.strictEqual(await w.getArkAddress(), EXPECTED_ARK_ADDRESS);
+  });
+
+  it('does not cache a swap client whose restore failed, so the next init() builds a new one', async () => {
+    const create = createSwapClient as jest.Mock;
+    create.mockClear();
+    create.mockImplementationOnce(() => ({ ready: Promise.reject(new Error('restore failed')) }));
+    const w = new LightningArkWallet();
+    w.setSecret('arkade://' + TEST_MNEMONIC);
+
+    await assert.rejects(w.init(), /restore failed/);
+    assert.strictEqual(__testing__.staticSwapClientCache[EXPECTED_NAMESPACE], undefined);
+
+    await w.init();
+    assert.strictEqual(create.mock.calls.length, 2);
+    assert.ok(__testing__.staticSwapClientCache[EXPECTED_NAMESPACE]);
     assert.strictEqual(await w.getArkAddress(), EXPECTED_ARK_ADDRESS);
   });
 });
