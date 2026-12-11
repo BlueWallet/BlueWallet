@@ -62,6 +62,7 @@
     "refill_external": "Refill with External Wallet",
     "refill_lnd_balance": "Refill Lightning Wallet Balance",
     "sameWalletAsInvoiceError": "You cannot pay an invoice with the same wallet used to create it.",
+    "amountRequired": "This wallet can only pay invoices that include an amount.",
     "title": "Manage Funds",
     "confirmPayment": "Confirm payment",
     "quoteFee": "Swap fee: {fee}",

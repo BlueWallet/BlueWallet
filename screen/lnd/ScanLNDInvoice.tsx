@@ -173,6 +173,12 @@ const ScanLNDInvoice = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uri]);
 
+  // Arkade pays only invoices that name an amount: say so on scan, and again on switching to it.
+  const arkadeCannotPay = wallet instanceof LightningArkWallet && decoded?.num_satoshis === 0;
+  useEffect(() => {
+    if (arkadeCannotPay) presentAlert({ message: loc.lnd.amountRequired, hapticFeedback: HapticFeedbackTypes.NotificationError });
+  }, [arkadeCannotPay, wallet, decoded]);
+
   const _keyboardDidShow = (): void => {
     setRenderWalletSelectionButtonHidden(true);
   };
@@ -337,6 +343,7 @@ const ScanLNDInvoice = () => {
   };
 
   const shouldDisablePayButton = (): boolean => {
+    if (arkadeCannotPay) return true;
     if (!decoded) {
       return true;
     } else {
@@ -467,7 +474,7 @@ const ScanLNDInvoice = () => {
               amount={amount}
               onAmountUnitChange={setUnit}
               onChangeText={setAmount}
-              disabled={!isAmountInitiallyEmpty || !decoded || isLoading || (decoded.num_satoshis ?? 0) > 0}
+              disabled={!isAmountInitiallyEmpty || !decoded || isLoading || (decoded.num_satoshis ?? 0) > 0 || arkadeCannotPay}
               unit={unit}
               inputAccessoryViewID={DismissKeyboardInputAccessoryViewID}
             />

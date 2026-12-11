@@ -422,6 +422,39 @@ describe('LightningArkWallet — quoting a BOLT11', () => {
     assert.strictEqual(quote.mock.calls.length, 0);
   });
 
+  it('refuses to quote an invoice that names no amount', async () => {
+    const quote = jest.fn();
+    (w as any)._swapClient = { swaps: async () => [], quote };
+    const amountless = bolt11.sign(
+      bolt11.encode({
+        network: { bech32: 'bc', pubKeyHash: 0, scriptHash: 5, validWitnessVersions: [0, 1] },
+        timestamp: Math.floor(Date.now() / 1000),
+        tags: [{ tagName: 'payment_hash', data: 'cd'.repeat(32) }],
+      }),
+      '11'.repeat(32),
+    ).paymentRequest!;
+    await assert.rejects(w.quoteSend(amountless, { amountSat: 1000 }), /only pay invoices that include an amount/);
+    assert.strictEqual(quote.mock.calls.length, 0);
+  });
+
+  it('quotes an invoice priced in a fraction of a satoshi, like the solvers do', async () => {
+    const quote = jest.fn(async () => {
+      throw new Error('quoted');
+    });
+    (w as any)._swapClient = { swaps: async () => [], quote };
+    const fractional = bolt11.sign(
+      bolt11.encode({
+        network: { bech32: 'bc', pubKeyHash: 0, scriptHash: 5, validWitnessVersions: [0, 1] },
+        millisatoshis: '1500',
+        timestamp: Math.floor(Date.now() / 1000),
+        tags: [{ tagName: 'payment_hash', data: 'cd'.repeat(32) }],
+      }),
+      '11'.repeat(32),
+    ).paymentRequest!;
+    await assert.rejects(w.quoteSend(fractional), /quoted/);
+    assert.strictEqual(quote.mock.calls.length, 1);
+  });
+
   it('refuses to quote an invoice a swap already paid', async () => {
     const quote = jest.fn();
     (w as any)._swapClient = { swaps: async () => [{ id: 'rfq:q', outcome: 'paid', lock: { hash: 'cd'.repeat(32) } }], quote };

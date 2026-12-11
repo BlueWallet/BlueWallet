@@ -976,7 +976,10 @@ export class LightningArkWallet extends LightningCustodianWallet {
 
     const invoice = invoiceTarget(raw);
     if (invoice !== undefined) {
-      await this._assertInvoiceUnpaid(this.decodeInvoice(invoice).payment_hash);
+      const { payment_hash, num_satoshis } = this.decodeInvoice(invoice);
+      // The swap library cannot add an amount to an invoice, and refuses one without.
+      if (!num_satoshis) throw new Error('This wallet can only pay invoices that include an amount.');
+      await this._assertInvoiceUnpaid(payment_hash);
       try {
         return await lightningRail(client).quote({ raw }, ctx);
       } catch (e) {
