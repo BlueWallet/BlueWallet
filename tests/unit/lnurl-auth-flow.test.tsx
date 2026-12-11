@@ -15,6 +15,7 @@ const mockNavigation = {
   pop: jest.fn(),
 };
 const mockDispatch = jest.fn();
+const mockNavigateToLnurlAuth = jest.fn();
 let mockRouteParams: {
   lnurl?: string;
   walletID?: string;
@@ -32,6 +33,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('../../NavigationService', () => ({
   navigationRef: { dispatch: (...args: unknown[]) => mockDispatch(...args) },
+  navigateToLnurlAuth: (...args: unknown[]) => mockNavigateToLnurlAuth(...args),
 }));
 jest.mock('../../hooks/context/useStorage', () => ({
   useStorage: () => ({ wallets: mockWallets }),
@@ -224,20 +226,8 @@ describe('LNURL-auth from Lightning Send', () => {
     const screen = render(<ScanLNDInvoice />);
     if (source === 'paste') fireEvent(screen.UNSAFE_getByType('AddressInput' as any), 'changeText', lnurl);
 
-    expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
-    expect(mockDispatch).not.toHaveBeenCalled();
-    await act(async () => {
-      jest.advanceTimersByTime(100);
-    });
-    expect(mockDispatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: 'NAVIGATE',
-        payload: {
-          name: 'LnurlAuth',
-          params: { lnurl, walletID: 'other-lightning' },
-        },
-      }),
-    );
+    expect(mockNavigateToLnurlAuth).toHaveBeenCalledWith(lnurl, 'other-lightning');
+    expect(mockNavigation.goBack).not.toHaveBeenCalled();
     expect(mockNavigation.navigate).not.toHaveBeenCalled();
   });
 

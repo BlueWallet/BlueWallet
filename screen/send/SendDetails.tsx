@@ -96,6 +96,7 @@ const SendDetails = () => {
   const isTransactionReplaceable = route.params?.isTransactionReplaceable;
   const routeParams = route.params;
   const scrollView = useRef<FlatList<IPaymentDestinations>>(null);
+  const pendingRecipientScroll = useRef<{ index: number; animated: boolean } | null>(null);
   const presentAlert = useCallback(
     ({ title, message, buttons = [{ text: loc._.ok }] }: { title?: string; message: string; buttons?: AlertButton[] }) => {
       const anchor = findNodeHandle(scrollView.current);
@@ -127,6 +128,15 @@ const SendDetails = () => {
   const [wallet, setWallet] = useState<TWallet | null>(null);
   const { isVisible } = useKeyboard();
   const [addresses, setAddresses] = useState<IPaymentDestinations[]>([{ address: '', key: String(Math.random()), unit: amountUnit }]);
+
+  useEffect(() => {
+    const pending = pendingRecipientScroll.current;
+    if (pending && pending.index < addresses.length) {
+      pendingRecipientScroll.current = null;
+      scrollView.current?.scrollToIndex(pending);
+    }
+  }, [addresses]);
+
   const [networkTransactionFees, setNetworkTransactionFees] = useState(new NetworkTransactionFee(3, 2, 1));
   const [networkTransactionFeesIsLoading, setNetworkTransactionFeesIsLoading] = useState(false);
   const [customFee, setCustomFee] = useState<string | null>(null);
@@ -993,24 +1003,15 @@ const SendDetails = () => {
       });
       return;
     }
-    // Add new recipient as usual if all recipients are complete
+    scrollIndex.current = addresses.length;
+    pendingRecipientScroll.current = { index: addresses.length, animated: true };
     setAddresses(prevAddresses => [...prevAddresses, { address: '', key: String(Math.random()), unit: amountUnit }]);
-    // Wait for the state to update before scrolling
-    setTimeout(() => {
-      scrollIndex.current = addresses.length; // New index at the end
-      scrollView.current?.scrollToIndex({
-        index: scrollIndex.current,
-        animated: true,
-      });
-    }, 0);
   }, [addresses, amountUnit, presentAlert]);
 
   const onRemoveAllRecipientsConfirmed = useCallback(() => {
     scrollIndex.current = 0;
+    pendingRecipientScroll.current = { index: 0, animated: false };
     setAddresses([{ address: '', key: String(Math.random()), unit: amountUnit }]);
-    setTimeout(() => {
-      scrollView.current?.scrollToOffset({ offset: 0, animated: false });
-    }, 0);
   }, [amountUnit]);
 
   const handleRemoveAllRecipients = useCallback(() => {
@@ -1039,15 +1040,8 @@ const SendDetails = () => {
       // Adjust the current index if the last item was removed
       const newIndex = scrollIndex.current >= newAddresses.length ? newAddresses.length - 1 : scrollIndex.current;
 
+      pendingRecipientScroll.current = { index: newIndex, animated: true };
       setAddresses(newAddresses);
-
-      // Wait for the state to update before scrolling
-      setTimeout(() => {
-        scrollView.current?.scrollToIndex({
-          index: newIndex,
-          animated: true,
-        });
-      }, 0);
 
       // Update the scroll index reference
       scrollIndex.current = newIndex;
