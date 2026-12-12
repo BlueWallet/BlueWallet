@@ -98,8 +98,10 @@
     "unit": "jest -b tests/unit/*"
   },
   "dependencies": {
-    "@arkade-os/boltz-swap": "0.3.67",
-    "@arkade-os/sdk": "0.4.79",
+    "@arkade-os/lnurl-client": "0.9.4",
+    "@arkade-os/solver-discovery": "0.4.0",
+    "@arkade-os/swap": "0.1.23",
+    "@arkade-os/sdk": "0.5.21",
     "@bugsnag/cli": "3.10.7",
     "@bugsnag/react-native": "9.1.0",
     "@bugsnag/source-maps": "2.3.3",
@@ -159,8 +161,6 @@
     "react": "19.3.0",
     "react-localization": "github:BlueWallet/react-localization#ae7969a",
     "react-native": "0.88.1",
-    "react-native-background-fetch": "4.5.0",
-    "react-native-background-fetch-catalyst": "npm:react-native-background-fetch@4.4.2",
     "react-native-biometrics": "3.0.1",
     "react-native-blue-crypto": "github:BlueWallet/react-native-blue-crypto#3cb5442",
     "react-native-camera-kit-no-google": "github:BlueWallet/react-native-camera-kit-no-google#cc1ec91f85dcfc50336a49125ac287076a78005d",
@@ -199,9 +199,11 @@
     "wif": "2.0.6"
   },
   "overrides": {
-    "@arkade-os/sdk": "0.4.79",
     "@typescript-eslint/typescript-estree": {
       "minimatch": "11.0.5"
+    },
+    "@arkade-os/sdk": {
+      "@noble/secp256k1": "$@noble/secp256k1"
     },
     "shell-quote": "1.12.0"
   },
