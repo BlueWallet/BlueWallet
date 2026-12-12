@@ -213,5 +213,281 @@
     "fsevents@2.3.3": true,
     "realm@20.2.0": true,
     "tiny-secp256k1": true
+  },
+  "lif": {
+    "description": "BlueWallet - Web Edition",
+    "webapp": "./web/main.tsx",
+    "spa": true,
+    "web_exports": {
+      "./img/*": "./img/*"
+    },
+    "alt": [
+      ".js",
+      ".ts",
+      ".tsx",
+      ".jsx",
+      "/index.js",
+      "/index.ts",
+      "/index.tsx"
+    ],
+    "transform": {
+      "./**/*.js": {
+        "type": "jsx"
+      }
+    },
+    "dependencies": {
+      "@arkade-os/boltz-swap": "./web/stubs/arkade-os-boltz-swap",
+      "@arkade-os/sdk": "./web/stubs/arkade-os-sdk",
+      "@bugsnag/react-native": "./web/stubs/bugsnag-react-native.js",
+      "@react-native-async-storage/async-storage": "./web/stubs/async-storage.js",
+      "@react-native-clipboard/clipboard": "./web/stubs/clipboard.js",
+      "@react-native-documents/picker": "./web/stubs/react-native-documents-picker.js",
+      "@react-native-vector-icons/common": "./web/stubs/react-native-vector-icons-common.js",
+      "@react-native-vector-icons/entypo": "./web/stubs/react-native-vector-icons-entypo.js",
+      "@react-native-vector-icons/fontawesome": "./web/stubs/react-native-vector-icons-fontawesome.js",
+      "@react-native-vector-icons/fontawesome6": "./web/stubs/react-native-vector-icons-fontawesome6.js",
+      "@react-native-vector-icons/ionicons": "./web/stubs/react-native-vector-icons-ionicons.js",
+      "@react-native-vector-icons/material-design-icons": "./web/stubs/react-native-vector-icons-material-design-icons.js",
+      "@react-native-vector-icons/material-icons": "./web/stubs/react-native-vector-icons-material-icons.js",
+      "@react-navigation/elements": "2.9.46",
+      "bc-bech32": "file:./blue_modules/bc-bech32//",
+      "bc-ur": "file:./blue_modules/bc-ur//",
+      "bs58check": "4.0.0",
+      "bw-arkade-boltz-swap": "npm:@arkade-os/boltz-swap@0.3.67",
+      "bw-arkade-sdk": "npm:@arkade-os/sdk@0.4.79",
+      "bw-icons-entypo": "npm:@react-native-vector-icons/entypo@13.1.5",
+      "bw-icons-ionicons": "npm:@react-native-vector-icons/ionicons@13.1.5",
+      "bw-web": "file:./web",
+      "crypto": "./web/stubs/crypto.js",
+      "idb": "8.0.3",
+      "jsqr": "1.4.0",
+      "lif-kernel": "github:lif-zone/lif-kernel#main",
+      "lottie-react-native": "./web/stubs/lottie-react-native.js",
+      "lottie-web": "5.13.0",
+      "pako": "file:./blue_modules/pako//",
+      "qrcode": "1.5.4",
+      "react-dom": "19.3.0",
+      "react-native": "npm:react-native-web@0.21.4",
+      "react-native-background-fetch": "./web/stubs/react-native-background-fetch.js",
+      "react-native-biometrics": "./web/stubs/react-native-biometrics.js",
+      "react-native-blue-crypto": "./web/stubs/react-native-blue-crypto.js",
+      "react-native-camera-kit-no-google": "./web/stubs/react-native-camera-kit-no-google.js",
+      "react-native-capture-protection": "./web/stubs/react-native-capture-protection.js",
+      "react-native-context-menu-view": "./web/stubs/react-native-context-menu-view.js",
+      "react-native-default-preference": "./web/stubs/react-native-default-preference.js",
+      "react-native-device-info": "./web/stubs/react-native-device-info.js",
+      "react-native-draggable-flatlist": "./web/stubs/react-native-draggable-flatlist.js",
+      "react-native-fs": "./web/stubs/react-native-fs.js",
+      "react-native-gesture-handler": "./web/stubs/react-native-gesture-handler.js",
+      "react-native-get-random-values": "./web/stubs/react-native-get-random-values.js",
+      "react-native-handoff": "./web/stubs/react-native-handoff.js",
+      "react-native-haptic-feedback": "./web/stubs/react-native-haptic-feedback.js",
+      "react-native-image-picker": "./web/stubs/react-native-image-picker.js",
+      "react-native-keychain": "./web/stubs/react-native-keychain.js",
+      "react-native-linear-gradient": "./web/stubs/react-native-linear-gradient.js",
+      "react-native-localize": "./web/stubs/react-native-localize.js",
+      "react-native-notifications": "./web/stubs/react-native-notifications.js",
+      "react-native-permissions": "./web/stubs/react-native-permissions.js",
+      "react-native-prompt-android": "./web/stubs/react-native-prompt-android.js",
+      "react-native-qrcode-svg": "./web/stubs/react-native-qrcode-svg.js",
+      "react-native-reanimated": "./web/stubs/react-native-reanimated.js",
+      "react-native-safe-area-context": "./web/stubs/react-native-safe-area-context.js",
+      "react-native-screens": "./web/stubs/react-native-screens.js",
+      "react-native-secure-key-store": "./web/stubs/react-native-secure-key-store.js",
+      "react-native-share": "./web/stubs/react-native-share.js",
+      "react-native-svg": "./web/stubs/react-native-svg.js",
+      "react-native-worklets": "./web/stubs/react-native-worklets.js",
+      "realm": "./web/stubs/realm.js",
+      "stream": "npm:stream-browserify@3.0.0",
+      "ws": "8.23.0"
+    },
+    "overrides": {
+      "@arkade-os/sdk": "./web/stubs/arkade-os-sdk"
+    },
+    "patches": {
+      "./blue_modules/bc-ur//": {
+        "./dist/utils.js": {
+          "replace_line": {
+            "import { sha256 as _sha256 } from '@noble/hashes/sha256';": "const { sha256: _sha256 } = require('@noble/hashes/sha256');",
+            "const {uint8ArrayToHex} = require(\"../../uint8array-extras\");": ""
+          }
+        }
+      },
+      "./": {
+        "./blue_modules/ur/index.ts": {
+          "replace_line": {
+            "import { decodeUR as origDecodeUr, encodeUR as origEncodeUR, extractSingleWorkload as origExtractSingleWorkload } from '../bc-ur/dist';": "import { decodeUR as origDecodeUr, encodeUR as origEncodeUR, extractSingleWorkload as origExtractSingleWorkload } from 'bc-ur/dist';"
+          }
+        },
+        "./blue_modules/layout.ts": {
+          "replace_line": {
+            "import { isDesktop } from './environment';": "import { isDesktop } from './environment';\nimport {wide_layout} from 'bw-web/layout.js';",
+            "desktop || Math.min(width, height) >= WIDE_LAYOUT_MIN_LENGTH;": "wide_layout(width);"
+          }
+        },
+        "./screen/settings/ElectrumSettings.tsx": {
+          "replace_line": {
+            "import loc from '../../loc';": "import loc from '../../loc';\nimport {TlsSecure} from 'bw-web/tls_secure_view.js';",
+            "<View style={styles.buttonContainer}>": "<TlsSecure />\n<View style={styles.buttonContainer}>"
+          }
+        },
+        "./navigation/DetailViewScreensStack.tsx": {
+          "replace_line": {
+            "headerRight: () => (isDesktop ? undefined : RightBarButtons),": "headerRight: () => (isWideLayout ? undefined : RightBarButtons),"
+          }
+        },
+        "./components/SheetHeader.tsx": {
+          "replace_line": {
+            "if (Platform.OS !== 'android') return null;": ""
+          }
+        },
+        "./class/wallet-import.ts": {
+          "replace_line": {
+            "import bip39WalletFormatsElectrum from './bip39_wallet_formats.json'; // https://github.com/spesmilo/electrum/blob/master/electrum/bip39_wallet_formats.json": "import bip39WalletFormatsElectrum from './bip39_wallet_formats.json' with {type: 'json'};",
+            "import bip39WalletFormatsBlueWallet from './bip39_wallet_formats_bluewallet.json';": "import bip39WalletFormatsBlueWallet from './bip39_wallet_formats_bluewallet.json' with {type: 'json'};"
+          }
+        },
+        "./class/wallets/lightning-ark-wallet.ts": {
+          "replace_line": {
+            "const { bech32m } = require('bech32');": "import { bech32m } from 'bech32';"
+          }
+        },
+        "./loc/index.ts": {
+          "replace_line": {
+            "import enJson from './en.json';": "import enJson from './en.json' with {type: 'json'};",
+            "export function _leaveNumbersAndDots(newInputValue: string) {": "export function _leaveNumbersAndDots(newInputValue: string) {\nnewInputValue = newInputValue.replace(/[^\\d-]+$/, '').replace(/^[^\\d-]+/, '');"
+          }
+        },
+        "./models/fiatUnit.ts": {
+          "replace_line": {
+            "import untypedFiatUnit from './fiatUnits.json';": "import untypedFiatUnit from './fiatUnits.json' with {type: 'json'};"
+          }
+        },
+        "./screen/receive/ReceiveDetails.tsx": {
+          "replace_line": {
+            "const paymentCodeString = useMemo(() => (wallet && 'getBIP47PaymentCode' in wallet && wallet.getBIP47PaymentCode()) || '', [wallet]);": "const paymentCodeString = useMemo(() => (wallet && isBIP47Enabled && 'getBIP47PaymentCode' in wallet && wallet.getBIP47PaymentCode()) || '', [wallet, isBIP47Enabled]);"
+          }
+        },
+        "./screen/send/SendDetails.tsx": {
+          "replace_line": {
+            "const value = transaction.amountSats;\nif (Number(value) > 0) {": "const value = Number(transaction.amountSats);\nif (value > 0) {"
+          }
+        }
+      },
+      "github:BlueWallet/SilentPayments": {
+        "./package.json": {
+          "json": {
+            "lif": {
+              "alt": [
+                ".js",
+                ".ts",
+                "/index.js",
+                "/index.ts"
+              ]
+            }
+          }
+        }
+      },
+      "@react-navigation/elements": {
+        "./lib/module/index.js": {
+          "replace_line": {
+            "import backIcon from './assets/back-icon.png';": "const backIcon = import.meta.resolve('./assets/back-icon.png');",
+            "import backIconMask from './assets/back-icon-mask.png';": "const backIconMask = import.meta.resolve('./assets/back-icon-mask.png');",
+            "import clearIcon from './assets/clear-icon.png';": "const clearIcon = import.meta.resolve('./assets/clear-icon.png');",
+            "import closeIcon from './assets/close-icon.png';": "const closeIcon = import.meta.resolve('./assets/close-icon.png');",
+            "import searchIcon from './assets/search-icon.png';": "const searchIcon = import.meta.resolve('./assets/search-icon.png');"
+          }
+        },
+        "./lib/module/Header/HeaderBackButton.js": {
+          "replace_line": {
+            "import backIcon from '../assets/back-icon.png';": "const backIcon = import.meta.resolve('../assets/back-icon.png');",
+            "import backIconMask from '../assets/back-icon-mask.png';": "const backIconMask = import.meta.resolve('../assets/back-icon-mask.png');"
+          }
+        },
+        "./lib/module/Header/Header.js": {
+          "replace_line": {
+            "end: {\nflexDirection: 'row',\nalignItems: 'center',\njustifyContent: 'flex-end'": "end: {\n    flexDirection: 'row',\n    alignItems: 'center',\n    paddingEnd: 16,\n    justifyContent: 'flex-end'",
+            "import searchIcon from '../assets/search-icon.png';": "const searchIcon = import.meta.resolve('../assets/search-icon.png');"
+          }
+        },
+        "./lib/module/Header/HeaderSearchBar.js": {
+          "replace_line": {
+            "import clearIcon from '../assets/clear-icon.png';": "const clearIcon = import.meta.resolve('../assets/clear-icon.png');",
+            "import closeIcon from '../assets/close-icon.png';": "const closeIcon = import.meta.resolve('../assets/close-icon.png');",
+            "import searchIcon from '../assets/search-icon.png';": "const searchIcon = import.meta.resolve('../assets/search-icon.png');"
+          }
+        }
+      },
+      "@react-navigation/drawer": {
+        "./lib/module/views/DrawerToggleButton.js": {
+          "replace_line": {
+            "import toggleDrawerIcon from './assets/toggle-drawer-icon.png';": "const toggleDrawerIcon = import.meta.resolve('./assets/toggle-drawer-icon.png');"
+          }
+        },
+        "./lib/module/views/ScreenFallback.js": {
+          "replace_line": {
+            "Screens = require('react-native-screens');": "Screens = await import('react-native-screens');"
+          }
+        }
+      },
+      "react-native-web": {
+        "./dist/index.js": {
+          "replace_line": {
+            "export { default as useWindowDimensions } from './exports/useWindowDimensions';": "export { default as useWindowDimensions } from './exports/useWindowDimensions';\nexport {codegenNativeComponent, PlatformColor, DevSettings} from 'bw-web/react_native_extra.js';\nexport {ToastAndroid} from 'bw-web/toast.js';"
+          }
+        },
+        "./dist/modules/AccessibilityUtil/propsToAccessibilityComponent.js": {
+          "replace_line": {
+            "button: 'button',": "// button: a <div role=button>, not a <button> element. React Native nests buttons, HTML does not allow a <button> in a <button>"
+          }
+        },
+        "./dist/exports/findNodeHandle/index.js": {
+          "replace_line": {
+            "export default findNodeHandle;": "export {default} from 'bw-web/find_node_handle.js';"
+          }
+        },
+        "./dist/exports/I18nManager/index.js": {
+          "replace_line": {
+            "export default I18nManager;": "export {default} from 'bw-web/i18n_manager.js';"
+          }
+        },
+        "./dist/exports/BackHandler/index.js": {
+          "replace_line": {
+            "export default BackHandler;": "export {default} from 'bw-web/back_handler.js';"
+          }
+        },
+        "./dist/exports/Alert/index.js": {
+          "replace_line": {
+            "export default Alert;": "export {default} from 'bw-web/alert.js';"
+          }
+        }
+      },
+      "@arkade-os/boltz-swap": {
+        "./package.json": {
+          "json": {
+            "dependencies": {
+              "@arkade-os/sdk": "0.4.79"
+            },
+            "overrides": {
+              "@arkade-os/sdk": "0.4.79"
+            }
+          }
+        }
+      },
+      "@react-navigation/native-stack": {
+        "./lib/module/views/NativeStackView.js": {
+          "replace_line": {
+            "}) : headerLeft === undefined && canGoBack ? ({": "}) : headerLeft === undefined && options.headerBackVisible === false ? () => null : headerLeft === undefined && canGoBack ? ({"
+          }
+        }
+      },
+      "@react-navigation/devtools": {
+        "./lib/module/index.js": {
+          "replace_line": {
+            "if (process.env.NODE_ENV !== 'production') {\n  useLogger = require('./useLogger').useLogger;\n  useReduxDevToolsExtension = require('./useReduxDevToolsExtension').useReduxDevToolsExtension;\n} else {\n  useLogger = noop;\n  useReduxDevToolsExtension = noop;\n}": "useLogger = noop;\nuseReduxDevToolsExtension = noop;"
+          }
+        }
+      }
+    }
   }
 }
