@@ -16,7 +16,7 @@ import 'dayjs';
 import {texts as toast_texts} from './toast.js';
 import {ark_load} from './arkade.js';
 // the "End-to-end SSL" switch, on the Electrum Server screen
-import './tls_secure.js';
+import {tls} from './tls_secure.js';
 // a drag with the mouse scrolls, as a swipe
 import './drag_scroll.js';
 
@@ -154,11 +154,11 @@ async function ark_init(){
 // must be there before the application is imported
 async function require_init_early(){
   let req: any = (globalThis as any).require;
-  // blue_modules/BlueElectrum.ts: the electrum client, and its sockets. On
-  // React Native 'net' and 'tls' are both react-native-tcp-socket
-  let tcp_socket = (await import('react-native-tcp-socket')).default;
-  req.register('net', tcp_socket);
-  req.register('tls', tcp_socket);
+  // blue_modules/BlueElectrum.ts: the electrum client, and its sockets:
+  // 'net' and 'tls' of nodejs, that lif-kernel gives over lif-net. The real
+  // connection is made by a lif-net out node.
+  req.register('net', (await import('net')).default);
+  req.register('tls', tls);
   req.register('electrum-client', (await import('electrum-client')).default);
   // screen/settings/About.tsx: current-branch.json is a native build output
   // (the git branch of the build)

@@ -7,13 +7,25 @@
 // off by default since the TLS code takes time to load.
 // The switch itself: web/tls_secure_view.js.
 import {tcpip_opt} from 'lif-kernel/tcpip';
+import node_tls from 'tls';
 
 // the choice is in localStorage: it must be known before the first
 // connection
 const KEY = 'bw_tls_secure';
 
-// the open TLS sockets (web/stubs/react-native-tcp-socket.js)
-export const tls_socks = new Set();
+// the open TLS sockets
+const tls_socks = new Set();
+
+// 'tls' of nodejs, with a TLSSocket that is kept in tls_socks while it is
+// open
+class TLSSocket extends node_tls.TLSSocket {
+  constructor(socket, opt){
+    super(socket, opt);
+    tls_socks.add(this);
+    this.on('close', ()=>tls_socks.delete(this));
+  }
+}
+export const tls = {...node_tls, TLSSocket};
 
 export function tls_secure_get(){
   try {

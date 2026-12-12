@@ -295,7 +295,6 @@
       "react-native-secure-key-store": "./web/stubs/react-native-secure-key-store.js",
       "react-native-share": "./web/stubs/react-native-share.js",
       "react-native-svg": "./web/stubs/react-native-svg.js",
-      "react-native-tcp-socket": "./web/stubs/react-native-tcp-socket.js",
       "react-native-worklets": "./web/stubs/react-native-worklets.js",
       "realm": "./web/stubs/realm.js",
       "stream": "npm:stream-browserify@3.0.0",
