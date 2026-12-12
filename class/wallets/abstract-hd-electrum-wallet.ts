@@ -1062,9 +1062,9 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
         case 'p2wpkh':
           utxoType = 'p2wpkh';
           break;
-        default:
-          // @ts-ignore override
-          if (this.type === 'HDlegacyP2PKH') utxoType = 'p2pkh';
+        case 'p2pkh':
+        case undefined:
+          utxoType = 'p2pkh';
       }
 
       const spUtxos: SPUTXO[] = inputs.map(u => {
