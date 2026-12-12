@@ -655,6 +655,45 @@ it('save in flight leaves the encryption flag in line with the data when the sto
   assert.strictEqual(Storage.wallets.length, 1);
 });
 
+describe('Appstorage - saves go to the storage that is unlocked', () => {
+  const addWallet = async Storage => {
+    const w = new SegwitP2SHWallet();
+    await w.generate();
+    Storage.wallets.push(w);
+    await Storage.saveToDisk();
+  };
+  const walletsAfterRestart = async password => {
+    const Storage = new BlueApp();
+    assert.ok(await Storage.loadFromDisk(password));
+    return Storage.wallets.length;
+  };
+
+  beforeEach(async () => {
+    const Storage = new BlueApp();
+    await addWallet(Storage);
+    await Storage.encryptStorage('main');
+    await Storage.createFakeStorage('fake');
+  });
+
+  it('after another password was checked for being in use', async () => {
+    const Main = new BlueApp();
+    assert.ok(await Main.loadFromDisk('main'));
+    assert.ok(await Main.isPasswordInUse('fake')); // asked before a fake storage is created
+    await addWallet(Main);
+    assert.strictEqual(await walletsAfterRestart('main'), 2);
+    assert.strictEqual(await walletsAfterRestart('fake'), 0);
+  });
+
+  it('after encryption was turned off and on again in a fake storage', async () => {
+    const Fake = new BlueApp();
+    assert.ok(await Fake.loadFromDisk('fake'));
+    await Fake.decryptStorage('fake');
+    await Fake.encryptStorage('again');
+    await addWallet(Fake);
+    assert.strictEqual(await walletsAfterRestart('again'), 1);
+  });
+});
+
 it('Appstorage - address_metadata labels: set, persist', async () => {
   const addr = 'bc1qaxxc4gwx6rd6rymq08qwpxhesd4jqu93lvjsyt';
 
