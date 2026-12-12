@@ -79,6 +79,19 @@ describe('Localization', () => {
     assert.strictEqual(newInputValue, '1600');
   });
 
+  // currencies whose formatted amount cannot be read back: a symbol with dots (AED, DKK), thousands grouped with a dot (DKK, BRL),
+  // digits that are not ASCII (SAR, BDT), a comma for the decimals (RUB)
+  it.each(['USD', 'AED', 'DKK', 'BRL', 'SAR', 'BDT', 'RUB'])('formatBalancePlain() gives a plain amount in %s', currency => {
+    _setExchangeRate('BTC_' + currency, 100000);
+    _setPreferredFiatCurrency(FiatUnit[currency]);
+    assert.strictEqual(formatBalancePlain(1000000, BitcoinUnit.LOCAL_CURRENCY, false), '1000');
+    assert.strictEqual(formatBalancePlain(1234560, BitcoinUnit.LOCAL_CURRENCY, false), '1234.56');
+    assert.strictEqual(formatBalancePlain(1234567890, BitcoinUnit.LOCAL_CURRENCY, false), '1234567.89');
+    assert.strictEqual(formatBalancePlain(500, BitcoinUnit.LOCAL_CURRENCY, false), '0.50');
+    assert.strictEqual(formatBalancePlain(4, BitcoinUnit.LOCAL_CURRENCY, false), '0.004');
+    assert.strictEqual(formatBalancePlain(0, BitcoinUnit.LOCAL_CURRENCY, false), '0');
+  });
+
   it.each([
     [123000000, BitcoinUnit.SATS, false, '123000000', false],
     [123000000, BitcoinUnit.SATS, true, '123,000,000', false],
