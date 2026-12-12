@@ -250,7 +250,8 @@ const LNDCreateInvoice = () => {
       }
 
       if (lnurlParams) {
-        invoiceAmount = +invoiceAmount;
+        // a fixed amount cannot be edited, and its fiat form goes stale with the rate
+        invoiceAmount = lnurlParams.fixed ? lnurlParams.max : +invoiceAmount;
         const { min, max } = lnurlParams;
         if (invoiceAmount < min || invoiceAmount > max) {
           let text;

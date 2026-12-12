@@ -47,6 +47,14 @@ describe('Localization', () => {
     assert.strictEqual(_leaveNumbersAndDots('RUB 1,00'), '1');
   });
 
+  // formatted, these gave '1.234.56', '1.23456.', '..' and '.1234.56'
+  it.each(['BRL', 'DKK', 'EGP', 'ANG'])('formatBalancePlain() gives a number the amount input can parse back in %s', currency => {
+    _setExchangeRate('BTC_' + currency, 100000);
+    _setPreferredFiatCurrency(FiatUnit[currency]);
+    assert.strictEqual(formatBalancePlain(1234560, BitcoinUnit.LOCAL_CURRENCY, false), '1234.56');
+    assert.strictEqual(formatBalancePlain(3500000, BitcoinUnit.LOCAL_CURRENCY, false), '3500');
+  });
+
   it('formatBalancePlain() && formatBalancePlain()', () => {
     _setExchangeRate('BTC_RUB', 660180.143);
     _setPreferredFiatCurrency(FiatUnit.RUB);
