@@ -30,6 +30,11 @@ declare module 'coinselect' {
   export type CoinSelectOutput = {
     address?: string; // if output has no address - this is a change output
     value: number;
+    /** passed through from the target */
+    script?: {
+      length?: number;
+      hex?: string;
+    };
   };
 
   export type CoinSelectOptions = {

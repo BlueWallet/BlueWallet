@@ -131,7 +131,7 @@ export class LightningCustodianWallet extends LegacyWallet {
    */
   async getUserInvoices(limit?: number) {
     let limitString = '';
-    if (limit) limitString = '?limit=' + parseInt(limit as unknown as string, 10);
+    if (limit) limitString = '?limit=' + parseInt(String(limit), 10);
     const response = await fetch(this.baseURI + '/getuserinvoices' + limitString, {
       method: 'GET',
       headers: {
