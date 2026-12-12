@@ -1,16 +1,19 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import RNFS from 'react-native-fs';
-import { readQRCodeFromImageFile } from '../../blue_modules/fs';
+import { readQRCodeFromImageFile, showFilePickerAndReadFile } from '../../blue_modules/fs';
 import DeeplinkSchemaMatch from '../../class/deeplink-schema-match';
 import presentAlert from '../../components/Alert';
 import useCompanionListeners from '../../hooks/useCompanionListeners';
+import { setNativeOpenFileHandler } from '../../hooks/useMenuActions';
+import { navigationRef } from '../../NavigationService';
 import type { OpenURLEvent } from '../../helpers/sharedImage';
 
 let mockSharedImageHandler: (event: OpenURLEvent) => Promise<void>;
 const mockStorage = {
   wallets: [],
   walletsInitialized: true,
+  setSharedCosigner: jest.fn(),
   isStorageEncrypted: async () => false,
 };
 
@@ -31,6 +34,7 @@ jest.mock('../../blue_modules/arkade-background', () => ({}));
 jest.mock('../../blue_modules/currency', () => ({}));
 jest.mock('../../blue_modules/fs', () => ({
   readQRCodeFromImageFile: jest.fn(),
+  showFilePickerAndReadFile: jest.fn(),
 }));
 jest.mock('../../blue_modules/hapticFeedback', () => ({
   __esModule: true,
@@ -46,7 +50,12 @@ jest.mock('../../blue_modules/notifications', () => ({
 jest.mock('../../class/wallets/lightning-ark-wallet', () => ({}));
 jest.mock('../../class/deeplink-schema-match', () => ({
   __esModule: true,
-  default: { hasSchema: jest.fn(() => false), navigationRouteFor: jest.fn() },
+  default: {
+    hasSchema: jest.fn(() => false),
+    navigationRouteFor: jest.fn(),
+    hasNeededJsonKeysForMultiSigSharing: (str: string) =>
+      jest.requireActual('../../class/deeplink-schema-match').default.hasNeededJsonKeysForMultiSigSharing(str),
+  },
 }));
 jest.mock('../../components/Alert', () => ({
   __esModule: true,
@@ -141,4 +150,38 @@ it.each([false, true])('preserves ordinary Open With images when decode failure 
 
   expect(readQRCodeFromImageFile).toHaveBeenCalledWith(url);
   expect(RNFS.unlink).not.toHaveBeenCalled();
+});
+
+it('opens a PSBT picked from the menu by its contents, as the copy of the file is gone by then', async () => {
+  jest
+    .mocked(showFilePickerAndReadFile)
+    .mockResolvedValue({ data: 'cHNidP8BAA==', uri: '/Caches/uuid/signed.PSBT', fileName: 'signed.PSBT' });
+  renderHook(() => useCompanionListeners());
+
+  await act(async () => {
+    await jest.mocked(setNativeOpenFileHandler).mock.calls[0][0]!();
+  });
+
+  expect(navigationRef.navigate).toHaveBeenCalledWith('SendDetailsRoot', {
+    screen: 'PsbtWithHardwareWallet',
+    params: { deepLinkPSBT: 'cHNidP8BAA==' },
+  });
+  expect(DeeplinkSchemaMatch.navigationRouteFor).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['{"xfp":"168DD603","xpub":"Zpub74a","path":"m/48\'/0\'/0\'/2\'"}', true],
+  ['{"xfp":"168DD603"}', false],
+  ['not json', false],
+])('takes a cosigner picked from the menu by its contents, if it is one: %s', async (data, isCosigner) => {
+  jest.mocked(showFilePickerAndReadFile).mockResolvedValue({ data, uri: '/Caches/uuid/my.bwcosigner', fileName: 'my.bwcosigner' });
+  renderHook(() => useCompanionListeners());
+
+  await act(async () => {
+    await jest.mocked(setNativeOpenFileHandler).mock.calls[0][0]!();
+  });
+
+  expect(mockStorage.setSharedCosigner.mock.calls).toEqual(isCosigner ? [[data]] : []);
+  expect(navigationRef.navigate).not.toHaveBeenCalled();
+  expect(DeeplinkSchemaMatch.navigationRouteFor).not.toHaveBeenCalled();
 });

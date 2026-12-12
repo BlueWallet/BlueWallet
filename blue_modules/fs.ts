@@ -352,7 +352,22 @@ const _transactionFilePickerTypes =
 export const isAppleNumbersFile = (path: string, fileName: string): boolean =>
   path.toLowerCase().endsWith('.numbers') || fileName.toLowerCase().endsWith('.numbers');
 
+// keepLocalCopy() puts each picked file into a folder of its own in caches, named with a UUID, and never removes it
+let _picksInFlight = 0; // each pick ends with _removeLocalCopies(), which must not take the copy another one is still reading
+
+const _removeLocalCopies = async () => {
+  if (--_picksInFlight > 0) return;
+  try {
+    const entries = await RNFS.readDir(RNFS.CachesDirectoryPath);
+    const folders = entries.filter(entry => entry.isDirectory() && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(entry.name));
+    await Promise.all(folders.map(folder => RNFS.unlink(folder.path)));
+  } catch (error) {
+    console.warn('Failed to remove the copies of picked files:', error);
+  }
+};
+
 const _pickSingleFileAndKeepLocalCopy = async (type: string[] = [types.allFiles]) => {
+  _picksInFlight++;
   const [pickedFile] = await pick({
     type,
   });
@@ -456,6 +471,8 @@ export const openSignedTransaction = async function (): Promise<string | false> 
     if (!isCancel(err)) {
       presentAlert({ message: loc.send.details_no_signed_tx });
     }
+  } finally {
+    await _removeLocalCopies();
   }
 
   return false;
@@ -535,6 +552,8 @@ export const showFilePickerAndReadFile = async function (): Promise<{
       presentAlert({ message: errorMessage(err) });
     }
     return { data: false, uri: false };
+  } finally {
+    await _removeLocalCopies();
   }
 };
 
@@ -584,13 +603,19 @@ export const openSignedTransactionRaw: () => Promise<string> = async () => {
     }
 
     return '';
+  } finally {
+    await _removeLocalCopies();
   }
 };
 
 export const pickTransaction = async () => {
-  const { localUri, fileName } = await _pickSingleFileAndKeepLocalCopy(_transactionFilePickerTypes);
-  return {
-    uri: localUri,
-    name: fileName,
-  };
+  try {
+    const { localUri, fileName } = await _pickSingleFileAndKeepLocalCopy(_transactionFilePickerTypes);
+    return {
+      file: await RNFS.readFile(localUri, 'ascii'),
+      name: fileName,
+    };
+  } finally {
+    await _removeLocalCopies();
+  }
 };
