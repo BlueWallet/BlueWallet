@@ -358,8 +358,9 @@ export class HDSegwitBech32Transaction {
     if (!this._wallet) throw new Error('Wallet required for this method');
 
     const { feeRate, utxos } = await this.getInfo();
+    assert(this._txDecoded, 'could not fetch tx and decode');
 
-    if (utxos.length !== this._txDecoded!.ins.length) throw new Error('Not all inputs are ours');
+    if (utxos.length !== this._txDecoded.ins.length) throw new Error('Not all inputs are ours');
     if (newFeerate <= feeRate) throw new Error('New feerate should be bigger than the old one');
     const myAddress = await this._wallet.getChangeAddressAsync();
 
@@ -396,8 +397,9 @@ export class HDSegwitBech32Transaction {
     if (!this._wallet) throw new Error('Wallet required for this method');
 
     const { feeRate, targets, changeAmount, utxos } = await this.getInfo();
+    assert(this._txDecoded, 'could not fetch tx and decode');
 
-    if (utxos.length !== this._txDecoded!.ins.length) throw new Error('Not all inputs are ours');
+    if (utxos.length !== this._txDecoded.ins.length) throw new Error('Not all inputs are ours');
     if (newFeerate <= feeRate) throw new Error('New feerate should be bigger than the old one');
     const myAddress = await this._wallet.getChangeAddressAsync();
 
@@ -439,6 +441,7 @@ export class HDSegwitBech32Transaction {
     if (!this._wallet) throw new Error('Wallet required for this method');
 
     const { feeRate, fee: oldFee, unconfirmedUtxos } = await this.getInfo();
+    assert(this._txDecoded, 'could not fetch tx and decode');
 
     if (newFeerate <= feeRate) throw new Error('New feerate should be bigger than the old one');
     const myAddress = await this._wallet.getChangeAddressAsync();
@@ -449,7 +452,7 @@ export class HDSegwitBech32Transaction {
 
     let add = 0;
     let tx: bitcoin.Transaction | undefined, inputs: CoinSelectReturnInput[], outputs: CoinSelectOutput[], fee: number;
-    while (add <= 128) {
+    do {
       const createdTx = this._wallet.createTransaction(
         unconfirmedUtxos,
         [{ address: myAddress }],
@@ -462,7 +465,7 @@ export class HDSegwitBech32Transaction {
       outputs = createdTx.outputs;
       fee = createdTx.fee;
       assert(tx, 'tx is createCPFPbumpFee() is undefined');
-      const combinedFeeRate = (oldFee + fee) / (this._txDecoded!.virtualSize() + tx.virtualSize()); // avg
+      const combinedFeeRate = (oldFee + fee) / (this._txDecoded.virtualSize() + tx.virtualSize()); // avg
       if (combinedFeeRate < newFeerate) {
         add *= 2;
         if (!add) add = 2;
@@ -470,9 +473,8 @@ export class HDSegwitBech32Transaction {
         // reached target feerate
         break;
       }
-    }
+    } while (add <= 128);
 
-    // Non-null assertions are safe here because the while loop always runs at least once (add starts at 0)
-    return { tx: tx!, inputs: inputs!, outputs: outputs!, fee: fee! };
+    return { tx, inputs, outputs, fee };
   }
 }
