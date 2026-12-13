@@ -260,7 +260,6 @@
       "crypto": "./web/stubs/crypto.js",
       "idb": "8.0.3",
       "jsqr": "1.4.0",
-      "lif-kernel": "github:lif-zone/lif-kernel#main",
       "lottie-react-native": "./web/stubs/lottie-react-native.js",
       "lottie-web": "5.13.0",
       "pako": "file:./blue_modules/pako//",
