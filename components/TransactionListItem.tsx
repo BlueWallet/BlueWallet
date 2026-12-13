@@ -5,7 +5,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import { Animated, Easing, Linking, Pressable, TextStyle, ViewStyle, StyleSheet, useWindowDimensions } from 'react-native';
 import Lnurl from '../class/lnurl';
 import { LightningArkWallet } from '../class/wallets/lightning-ark-wallet';
-import { LightningTransaction, Transaction } from '../class/wallets/types';
+import { TTransactionListItem } from '../class/wallets/types';
 import TransactionExpiredIcon from '../components/icons/TransactionExpiredIcon';
 import TransactionIncomingIcon from '../components/icons/TransactionIncomingIcon';
 import TransactionOffchainIcon from '../components/icons/TransactionOffchainIcon';
@@ -80,7 +80,7 @@ const AnimatedPressableRow: React.FC<AnimatedPressableRowProps> = ({ onPress, ch
 interface TransactionListItemProps {
   itemPriceUnit: BitcoinUnit;
   walletID: string;
-  item: Transaction & LightningTransaction; // using type intersection to have less issues with ts
+  item: TTransactionListItem;
   style?: ViewStyle;
   renderHighlightedText?: (text: string, query: string) => React.ReactElement;
 }
@@ -119,7 +119,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   if (item.counterparty) {
     counterparty = counterpartyMetadata?.[item.counterparty]?.label ?? item.counterparty;
   }
-  const txMemo = (counterparty ? `[${shortenContactName(counterparty)}] ` : '') + (txMetadata?.[item.hash]?.memo ?? '');
+  const txMemo = (counterparty ? `[${shortenContactName(counterparty)}] ` : '') + (txMetadata?.[item.hash ?? '']?.memo ?? '');
   const noteForCopy = (txMemo || item.memo || '').trim() || undefined;
 
   // Labels of every address in this tx, comma separated. Not memoized: addressMetadata is mutated in
@@ -139,7 +139,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   })();
 
   // Priority: contact > memo/note > address label > empty.
-  const rightSubtitle = counterparty ? noteForCopy : (txMetadata?.[item.hash]?.memo || item.memo || '').trim() || addressLabel;
+  const rightSubtitle = counterparty ? noteForCopy : (txMetadata?.[item.hash ?? '']?.memo || item.memo || '').trim() || addressLabel;
 
   // For LightningArkWallet rows, prepend a kind tag to the date subtitle. Such a
   // wallet transacts entirely via Boltz swaps, so every row is Lightning; the
@@ -149,7 +149,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   const arkRowKind = useMemo<'Lightning' | 'Refill' | undefined>(() => {
     const wallet = wallets.find(w => w.getID() === item.walletID);
     if (wallet?.type !== LightningArkWallet.type) return undefined;
-    const txid = (item as { txid?: string }).txid;
+    const txid = item.txid;
     if (txid?.startsWith('boarding-')) return 'Refill';
     return 'Lightning';
   }, [item, wallets]);
@@ -158,10 +158,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   // (also when it enters the spendable balance). getTransactions() pass 2 tags
   // those not-yet-settled rows with a `boarding-utxo-…` id; settled refills use
   // `boarding-…` and render as a normal confirmed receive.
-  const isPendingRefill = useMemo(
-    () => arkRowKind === 'Refill' && !!(item as { txid?: string }).txid?.startsWith('boarding-utxo-'),
-    [arkRowKind, item],
-  );
+  const isPendingRefill = useMemo(() => arkRowKind === 'Refill' && !!item.txid?.startsWith('boarding-utxo-'), [arkRowKind, item]);
 
   const listTitleKey = useMemo((): 'pending' | 'sent' | 'received' => {
     if (isPendingRefill) return 'pending';
@@ -378,12 +375,12 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
           walletID: lightningWallet[0].getID(),
         });
       }
-    } else if ((item as { txid?: string }).txid) {
+    } else if (item.txid) {
       // Hash-less Ark rows carry a synthetic `txid`. Native transfer legs
       // (`ark-…`) open the hash-less-tolerant TransactionStatus detail. Refill
       // rows (`boarding-…` / `boarding-utxo-…`) have no detail surface and are
       // not tappable — matching master, where on-chain top-ups aren't tappable.
-      const txid = (item as { txid: string }).txid;
+      const txid = item.txid;
       if (!txid.startsWith('boarding-')) {
         navigate('TransactionStatus', { tx: item, hash: txid, walletID });
       }
@@ -403,10 +400,10 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
           walletID: lightningWallet.getID(),
         });
       }
-    } else if ((item as { txid?: string }).txid) {
+    } else if (item.txid) {
       // Match the regular tap path for Ark non-swap rows: native transfer legs
       // open TransactionStatus; refills (`boarding-…`) are not tappable (master).
-      const txid = (item as { txid: string }).txid;
+      const txid = item.txid;
       if (!txid.startsWith('boarding-')) {
         navigate('TransactionStatus', { tx: item, hash: txid, walletID });
       }
@@ -414,7 +411,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   }, [item, navigate, walletID, wallets]);
 
   const handleOnCopyAmountTap = useCallback(() => Clipboard.setString(rowTitle.replace(/[\s\\-]/g, '')), [rowTitle]);
-  const handleOnCopyTransactionID = useCallback(() => Clipboard.setString(item.hash), [item.hash]);
+  const handleOnCopyTransactionID = useCallback(() => Clipboard.setString(item.hash ?? ''), [item.hash]);
   const handleOnCopyNote = useCallback(() => Clipboard.setString(noteForCopy ?? ''), [noteForCopy]);
   const handleOnViewOnBlockExplorer = useCallback(() => {
     const url = `${selectedBlockExplorer.url}/tx/${item.hash}`;
