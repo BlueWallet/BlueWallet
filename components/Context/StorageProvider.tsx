@@ -13,7 +13,7 @@ import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/h
 import { registerArkBackgroundTask, stopArkBackgroundTask } from '../../blue_modules/arkade-background';
 import { startAndDecrypt } from '../../blue_modules/start-and-decrypt';
 import { majorTomToGroundControl, unsubscribe } from '../../blue_modules/notifications';
-import { navigationRef } from '../../NavigationService';
+import { navigationRef, walletIDFromParams } from '../../NavigationService';
 import { getScanWasBBQR } from '../../helpers/scan-qr.ts';
 import { setWalletIdMustUseBBQR } from '../../blue_modules/ur';
 
@@ -86,10 +86,10 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
 
     if (currentRoute) {
       if (screensToCheck.includes(currentRoute.name) && currentRoute.params) {
-        const params = currentRoute.params as { walletID?: string };
-        if (params.walletID) {
-          console.debug('[StorageProvider] selectedWalletID from current route:', params.walletID);
-          return params.walletID;
+        const walletID = walletIDFromParams(currentRoute.params);
+        if (walletID) {
+          console.debug('[StorageProvider] selectedWalletID from current route:', walletID);
+          return walletID;
         }
       }
     }
@@ -110,12 +110,10 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
         const detailViewStack = drawerRoute.state.routes.find(route => route.name === 'DetailViewStackScreensStack');
         if (detailViewStack?.state?.routes) {
           for (const route of detailViewStack.state.routes) {
-            if (screensToCheck.includes(route.name) && (route.params as { walletID?: string })?.walletID) {
-              console.debug(
-                '[StorageProvider] selectedWalletID from drawer navigation:',
-                (route.params as { walletID?: string })?.walletID,
-              );
-              return (route.params as { walletID?: string })?.walletID;
+            const walletID = walletIDFromParams(route.params);
+            if (screensToCheck.includes(route.name) && walletID) {
+              console.debug('[StorageProvider] selectedWalletID from drawer navigation:', walletID);
+              return walletID;
             }
           }
         }

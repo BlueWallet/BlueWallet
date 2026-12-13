@@ -9,14 +9,19 @@ import {
 
 export const navigationRef = createNavigationContainerRef();
 
+/** route params are typed as a bare `object` */
+export function walletIDFromParams(params: object | undefined): string | undefined {
+  return params && 'walletID' in params && typeof params.walletID === 'string' ? params.walletID : undefined;
+}
+
 export function getCurrentWalletID(): string | undefined {
   if (!navigationRef.isReady()) return undefined;
   let state: NavigationState | PartialState<NavigationState> | undefined = navigationRef.getRootState();
   while (state?.routes[state.index ?? 0]?.state) state = state.routes[state.index ?? 0].state;
   // the focused screen can be a scanner or a picker on top of the screen that holds the wallet
   for (let i = state?.index ?? 0; i >= 0; i--) {
-    const walletID = (state?.routes[i]?.params as { walletID?: unknown } | undefined)?.walletID;
-    if (typeof walletID === 'string') return walletID;
+    const walletID = walletIDFromParams(state?.routes[i]?.params);
+    if (walletID !== undefined) return walletID;
   }
   return undefined;
 }
