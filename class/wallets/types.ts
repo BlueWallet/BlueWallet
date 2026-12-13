@@ -123,6 +123,7 @@ export type LightningTransaction = {
   payment_preimage?: string;
   payment_request?: string;
   description?: string;
+  txid?: string; // ark rows: synthetic id; lndhub on-chain rows: bitcoin txid
 };
 
 export type Transaction = {
@@ -159,6 +160,9 @@ export type ExtendedTransaction = Transaction & {
   walletID: string;
   walletPreferredBalanceUnit: BitcoinUnit;
 };
+
+/** a row of a wallet transaction list: on-chain tx, or lightning / ark row (those have no `hash`) */
+export type TTransactionListItem = LightningTransaction & Partial<Transaction>;
 
 export type TWallet =
   | HDAezeedWallet
