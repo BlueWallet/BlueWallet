@@ -221,7 +221,7 @@ const CoinControl: React.FC = () => {
 
   // save frozen status. Because effect called on each event, debounce it.
   const debouncedSaveFronen = useRef(
-    debounce(async frzn => {
+    debounce(async (frzn: string[]) => {
       utxos.forEach(({ txid, vout }) => {
         wallet.setUTXOMetadata(txid, vout, { frozen: frzn.includes(`${txid}:${vout}`) });
       });
