@@ -49,7 +49,8 @@ export const launch = async (): Promise<Driver> => {
     connectionRetryCount: 0,
     capabilities,
   });
-  driver.options.connectionRetryTimeout = 60_000;
+  // A funded wallet refreshing its history after navigation kept XCTest waiting for quiescence past 60 s.
+  driver.options.connectionRetryTimeout = 120_000;
   return driver;
 };
 
