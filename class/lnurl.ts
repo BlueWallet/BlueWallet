@@ -275,13 +275,15 @@ export default class Lnurl {
     const min = Math.ceil((data.minSendable ?? 0) / 1000);
     const max = Math.floor((data.maxSendable ?? 0) / 1000);
 
+    const domain = data.callback.match(/^(https|http):\/\/([^/]+)\//)?.[2];
+    if (!domain) throw new Error('Invalid lnurl-pay callback: ' + data.callback);
+
     this._lnurlPayServicePayload = {
       callback: data.callback,
       fixed: min === max,
       min,
       max,
-      // @ts-ignore idk
-      domain: data.callback.match(/^(https|http):\/\/([^/]+)\//)[2],
+      domain,
       metadata: data.metadata,
       description,
       image,

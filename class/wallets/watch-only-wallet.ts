@@ -113,10 +113,7 @@ export class WatchOnlyWallet extends LegacyWallet {
 
     if (this._hdWalletInstance) {
       // now, porting all properties from old object to new one
-      for (const k of Object.keys(this._hdWalletInstance)) {
-        // @ts-ignore: JS magic here
-        hdWalletInstance[k] = this._hdWalletInstance[k];
-      }
+      Object.assign(hdWalletInstance, this._hdWalletInstance);
 
       // deleting properties that cant survive serialization/deserialization:
       delete hdWalletInstance._node1;

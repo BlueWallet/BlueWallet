@@ -538,7 +538,6 @@ const postTokenConfig = async () => {
     });
   } catch (e) {
     console.error(e);
-    await AsyncStorage.setItem('lang', 'en');
     throw e;
   }
 };

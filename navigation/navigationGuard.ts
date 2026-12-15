@@ -182,7 +182,10 @@ export const validateGuardedRoute = async (
         wallet.setUserHasSavedExport(true);
         await dependencies.saveToDisk();
       } catch {
-        return { allowed: false, redirect: { name: 'WalletExport', params: { walletID } } };
+        // the export screen has a guard of its own (biometrics), which a redirect would otherwise skip
+        const redirect: GuardedRoute = { name: 'WalletExport', params: { walletID } };
+        const result = await validateGuardedRoute(redirect, dependencies);
+        return result.allowed ? { allowed: false, redirect } : result;
       }
     }
   }
