@@ -91,6 +91,7 @@ jobs:
 
   build:
     name: iOS Build
+    # iOS and Catalyst build independently from the same release plan.
     needs: plan
     runs-on: macos-26
     timeout-minutes: 180
@@ -539,7 +540,8 @@ jobs:
 
   testflight-upload:
     name: iOS TestFlight
-    needs: [plan, build]
+    # The IPA comes from iOS Build, which already depends on Plan Release.
+    needs: build
     runs-on: macos-26
     if: >-
       github.event_name == 'push' ||
