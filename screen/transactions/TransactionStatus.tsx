@@ -159,7 +159,9 @@ const reducer = (state: State, action: Action): State => {
 };
 
 const TransactionStatus: React.FC = () => {
-  const { hash, walletID, tx: initialTx } = useRoute<RouteProps>().params;
+  const { hash, walletID, tx: routeTx } = useRoute<RouteProps>().params;
+  // Navigation may merge a previous transaction into params when opening a new hash.
+  const initialTx = routeTx && (routeTx.hash || routeTx.txid) === hash ? routeTx : undefined;
   const [state, dispatch] = useReducer(reducer, {
     ...initialState,
     tx: initialTx,

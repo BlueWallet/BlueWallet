@@ -303,6 +303,14 @@ describe('TransactionStatus regression', () => {
     jest.clearAllMocks();
   });
 
+  it('ignores a transaction left in merged route params for a different hash', () => {
+    routeParams = { hash: 'new-tx', walletID: 'mock-wallet', tx: { hash: 'old-tx', value: 1000 } };
+    render(<TransactionStatus />);
+
+    expect(mockUseScreenMenuActions.mock.lastCall?.[0].shareTransaction).toBeUndefined();
+    expect(mockUseScreenMenuActions.mock.lastCall?.[0].copyTransactionId).toBeUndefined();
+  });
+
   it('re-fetches wallet transactions when lastTxFetch changes', async () => {
     const { view, update, walletMock } = setup(1, 1000);
 
