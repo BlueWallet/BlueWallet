@@ -236,8 +236,6 @@
     "currency_source": "Hinta haetaan palvelusta",
     "currency_fetch_error": "Valitun valuutan vaihtokurssin hakemisessa tapahtui virhe.",
     "default_title": "Käynnistettäessä",
-    "donate": "Lahjoita",
-    "donate_description": "Auta meitä pitämään Blue ilmaisena!",
     "electrum_connected": "Yhdistetty",
     "electrum_connected_not": "Ei yhteyttä",
     "electrum_error_connect": "Ei voida yhdistää tarjottuun Electrum-palvelimeen",

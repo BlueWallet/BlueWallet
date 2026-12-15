@@ -236,8 +236,6 @@
     "currency_source": "Ang rate ay nakukuha mula sa",
     "currency_fetch_error": "Nagkaroon ng error habang kinukuha ang rate para sa napiling pera.",
     "default_title": "Sa Pagbukas",
-    "donate": "Mag-donate",
-    "donate_description": "Tulungan kaming panatilihing libre ang Blue!",
     "electrum_connected": "Nakakonekta",
     "electrum_connected_not": "Hindi Nakakonekta",
     "electrum_error_connect": "Hindi makakonekta sa ibinigay na Electrum server",

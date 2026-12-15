@@ -236,8 +236,6 @@
     "currency_source": "Kur şuradan alınır",
     "currency_fetch_error": "Seçilen para birimi için kur alınırken bir hata oluştu.",
     "default_title": "Başlangıçta",
-    "donate": "Bağış yap",
-    "donate_description": "Blue'yu ücretsiz tutmamıza yardımcı olun!",
     "electrum_connected": "Bağlandı",
     "electrum_connected_not": "Bağlı Değil",
     "electrum_error_connect": "Sağlanan Electrum sunucusuna bağlanılamıyor",

@@ -242,8 +242,6 @@
     "currency_source": "Kurs pobierany z",
     "currency_fetch_error": "Wystąpił błąd podczas pobierania kursu dla wybranej waluty.",
     "default_title": "Po uruchomieniu",
-    "donate": "Wesprzyj darowizną",
-    "donate_description": "Pomóż nam utrzymać Blue bez opłat!",
     "electrum_connected": "Połączony",
     "electrum_connected_not": "Nie Podłączony",
     "electrum_error_connect": "Nie można połączyć się z podanym serwerem Electrum.",

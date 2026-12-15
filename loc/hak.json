@@ -236,8 +236,6 @@
     "currency_source": "匯率來源",
     "currency_fetch_error": "取得揀个貨幣匯率个時出咧錯誤。",
     "default_title": "啟動時",
-    "donate": "捐贈",
-    "donate_description": "幫𠊎等保持 Blue 免費！",
     "electrum_connected": "已連線",
     "electrum_connected_not": "吂連線",
     "electrum_error_connect": "無法度連線到提供个 Electrum 伺服器",

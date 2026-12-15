@@ -236,8 +236,6 @@
     "currency_source": "Tečaj se dohvaća s",
     "currency_fetch_error": "Došlo je do greške pri dohvaćanju tečaja za odabranu valutu.",
     "default_title": "Pri pokretanju",
-    "donate": "Doniraj",
-    "donate_description": "Pomozite nam da Blue ostane besplatan!",
     "electrum_connected": "Povezano",
     "electrum_connected_not": "Nije povezano",
     "electrum_error_connect": "Nije moguće povezati se s navedenim Electrum poslužiteljem",

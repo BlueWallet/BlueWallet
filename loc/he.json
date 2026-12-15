@@ -236,8 +236,6 @@
     "currency_source": "תעריף מתקבל מ- ",
     "currency_fetch_error": "התרחשה שגיאה בזמן השגת התעריף למטבע הנבחר.",
     "default_title": "בעת פתיחה",
-    "donate": "תרומה",
-    "donate_description": "עזרו לנו לשמור את Blue חינמי!",
     "electrum_connected": "מחובר",
     "electrum_connected_not": "לא מחובר",
     "electrum_error_connect": "לא ניתן להתחבר לשרת אלקטרום",

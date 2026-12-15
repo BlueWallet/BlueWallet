@@ -236,8 +236,6 @@
     "currency_source": "نرخ د اؽ جا گرته مۊئه",
     "currency_fetch_error": "د گرتن نرخ سی واهد پیلٛ پسند بیه ختا پؽش اوما.",
     "default_title": "مجال روونن",
-    "donate": "اهدا",
-    "donate_description": "کۊمک ز ما بکوݩ تا Blue ٱزاد بمؽنه!",
     "electrum_connected": "وصل بیه",
     "electrum_connected_not": "وصل نبیه",
     "electrum_error_connect": "نمؽئه و سرور Electrum داده بیه وصل بۊی",

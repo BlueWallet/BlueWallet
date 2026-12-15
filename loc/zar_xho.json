@@ -236,8 +236,6 @@
     "currency_source": "Ireyithi ifunyenwe kwi",
     "currency_fetch_error": "Bekukho impazamo ngelixa ufumana ireyithi yemali ekhethiweyo.",
     "default_title": "Ekuqaliseni",
-    "donate": "Nikela",
-    "donate_description": "Sincede sigcine i-Blue isimahla!",
     "electrum_connected": "Iqhagamshelwe",
     "electrum_connected_not": "Ayiqhagamshelwanga",
     "electrum_error_connect": "Ayikwazi ukuqhagamshela kwiseva ye-Electrum enikiweyo",

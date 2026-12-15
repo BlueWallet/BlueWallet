@@ -236,8 +236,6 @@
     "currency_source": "ਦਰ ਇੱਥੋਂ ਪ੍ਰਾਪਤ ਕੀਤੀ ਜਾਂਦੀ ਹੈ",
     "currency_fetch_error": "ਚੁਣੀ ਗਈ ਮੁਦਰਾ ਲਈ ਦਰ ਪ੍ਰਾਪਤ ਕਰਦੇ ਸਮੇਂ ਇੱਕ ਗ਼ਲਤੀ ਆਈ।",
     "default_title": "ਚਾਲੂ ਹੋਣ 'ਤੇ",
-    "donate": "ਦਾਨ ਕਰੋ",
-    "donate_description": "Blue ਨੂੰ ਮੁਫ਼ਤ ਰੱਖਣ ਵਿੱਚ ਸਾਡੀ ਮਦਦ ਕਰੋ!",
     "electrum_connected": "ਜੁੜਿਆ",
     "electrum_connected_not": "ਜੁੜਿਆ ਨਹੀਂ",
     "electrum_error_connect": "ਦਿੱਤੇ ਗਏ Electrum ਸਰਵਰ ਨਾਲ ਜੁੜ ਨਹੀਂ ਸਕਦਾ",

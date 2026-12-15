@@ -236,8 +236,6 @@
     "currency_source": "Rate ojehupyty",
     "currency_fetch_error": "Oĩ jejavy ojehupytývo rate pe pirapire reiporavóvape g̃uarã.",
     "default_title": "Eñepyrũvo",
-    "donate": "Edoná",
-    "donate_description": "Orepytyvõ romboheja hag̃ua Blue isãso!",
     "electrum_connected": "Ojuajúma",
     "electrum_connected_not": "Ndojuajúi",
     "electrum_error_connect": "Ndaikatúi ojuaju Electrum servidor oñemeʼẽvape",

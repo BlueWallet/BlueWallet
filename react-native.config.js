@@ -6,6 +6,8 @@ module.exports = {
     ios: {},
   },
   dependencies: {
+    // Supplies only the Catalyst-compatible iOS framework to the 4.5.0 podspec.
+    'react-native-background-fetch-catalyst': { platforms: { ios: null, android: null } },
     'react-native-context-menu-view': {
       root: path.resolve(__dirname, 'node_modules/react-native-context-menu-view'),
       platforms: {

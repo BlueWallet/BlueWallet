@@ -236,8 +236,6 @@
     "currency_source": "Der Kurs wird bezogen von",
     "currency_fetch_error": "Beim Abrufen des Wechselkurses für die ausgewählte Währung trat ein Fehler auf.",
     "default_title": "Beim Start",
-    "donate": "Spenden",
-    "donate_description": "Hilf uns, Blue kostenlos zu halten!",
     "electrum_connected": "Verbunden",
     "electrum_connected_not": "Nicht verbunden",
     "electrum_error_connect": "Keine Verbindung zum angegebenen Electrum-Server möglich.",

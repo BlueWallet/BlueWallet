@@ -236,8 +236,6 @@
     "currency_source": "Kurs diperoleh dari",
     "currency_fetch_error": "Terjadi kesalahan saat memperoleh kurs untuk mata uang yang dipilih.",
     "default_title": "Diluncurkan",
-    "donate": "Donasi",
-    "donate_description": "Bantu kami untuk menjaga Blue tetap gratis!",
     "electrum_connected": "Terhubung",
     "electrum_connected_not": "Tidak Terhubung",
     "electrum_error_connect": "Tidak dapat terhubung ke server Electrum yang diberikan",

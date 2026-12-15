@@ -8,6 +8,8 @@ import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-walle
 
 const wallet = new HDSegwitBech32Wallet();
 wallet.setSecret('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
+const wallet2 = new HDSegwitBech32Wallet();
+wallet2.setSecret('zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong');
 
 let routeParams: Record<string, unknown> = {};
 
@@ -35,7 +37,7 @@ jest.mock('@react-navigation/native', () => {
 
 jest.mock('../../hooks/context/useStorage', () => ({
   useStorage: () => ({
-    wallets: [wallet],
+    wallets: [wallet, wallet2],
     sleep: async () => {},
     txMetadata: {},
     saveToDisk: async () => {},
@@ -100,5 +102,23 @@ describe('SendDetails route params', () => {
     routeParams = { walletID: wallet.getID(), uri: undefined, address: undefined, addRecipientParams: { address: CONTACT } };
     screen.rerender(tree());
     await waitFor(() => expect(addressValue(screen)).toBe(CONTACT));
+  });
+
+  it('keeps the RBF choice when the wallet is changed', async () => {
+    const setParams = jest.spyOn(navigationMock, 'setParams').mockImplementation((params?: object) => {
+      routeParams = { ...routeParams, ...params };
+    });
+    routeParams = { walletID: wallet.getID() };
+    const screen = render(tree());
+    await waitFor(() => expect(routeParams.isTransactionReplaceable).toBe(true));
+
+    routeParams = { ...routeParams, walletID: wallet2.getID() };
+    screen.rerender(tree());
+    await waitFor(() => expect(setParams).toHaveBeenCalledWith({ utxos: null, isTransactionReplaceable: true }));
+
+    // the user turns RBF off and goes back to the first wallet
+    routeParams = { ...routeParams, walletID: wallet.getID(), isTransactionReplaceable: false };
+    screen.rerender(tree());
+    await waitFor(() => expect(setParams).toHaveBeenCalledWith({ utxos: null, isTransactionReplaceable: false }));
   });
 });

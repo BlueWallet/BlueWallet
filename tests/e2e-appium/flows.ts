@@ -1,6 +1,8 @@
 import { Transaction } from 'bitcoinjs-lib';
 import {
+  COMMAND,
   Driver,
+  SHIFT,
   assertSecretsHidden,
   clipboard,
   setClipboard,
@@ -12,7 +14,6 @@ import {
   replaceFocusedText,
   replaceId,
   scrollDownToId,
-  selectMenuItem,
   tapButtonWithLabel,
   relaunch,
   tapId,
@@ -26,9 +27,11 @@ export const FUNDED_LABEL = 'Imported HD SegWit (BIP84 Bech32 Native)';
 
 export const FUNDED_BALANCE = '0.00105526';
 
-// Detox taps CreateAWallet; the macOS menu bar is the desktop way to the same screen.
+// Where Detox taps a button, these flows press the menu command's shortcut: the screens they reach are
+// what the ported cases test, and a menu pick costs about ten seconds of accessibility snapshots per call.
+// The menu bar itself is covered by catalyst.spec.ts.
 export const createWallet = async (driver: Driver, label = 'cr34t3d') => {
-  await selectMenuItem(driver, 'File', 'Add Wallet');
+  await pressKey(driver, 'a', COMMAND + SHIFT);
   await waitForId(driver, 'WalletNameInput');
   await replaceId(driver, 'WalletNameInput', label);
   await tapId(driver, 'ActivateBitcoinButton');
@@ -53,25 +56,25 @@ export const openWallet = async (driver: Driver, label = 'cr34t3d') => {
 // CreateAWallet lives in the permanent drawer, so the detail pane leaving its wallet screen
 // (WalletDetails header button gone) is the real post-condition.
 export const backToWallets = async (driver: Driver) => {
-  await selectMenuItem(driver, 'View', 'Back to Wallets');
+  await pressKey(driver, 'w', COMMAND + SHIFT);
   await waitForIdGone(driver, 'WalletDetails');
   await waitForId(driver, 'CreateAWallet');
 };
 
 export const send = async (driver: Driver) => {
-  await selectMenuItem(driver, 'File', 'Send');
+  await pressKey(driver, 's', COMMAND + SHIFT);
   await waitForId(driver, 'AddressInput');
 };
 
 export const receive = async (driver: Driver, created = false) => {
-  await selectMenuItem(driver, 'File', 'Receive');
+  await pressKey(driver, 'r', COMMAND + SHIFT);
   if (created) await tapButtonWithLabel(driver, 'Yes, I have.');
   await waitForId(driver, 'ReceiveCard');
 };
 
 export const walletDetails = async (driver: Driver, label = 'cr34t3d') => {
   await openWallet(driver, label);
-  await selectMenuItem(driver, 'File', 'Wallet');
+  await pressKey(driver, 'd', COMMAND);
   // A funded wallet keeps refreshing its history after navigation, which can delay
   // the menu command by over 30 seconds on a slow hosted runner (39110259013).
   await waitForId(driver, 'WalletNameDisplay', 90_000);
@@ -96,7 +99,7 @@ export const importWallet = async (
   expectedBalance?: string,
   passphrase?: string,
 ) => {
-  await selectMenuItem(driver, 'File', 'Import wallet');
+  await pressKey(driver, 'i', COMMAND);
   await waitForId(driver, 'SpeedBackdoor');
   await tapRepeatedly(driver, 'SpeedBackdoor', 5);
   await assertSecretsHidden(driver);
@@ -133,7 +136,7 @@ export const createTransaction = async (driver: Driver) => {
 // Camera hardware and permission prompts are not prerequisites for these flows.
 // The scanner is pushed inside the focused stack (helpers/scan-qr.ts) and nested stacks
 // show it as a regular modal on desktop (nestedScannerPresentation), so its multiline field
-// takes the same contextual Paste as every other Catalyst TextView.
+// takes the same paste as every other Catalyst text field.
 export const scanText = async (driver: Driver, value: string) => {
   await tapRepeatedly(driver, 'ScanQrBackdoorButton', 6);
   await replaceId(driver, 'scanQrBackdoorInput', value);
