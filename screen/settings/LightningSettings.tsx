@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigation, RouteProp, useRoute } from '@react-navigation/native';
+import { RouteProp, useRoute } from '@react-navigation/native';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
 import DefaultPreference from 'react-native-default-preference';
 import { BlueLoading } from '../../components/BlueLoading';
@@ -27,7 +27,6 @@ const LightningSettings: React.FC = () => {
   const params = useRoute<LightingSettingsRouteProps>().params;
   const [isLoading, setIsLoading] = useState(true);
   const [URI, setURI] = useState<string>();
-  const { setParams } = useNavigation();
 
   useEffect(() => {
     const fetchURI = async () => {
@@ -95,14 +94,6 @@ const LightningSettings: React.FC = () => {
     }
     setIsLoading(false);
   }, [URI]);
-
-  useEffect(() => {
-    const data = params?.onBarScanned;
-    if (data) {
-      setLndhubURI(data);
-      setParams({ onBarScanned: undefined });
-    }
-  }, [params?.onBarScanned, setParams]);
 
   const handleOpenGithub = () => {
     Linking.openURL('https://github.com/BlueWallet/LndHub');

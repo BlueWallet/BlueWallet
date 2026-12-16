@@ -1,7 +1,7 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { lazy } from 'react';
 
-import navigationStyle, { CloseButtonPosition, nestedScannerPresentation } from '../components/navigationStyle';
+import navigationStyle, { CloseButtonPosition } from '../components/navigationStyle';
 import { useTheme } from '../components/themes';
 import loc from '../loc';
 import { withLazySuspense } from './LazyLoadingIndicator';
@@ -15,14 +15,12 @@ const SelectWallet = lazy(() => import('../screen/wallets/SelectWallet'));
 const Success = lazy(() => import('../screen/send/success'));
 const LnurlPay = lazy(() => import('../screen/lnd/lnurlPay'));
 const LnurlPaySuccess = lazy(() => import('../screen/lnd/lnurlPaySuccess'));
-const ScanQRCode = lazy(() => import('../screen/send/ScanQRCode'));
 
 const ScanLNDInvoiceComponent = withLazySuspense(ScanLNDInvoice);
 const SelectWalletComponent = withLazySuspense(SelectWallet);
 const SuccessComponent = withLazySuspense(Success);
 const LnurlPayComponent = withLazySuspense(LnurlPay);
 const LnurlPaySuccessComponent = withLazySuspense(LnurlPaySuccess);
-const ScanQRCodeComponent = withLazySuspense(ScanQRCode);
 
 const ScanLNDInvoiceRoot = () => {
   const theme = useTheme();
@@ -63,16 +61,6 @@ const ScanLNDInvoiceRoot = () => {
           title: '',
           headerBackVisible: false,
           gestureEnabled: false,
-        })(theme)}
-      />
-      <Stack.Screen
-        name="ScanQRCode"
-        component={ScanQRCodeComponent}
-        options={navigationStyle({
-          headerShown: false,
-          statusBarHidden: true,
-          presentation: nestedScannerPresentation,
-          headerShadowVisible: false,
         })(theme)}
       />
     </Stack.Navigator>
