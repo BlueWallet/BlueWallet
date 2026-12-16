@@ -5,10 +5,13 @@ import {
   encodeBip329TransactionLabel,
   encodeCsvRow,
   isAppleNumbersFile,
+  openSignedTransaction,
   parseWalletHistoryNotes,
+  pickTransaction,
   planWalletHistoryNoteImport,
   readQRCodeFromImageFile,
   selectWalletHistoryNoteUpdates,
+  showFilePickerAndReadFile,
   writeFileAndExport,
 } from '../../blue_modules/fs';
 import { detectQRCodeInImage } from 'react-native-camera-kit-no-google';
@@ -552,5 +555,59 @@ describe('temporary export cleanup', () => {
     expect(isAppleNumbersFile('/tmp/Wallet.NUMBERS', 'Wallet.NUMBERS')).toBe(true);
     expect(isAppleNumbersFile('/tmp/provider-item', 'Wallet.numbers')).toBe(true);
     expect(isAppleNumbersFile('/tmp/Wallet.csv', 'Wallet.csv')).toBe(false);
+  });
+});
+
+describe('copies of picked files', () => {
+  const { pick, keepLocalCopy } = require('@react-native-documents/picker');
+  const folder = '/mock/Caches/2F0C1E0A-5D1C-4C63-9D0E-7A3B6F1C9E11';
+  const entry = (name: string, isDirectory = true) => ({ name, path: `/mock/Caches/${name}`, isDirectory: () => isDirectory });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // a copy from an earlier pick, the one of this pick, and what must stay
+    RNFS.readDir.mockResolvedValue([
+      entry('0b7e9d52-1a3c-4f6e-8d2b-5c4a3f2e1d0c'),
+      entry('2F0C1E0A-5D1C-4C63-9D0E-7A3B6F1C9E11'),
+      entry('arkade'),
+      entry('keyvalue.realm.management'),
+      entry('0b7e9d52-1a3c-4f6e-8d2b-5c4a3f2e1d0c.realm', false),
+    ]);
+    RNFS.readFile.mockResolvedValue('cHNidP8BAA==');
+    pick.mockResolvedValue([{ uri: 'content://provider/document/1', name: 'signed tx.psbt', hasRequestedType: true }]);
+    keepLocalCopy.mockResolvedValue([{ status: 'success', localUri: `file://${folder}/signed%20tx.psbt` }]);
+  });
+
+  const removed = [['/mock/Caches/0b7e9d52-1a3c-4f6e-8d2b-5c4a3f2e1d0c'], [folder]];
+
+  it('are removed with their folders once the file is read, and nothing else is', async () => {
+    await expect(openSignedTransaction()).resolves.toBe('cHNidP8BAA==');
+    expect(RNFS.unlink.mock.calls).toEqual(removed);
+
+    RNFS.unlink.mockClear();
+    await expect(pickTransaction()).resolves.toEqual({ file: 'cHNidP8BAA==', name: 'signed tx.psbt' });
+    expect(RNFS.unlink.mock.calls).toEqual(removed);
+  });
+
+  it('are not removed while another pick is still reading its own', async () => {
+    let finishCopy!: (copies: object[]) => void;
+    keepLocalCopy.mockReturnValueOnce(new Promise(resolve => (finishCopy = resolve)));
+    const slowPick = openSignedTransaction();
+    await Promise.resolve();
+
+    pick.mockRejectedValueOnce({ code: 'OPERATION_CANCELED' });
+    await expect(openSignedTransaction()).resolves.toBe(false);
+    expect(RNFS.unlink).not.toHaveBeenCalled();
+
+    finishCopy([{ status: 'success', localUri: `file://${folder}/signed%20tx.psbt` }]);
+    await expect(slowPick).resolves.toBe('cHNidP8BAA==');
+    expect(RNFS.unlink.mock.calls).toEqual(removed);
+  });
+
+  it('are removed when the file could not be read', async () => {
+    RNFS.readFile.mockRejectedValue(new Error('read failed'));
+
+    await expect(showFilePickerAndReadFile()).resolves.toEqual({ data: false, uri: false });
+    expect(RNFS.unlink.mock.calls).toEqual(removed);
   });
 });
