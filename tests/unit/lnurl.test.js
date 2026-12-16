@@ -149,6 +149,14 @@ describe('LNURL', function () {
     assert.strictEqual(LN.getCommentAllowed(), false);
   });
 
+  it('callLnurlPayService() rejects a callback it cannot take the domain from', async () => {
+    const LN = new Lnurl('LNURL1DP68GURN8GHJ7MRWW3UXYMM59E3XJEMNW4HZU7RE0GHKCMN4WFKZ7URP0YLH2UM9WF5KG0FHXYCNV9G9W58');
+    for (const callback of ['https://lntxbot.bigsun.xyz', 'lightning:lntxbot.bigsun.xyz/pay']) {
+      LN.fetchGet = () => ({ callback, tag: 'payRequest', maxSendable: 1000, minSendable: 1000, metadata: '[["text/plain","hi"]]' });
+      await assert.rejects(LN.callLnurlPayService(), { message: 'Invalid lnurl-pay callback: ' + callback });
+    }
+  });
+
   it('can callLnurlPayService() and requestBolt11FromLnurlPayService() with comment', async () => {
     const LN = new Lnurl('lnurl1dp68gurn8ghj7cmgv96zucnvd9u8gampd3kx2apwvdhk6tmpwp5j7um9dejz6ar90p6q3eqkzd');
 

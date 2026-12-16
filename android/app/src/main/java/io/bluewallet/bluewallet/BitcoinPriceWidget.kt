@@ -117,7 +117,7 @@ class BitcoinPriceWidget : AppWidgetProvider() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        context.getSharedPreferences(SHARED_PREF_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+        context.getSharedPreferences(SHARED_PREF_NAME, Context.MODE_PRIVATE).edit().remove("previous_price").apply()
         WorkManager.getInstance(context).cancelUniqueWork(WidgetUpdateWorker.WORK_NAME)
     }
 

@@ -35,7 +35,7 @@ import { isSharedImageEvent, type OpenURLEvent } from '../helpers/sharedImage';
 /**
  * Hook that initializes all companion listeners and functionality without rendering a component
  */
-const useCompanionListeners = (skipIfNotInitialized = true) => {
+const useCompanionListeners = () => {
   const {
     wallets,
     addWallet,
@@ -52,7 +52,7 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
 
   // We need to call hooks unconditionally before any conditional logic
   // We'll use this check inside the effects to conditionally run logic
-  const shouldActivateListeners = !skipIfNotInitialized || walletsInitialized;
+  const shouldActivateListeners = walletsInitialized;
   const { isClipboardGetContentEnabled } = useSettings();
 
   const { onLeaveForeground, onEnterForeground } = useClipboardDetection(shouldActivateListeners && isClipboardGetContentEnabled);
@@ -354,11 +354,18 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
     if (!walletsInitialized) return;
     setNativeOpenFileHandler(async () => {
       const { data, uri } = await showFilePickerAndReadFile();
-      const fileUrl = uri && /\.(psbt|bwcosigner)$/i.test(uri) ? uri : data;
-      if (fileUrl) await handleOpenURL({ url: fileUrl });
+      if (!data) return;
+      // the copy of the picked file is already removed, so these two go by contents and not by path
+      if (uri && /\.psbt$/i.test(uri)) {
+        navigationRef.navigate('SendDetailsRoot', { screen: 'PsbtWithHardwareWallet', params: { deepLinkPSBT: data } });
+      } else if (uri && /\.bwcosigner$/i.test(uri)) {
+        if (DeeplinkSchemaMatch.hasNeededJsonKeysForMultiSigSharing(data)) setSharedCosigner(data);
+      } else {
+        await handleOpenURL({ url: data });
+      }
     });
     return () => setNativeOpenFileHandler(undefined);
-  }, [handleOpenURL, walletsInitialized]);
+  }, [handleOpenURL, setSharedCosigner, walletsInitialized]);
 
   const handleAppStateChange = useCallback(
     async (nextAppState: AppStateStatus) => {

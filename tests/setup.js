@@ -246,6 +246,10 @@ jest.mock('react-native-fs', () => {
 });
 
 jest.mock('@react-native-documents/picker', () => ({
+  pick: jest.fn(),
+  keepLocalCopy: jest.fn(),
+  types: { allFiles: '*/*' },
+  errorCodes: { OPERATION_CANCELED: 'OPERATION_CANCELED' },
   saveDocuments: jest.fn(async ({ sourceUris }) => {
     const sourceUri = Array.isArray(sourceUris) && sourceUris.length > 0 ? sourceUris[0] : 'file:///mock/unknown';
     return [{ uri: sourceUri, name: 'mock', error: null }];

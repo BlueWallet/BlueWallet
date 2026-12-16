@@ -59,6 +59,12 @@ set -- \
 if [[ -z "${CATALYST_PROVISIONING_PROFILE:-}" ]]; then
   set -- "$@" -allowProvisioningUpdates -allowProvisioningDeviceRegistration
 fi
+# React Native's compiler wrapper runs "$CCACHE_BINARY clang", and an unset variable means plain clang.
+# Explicit modules bypass the wrapper, so CI builds with ccache turn them off (as e2e-ios.yml does).
+if [[ "${USE_CCACHE:-}" == '1' ]]; then
+  export CCACHE_BINARY="${CCACHE_BINARY:-$(command -v ccache)}"
+  set -- "$@" CLANG_ENABLE_EXPLICIT_MODULES=NO SWIFT_ENABLE_EXPLICIT_MODULES=NO
+fi
 if [[ "${CI:-}" == 'true' ]]; then
   # Raw compiler commands overflow GitHub's live-log limit before tests begin.
   # Keep warnings and errors, and leave local build output unchanged.

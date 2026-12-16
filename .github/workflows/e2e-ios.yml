@@ -1,6 +1,10 @@
 name: Tests e2e iOS
 
-on: [pull_request]
+on:
+  pull_request:
+  # A master build only refills the compiler cache that pull requests restore.
+  push:
+    branches: [master]
 
 permissions:
   contents: read
@@ -32,9 +36,9 @@ jobs:
         run: npm install --global npm@12.2.2
 
       - name: Setup Ruby
-        uses: ruby/setup-ruby@651ff0d62c5c79bed6d53ec518387aae20e72c1a # v1.329.0
+        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
-          ruby-version: "3.4.11"
+          ruby-version: "3.4.13"
           bundler-cache: true
 
       - name: Install Node dependencies
@@ -153,6 +157,7 @@ jobs:
           tar -czf BlueWallet.app.tar.gz -C "$(dirname "$APP_DIR")" "$(basename "$APP_DIR")"
 
       - name: Upload simulator app
+        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bluewallet-ios-app
@@ -164,6 +169,7 @@ jobs:
   test:
     runs-on: macos-26
     needs: build
+    if: github.event_name == 'pull_request'
     env:
       HD_MNEMONIC: ${{ secrets.HD_MNEMONIC }}
       HD_MNEMONIC_BIP84: ${{ secrets.HD_MNEMONIC_BIP84 }}

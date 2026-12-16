@@ -2,6 +2,8 @@ import { Driver, launch, relaunch, saveArtifacts, secretsExposed, startVideo, st
 
 type TestCase = (title: string, body: (driver: Driver) => Promise<void>, timeout?: number) => void;
 type CatalystTest = TestCase & { skip: TestCase };
+type Setup = (driver: Driver) => Promise<void>;
+type Define = (test: CatalystTest) => void;
 
 export async function step<T>(label: string, action: () => Promise<T>): Promise<T> {
   const started = Date.now();
@@ -16,13 +18,29 @@ export async function step<T>(label: string, action: () => Promise<T>): Promise<
   }
 }
 
-// Every case, and every retry of it, gets its own WebDriver session and a reset app,
+// Every case, and every retry of it, gets its own WebDriver session and a relaunched app,
 // like `device.launchApp({ newInstance: true })` in Detox. The session is deleted after
 // the case, so a body that outlived its Jest timeout cannot reach the next case.
-export function catalystSuite(name: string, define: (test: CatalystTest) => void) {
+// Without `setup` every case starts from a reset app. With it, the reset and the setup run
+// once per file, like a Detox `beforeAll`, and again after a failure, which may have left the
+// shared state half changed: before the next case and before the retry (Detox retries a whole file).
+export function catalystSuite(name: string, define: Define): void;
+export function catalystSuite(name: string, options: { setup?: Setup }, define: Define): void;
+export function catalystSuite(name: string, optionsOrDefine: { setup?: Setup } | Define, maybeDefine?: Define) {
+  const define = typeof optionsOrDefine === 'function' ? optionsOrDefine : maybeDefine!;
+  const setup = typeof optionsOrDefine === 'function' ? undefined : optionsOrDefine.setup;
   describe(name, () => {
     let driver: Driver | undefined;
     let attempt = { failed: true };
+    // The setup runs from beforeEach, not beforeAll, so a failed setup fails one case, which gets retried.
+    let dirty = true;
+    // Jest runs the retries after the other cases of the file, so one title is not enough.
+    const failedTitles = new Set<string>();
+    const prepare = async (session: Driver) => {
+      await relaunch(session, { reset: true });
+      if (setup) await step('Suite setup', () => setup(session));
+      dirty = false;
+    };
     const record = !!process.env.CI || process.env.E2E_RECORD_VIDEO === '1';
     const retries = Number(process.env.E2E_RETRIES ?? 0);
     if (!Number.isInteger(retries) || retries < 0) throw new Error('E2E_RETRIES must be a non-negative integer');
@@ -32,15 +50,22 @@ export function catalystSuite(name: string, define: (test: CatalystTest) => void
       attempt = { failed: true };
       driver = await launch();
       if (record) await startVideo(driver);
-      await relaunch(driver, { reset: true });
-    }, 660_000); // The first launch may compile WebDriverAgentMac.
+      if (!setup || dirty || failedTitles.has(expect.getState().currentTestName ?? name)) await prepare(driver);
+      else await relaunch(driver);
+    }, 1_200_000); // The first launch may compile WebDriverAgentMac; a retry repeats the setup.
 
     afterEach(async () => {
+      const { failed } = attempt;
+      const title = expect.getState().currentTestName ?? name;
+      if (failed) {
+        failedTitles.add(title);
+        dirty = true;
+      } else failedTitles.delete(title);
+      // Recorded before the session check: a launch that failed has no session, but its retry must still reset.
       const session = driver;
       driver = undefined;
       if (!session) return;
-      const { failed } = attempt;
-      const artifactName = `${Date.now()}-${expect.getState().currentTestName ?? name}`;
+      const artifactName = `${Date.now()}-${title}`;
       // Hooks run even when Jest times out the body. A catch inside the body does not.
       // Pixels of a bundle that does not hide secrets never reach the artifacts.
       const keepMedia = failed && !secretsExposed();

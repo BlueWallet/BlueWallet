@@ -17,6 +17,9 @@ project.targets.each do |target|
   target.build_configurations.each do |config|
     config.build_settings['PRODUCT_BUNDLE_IDENTIFIER'] = "io.bluewallet.bluewallet.e2e.#{target.name}"
     config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
+    # The project-level path goes through PODS_ROOT, which targets without pods lack; with USE_CCACHE the
+    # compiler is $(REACT_NATIVE_PATH)/scripts/xcode/ccache-clang.sh, so the extensions need a real path.
+    config.build_settings['REACT_NATIVE_PATH'] = '$(SRCROOT)/../node_modules/react-native'
   end
 end
 app = project.targets.find { |target| target.name == 'BlueWallet' }

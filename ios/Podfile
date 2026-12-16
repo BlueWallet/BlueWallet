@@ -9,6 +9,13 @@ end
 node_require('react-native/scripts/react_native_pods.rb')
 node_require('react-native-permissions/scripts/setup.rb')
 
+# Background Fetch 4.5 no longer bundles a Mac Catalyst slice. Reuse the
+# unchanged 4.4.2 native framework until the upstream pod supports Catalyst.
+require 'fileutils'
+fetch_framework = File.expand_path('../node_modules/react-native-background-fetch/ios/RNBackgroundFetch/TSBackgroundFetch.xcframework', __dir__)
+fetch_catalyst_framework = File.expand_path('../node_modules/react-native-background-fetch-catalyst/ios/RNBackgroundFetch/TSBackgroundFetch.xcframework', __dir__)
+FileUtils.ln_s(fetch_catalyst_framework, fetch_framework) unless File.exist?(fetch_framework)
+
 workspace 'BlueWallet'
 platform :ios, min_ios_version_supported
 prepare_react_native_project!
