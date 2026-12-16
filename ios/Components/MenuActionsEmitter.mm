@@ -53,10 +53,18 @@ RCT_EXPORT_MODULE(MenuActionsEmitter)
 - (void)presentShare:(NSString *)url message:(NSString *)message title:(NSString *)title resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject
 {
   dispatch_async(dispatch_get_main_queue(), ^{
-    [MenuActionsController.shared presentShareWithUrlString:url message:message title:title completion:^(BOOL presented) {
+    __block BOOL settled = NO;
+    void (^finish)(BOOL) = ^(BOOL presented) {
+      if (settled) return;
+      settled = YES;
       if (presented) resolve(nil);
       else reject(@"share_failed", @"Unable to present the share sheet", nil);
-    }];
+    };
+    @try {
+      [MenuActionsController.shared presentShareWithUrlString:url message:message title:title completion:finish];
+    } @catch (NSException *exception) {
+      finish(NO);
+    }
   });
 }
 

@@ -69,7 +69,17 @@ final class MenuActionsController: NSObject {
             popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
             popover.permittedArrowDirections = []
         }
-        presenter.present(activityViewController, animated: true) { completion(true) }
+        var completed = false
+        func finish(_ success: Bool) {
+            guard !completed else { return }
+            completed = true
+            completion(success)
+        }
+        presenter.present(activityViewController, animated: true) { finish(true) }
+        // UIKit does not call the presentation completion if it rejects the request.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            finish(presenter.presentedViewController === activityViewController)
+        }
     }
 
     @objc func setRecentItems(_ itemsJSON: String) {

@@ -66,7 +66,8 @@ const getTransactionStatusOptions = ({
   secondaryTextColor: string;
 }): TransactionStatusOptions => {
   const tx = route.params.tx;
-  const direction = tx ? (Number(tx.value) < 0 ? loc.transactions.details_sent : loc.transactions.details_received) : undefined;
+  const value = tx?.value == null ? NaN : Number(tx.value);
+  const direction = Number.isFinite(value) ? (value < 0 ? loc.transactions.details_sent : loc.transactions.details_received) : undefined;
   const date = tx?.timestamp ? dayjs(tx.timestamp * 1000).format('LLL') : '-';
 
   return {

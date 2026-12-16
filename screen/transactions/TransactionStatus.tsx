@@ -209,7 +209,7 @@ const TransactionStatus: React.FC = () => {
   const { navigate, goBack, setOptions } = useNavigation<NavigationProps>();
   const { colors } = useTheme();
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const { selectedBlockExplorer } = useSettings();
+  const { selectedBlockExplorer, language } = useSettings();
   const fetchTxInterval = useRef<NodeJS.Timeout | undefined>(undefined);
 
   const scaledStyles = useMemo(() => {
@@ -338,7 +338,19 @@ const TransactionStatus: React.FC = () => {
         secondaryTextColor: colors.alternativeTextColor,
       }),
     );
-  }, [setOptions, hash, walletID, tx, windowWidth, fontScale, colors.foregroundColor, colors.alternativeTextColor]);
+  }, [
+    setOptions,
+    hash,
+    walletID,
+    tx,
+    tx?.value,
+    tx?.timestamp,
+    language,
+    windowWidth,
+    fontScale,
+    colors.foregroundColor,
+    colors.alternativeTextColor,
+  ]);
 
   const setIntervalMs = (ms: number) => {
     dispatch({ type: ActionType.SetIntervalMs, payload: ms });
@@ -896,14 +908,14 @@ const TransactionStatus: React.FC = () => {
   const handleShareTransaction = useCallback(() => {
     if (!tx?.hash || !selectedBlockExplorer) return;
     if (!MenuActionsEmitter) {
-      presentAlert({ message: loc.transactions.open_url_error });
+      presentAlert({ message: loc.transactions.share_error });
       return;
     }
     MenuActionsEmitter.presentShare(
       `${selectedBlockExplorer.url}/tx/${tx.hash}`,
       `${loc.transactions.details_copy_txid}: ${tx.hash}`,
       loc.transactions.details_share,
-    ).catch(() => presentAlert({ message: loc.transactions.open_url_error }));
+    ).catch(() => presentAlert({ message: loc.transactions.share_error }));
   }, [tx?.hash, selectedBlockExplorer]);
 
   const shortenCounterpartyName = (addr: string): string => {
@@ -1024,7 +1036,16 @@ const TransactionStatus: React.FC = () => {
   useScreenMenuActions(
     {
       copyTransactionId: transactionId && !showLoadingError ? () => transactionIdCopyRef.current?.copy() : undefined,
-      copyTransactionHex: txHex ? () => Clipboard.setString(txHex) : undefined,
+      copyTransactionHex: txHex
+        ? () => {
+            if (isAdvancedExpanded && transactionHexCopyRef.current) {
+              transactionHexCopyRef.current.copy();
+            } else {
+              Clipboard.setString(txHex);
+              presentAlert({ message: loc._.copied, hapticFeedback: HapticFeedbackTypes.Selection });
+            }
+          }
+        : undefined,
       bumpFeeRbf:
         isPending && tx && wallet && isRBFBumpFeePossible === ButtonStatus.Possible
           ? () => navigateToRBF('RBFBumpFee', tx, wallet)
