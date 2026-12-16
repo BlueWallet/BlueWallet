@@ -1,5 +1,3 @@
-import loc from '../loc';
-
 export type ScreenMenuAction =
   | 'reloadTransactions'
   | 'send'
@@ -7,7 +5,16 @@ export type ScreenMenuAction =
   | 'walletDetails'
   | 'copyAddress'
   | 'copyTransactionId'
+  | 'copyTransactionHex'
+  | 'bumpFeeRbf'
+  | 'bumpFeeCpfp'
   | 'accelerateTransaction'
+  | 'cancelTransaction'
+  | 'openTransactionInExplorer'
+  | 'shareTransaction'
+  | 'editTransactionNote'
+  | 'toggleBlockDetails'
+  | 'toggleAdvancedDetails'
   | 'add_recipient'
   | 'remove_recipient'
   | 'remove_all_recipients'
@@ -45,7 +52,10 @@ export type MenuActionHandlers = Partial<Record<ScreenMenuAction, () => void>>;
 export type MenuActionState = { disabled?: boolean; checked?: boolean };
 export type MenuActionStates = Partial<Record<ScreenMenuAction, MenuActionState>>;
 
-export type MenuActionTitles = Record<MenuAction | 'tools' | 'openRecent' | 'noRecent' | 'unlockRecent' | 'exportHistory', string>;
+export type MenuActionTitles = Record<
+  MenuAction | 'tools' | 'transactionMenu' | 'openRecent' | 'noRecent' | 'unlockRecent' | 'exportHistory',
+  string
+>;
 
 const sendDetailsActionAliases: Readonly<Record<string, ScreenMenuAction>> = {
   AddRecipient: 'add_recipient',
@@ -57,7 +67,19 @@ const screenActions: Record<string, readonly ScreenMenuAction[]> = {
   WalletsList: ['reloadTransactions'],
   WalletTransactions: ['reloadTransactions', 'send', 'receive', 'walletDetails'],
   ReceiveDetails: ['copyAddress'],
-  TransactionStatus: ['copyTransactionId', 'accelerateTransaction'],
+  TransactionStatus: [
+    'copyTransactionId',
+    'copyTransactionHex',
+    'bumpFeeRbf',
+    'bumpFeeCpfp',
+    'accelerateTransaction',
+    'cancelTransaction',
+    'openTransactionInExplorer',
+    'shareTransaction',
+    'editTransactionNote',
+    'toggleBlockDetails',
+    'toggleAdvancedDetails',
+  ],
   SendDetails: [
     'add_recipient',
     'remove_recipient',
@@ -110,51 +132,74 @@ export function nativeSendDetailsAction(actionId: string): ScreenMenuAction | un
 }
 
 // Keep these shortcuts aligned with AppDelegate and WalletMenuAction.
-export const menuShortcuts: readonly { title: string; key: string; where: string; platform?: 'ios' | 'android' }[] = [
-  { title: 'Open…', key: 'O', where: 'Anywhere after unlocking' },
-  { title: 'Add Wallet', key: 'Shift+A', where: 'Wallet overview and transactions' },
-  { title: 'Import Wallet', key: 'I', where: 'Wallet overview and transactions' },
-  { title: 'Manage Wallets…', key: 'Shift+M', where: 'Anywhere after unlocking', platform: 'ios' },
-  { title: 'Reload Transactions', key: 'R', where: 'Wallet overview and transactions' },
-  { title: 'Send…', key: 'Shift+S', where: 'Transactions, when this wallet supports sending' },
-  { title: 'Receive…', key: 'Shift+R', where: 'Transactions, when this wallet supports receiving' },
-  { title: 'Wallet Details…', key: 'D', where: 'Transactions' },
-  { title: 'Copy Address', key: 'Shift+C', where: 'Receive screen, when an address is displayed' },
-  { title: 'Copy Transaction ID', key: 'Shift+C', where: 'Transaction details, when an ID is available' },
-  { title: 'Speed Up', key: 'Shift+U', where: 'Transaction details, when external acceleration is available' },
-  { title: 'Back to Wallets', key: 'Shift+W', where: 'Wallet detail screens' },
-  { title: 'Is it my address?', key: 'Shift+I', where: 'Anywhere after unlocking' },
-  { title: 'Broadcast Transaction', key: 'Shift+B', where: 'Anywhere after unlocking' },
-  { title: 'Seed final word', key: 'Shift+G', where: 'Anywhere after unlocking' },
-  { title: 'Add Recipient', key: 'Alt+A', where: 'Send details' },
-  { title: 'Remove Recipient', key: 'Alt+R', where: 'Send details' },
-  { title: 'Remove All Recipients', key: 'Alt+Shift+R', where: 'Send details' },
-  { title: 'Use Full Balance', key: 'Alt+M', where: 'Send details' },
-  { title: 'Allow Fee Bump', key: 'Alt+B', where: 'Send details' },
-  { title: 'Import Transaction', key: 'Alt+I', where: 'Send details' },
-  { title: 'Import Transaction (QR)', key: 'Alt+Q', where: 'Send details' },
-  { title: 'Import Multisig Transaction', key: 'Alt+Shift+I', where: 'Send details' },
-  { title: 'Co-sign Transaction', key: 'Alt+C', where: 'Send details' },
-  { title: 'Sign a Transaction', key: 'Alt+S', where: 'Send details' },
-  { title: 'Insert Contact', key: 'Alt+P', where: 'Send details' },
-  { title: 'Coin Control', key: 'Alt+O', where: 'Send details' },
-  { title: 'Edit Wallet Name', key: 'Alt+N', where: 'Wallet details' },
-  { title: 'Show Addresses', key: 'Alt+A', where: 'Wallet details, for HD wallets' },
-  { title: 'Show Extended Public Key', key: 'Alt+X', where: 'Wallet details, when available' },
-  { title: 'Sign/Verify Message', key: 'Alt+V', where: 'Wallet details, when available' },
-  { title: 'Coin Control', key: 'Alt+O', where: 'Wallet details, when coins are available' },
-  { title: 'Import Wallet Notes', key: 'Alt+I', where: 'On-chain wallet details with transaction history' },
-  { title: 'Export Wallet Backup', key: 'Alt+E', where: 'Wallet details' },
-  { title: 'Export Accounting CSV', key: 'Alt+Shift+C', where: 'Wallet details with transaction history' },
-  {
-    get title() {
-      return loc.wallets.details_export_bip329_shortcut;
-    },
-    key: 'Alt+Shift+B',
-    get where() {
-      return loc.wallets.details_export_bip329_availability;
-    },
-  },
-  { title: 'Settings', key: ',', where: 'Anywhere after unlocking' },
-  { title: 'Keyboard Shortcuts…', key: '/', where: 'Anywhere after unlocking' },
+export const menuShortcuts: readonly {
+  action: MenuAction;
+  key: string;
+  scope:
+    | 'anywhere'
+    | 'walletOverview'
+    | 'sendCapableTransaction'
+    | 'receiveCapableTransaction'
+    | 'transactions'
+    | 'receiveAddress'
+    | 'transactionId'
+    | 'transactionAdvanced'
+    | 'transactionRbf'
+    | 'transactionCpfp'
+    | 'transactionExternalAcceleration'
+    | 'transactionCancellation'
+    | 'onchainTransaction'
+    | 'transaction'
+    | 'confirmedOnchainTransaction'
+    | 'walletDetails'
+    | 'walletHistoryExport'
+    | 'sendDetails';
+  platform?: 'ios' | 'android';
+}[] = [
+  { action: 'openFile', key: 'O', scope: 'anywhere' },
+  { action: 'addWallet', key: 'Shift+A', scope: 'walletOverview' },
+  { action: 'importWallet', key: 'I', scope: 'walletOverview' },
+  { action: 'manageWallets', key: 'Shift+M', scope: 'anywhere', platform: 'ios' },
+  { action: 'reloadTransactions', key: 'R', scope: 'walletOverview' },
+  { action: 'send', key: 'Shift+S', scope: 'sendCapableTransaction' },
+  { action: 'receive', key: 'Shift+R', scope: 'receiveCapableTransaction' },
+  { action: 'walletDetails', key: 'D', scope: 'transactions' },
+  { action: 'copyAddress', key: 'Shift+C', scope: 'receiveAddress' },
+  { action: 'copyTransactionId', key: 'Shift+C', scope: 'transactionId' },
+  { action: 'copyTransactionHex', key: 'Alt+Shift+C', scope: 'transactionAdvanced', platform: 'ios' },
+  { action: 'bumpFeeRbf', key: 'Alt+U', scope: 'transactionRbf', platform: 'ios' },
+  { action: 'bumpFeeCpfp', key: 'Alt+Shift+U', scope: 'transactionCpfp', platform: 'ios' },
+  { action: 'accelerateTransaction', key: 'Shift+U', scope: 'transactionExternalAcceleration' },
+  { action: 'cancelTransaction', key: 'Alt+K', scope: 'transactionCancellation', platform: 'ios' },
+  { action: 'openTransactionInExplorer', key: 'Alt+E', scope: 'onchainTransaction', platform: 'ios' },
+  { action: 'editTransactionNote', key: 'Alt+N', scope: 'transaction', platform: 'ios' },
+  { action: 'toggleBlockDetails', key: 'Alt+B', scope: 'confirmedOnchainTransaction', platform: 'ios' },
+  { action: 'toggleAdvancedDetails', key: 'Alt+A', scope: 'transaction', platform: 'ios' },
+  { action: 'backToWallets', key: 'Shift+W', scope: 'walletDetails' },
+  { action: 'isItMyAddress', key: 'Shift+I', scope: 'anywhere' },
+  { action: 'broadcastTransaction', key: 'Shift+B', scope: 'anywhere' },
+  { action: 'generateWord', key: 'Shift+G', scope: 'anywhere' },
+  { action: 'add_recipient', key: 'Alt+A', scope: 'sendDetails' },
+  { action: 'remove_recipient', key: 'Alt+R', scope: 'sendDetails' },
+  { action: 'remove_all_recipients', key: 'Alt+Shift+R', scope: 'sendDetails' },
+  { action: 'send_max', key: 'Alt+M', scope: 'sendDetails' },
+  { action: 'allow_rbf', key: 'Alt+B', scope: 'sendDetails' },
+  { action: 'import_transaction', key: 'Alt+I', scope: 'sendDetails' },
+  { action: 'import_transaction_qr', key: 'Alt+Q', scope: 'sendDetails' },
+  { action: 'import_transaction_multisig', key: 'Alt+Shift+I', scope: 'sendDetails' },
+  { action: 'co_sign_transaction', key: 'Alt+C', scope: 'sendDetails' },
+  { action: 'sign_psbt', key: 'Alt+S', scope: 'sendDetails' },
+  { action: 'insert_contact', key: 'Alt+P', scope: 'sendDetails' },
+  { action: 'coin_control', key: 'Alt+O', scope: 'sendDetails' },
+  { action: 'editWalletName', key: 'Alt+N', scope: 'walletDetails' },
+  { action: 'showAddresses', key: 'Alt+A', scope: 'walletDetails' },
+  { action: 'showXpub', key: 'Alt+X', scope: 'walletDetails' },
+  { action: 'signVerify', key: 'Alt+V', scope: 'walletDetails' },
+  { action: 'coin_control', key: 'Alt+O', scope: 'walletDetails' },
+  { action: 'importWalletNotes', key: 'Alt+I', scope: 'walletDetails' },
+  { action: 'exportWalletBackup', key: 'Alt+E', scope: 'walletDetails' },
+  { action: 'exportAccountingCsv', key: 'Alt+Shift+C', scope: 'walletDetails' },
+  { action: 'exportBip329Backup', key: 'Alt+Shift+B', scope: 'walletHistoryExport' },
+  { action: 'settings', key: ',', scope: 'anywhere' },
+  { action: 'keyboardShortcuts', key: '/', scope: 'anywhere' },
 ] as const;

@@ -3,6 +3,32 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import { _setSkipUpdateExchangeRate } from '../../blue_modules/currency';
 import TransactionStatus from '../../screen/transactions/TransactionStatus';
+import Clipboard from '@react-native-clipboard/clipboard';
+
+const mockUseScreenMenuActions = jest.fn();
+const mockPresentShare = jest.fn((..._args: unknown[]) => Promise.resolve());
+const mockSetOptions = jest.fn();
+const mockAlert = jest.fn();
+let mockLanguage = 'en';
+jest.mock('../../components/Alert', () => ({ __esModule: true, default: (...args: unknown[]) => mockAlert(...args) }));
+jest.mock('../../hooks/useScreenMenuActions', () => ({
+  __esModule: true,
+  default: (...args: unknown[]) => mockUseScreenMenuActions(...args),
+}));
+jest.mock('../../blue_modules/NativeMenuActionsEmitter', () => ({
+  __esModule: true,
+  default: { presentShare: (...args: unknown[]) => mockPresentShare(...args) },
+}));
+jest.mock('../../class/hd-segwit-bech32-transaction', () => ({
+  HDSegwitBech32Transaction: jest.fn().mockImplementation(() => ({
+    isToUsTransaction: jest.fn().mockResolvedValue(true),
+    isOurTransaction: jest.fn().mockResolvedValue(true),
+    getRemoteConfirmationsNum: jest.fn().mockResolvedValue(0),
+    isSequenceReplaceable: jest.fn().mockResolvedValue(true),
+    canBumpTx: jest.fn().mockResolvedValue(true),
+    canCancelTx: jest.fn().mockResolvedValue(true),
+  })),
+}));
 
 // TransactionStatus renders fiat amounts via satoshiToLocalCurrency(), which
 // kicks off a real exchange-rate fetch when no rate is cached — leaving a TLS
@@ -48,7 +74,8 @@ jest.mock('@react-navigation/native', () => {
     useRoute: () => ({ params: routeParams, key: routeParams.key }),
     useNavigation: () => ({
       navigate: jest.fn(),
-      setOptions: jest.fn(),
+      setOptions: mockSetOptions,
+      setParams: jest.fn(),
       goBack: jest.fn(),
       addListener: jest.fn(),
     }),
@@ -59,6 +86,7 @@ jest.mock('@react-navigation/native', () => {
 jest.mock('../../hooks/context/useSettings', () => ({
   useSettings: () => ({
     selectedBlockExplorer: { url: 'https://block.explorer' },
+    language: mockLanguage,
   }),
 }));
 
@@ -170,12 +198,14 @@ jest.mock('../../loc', () => ({
       details_to: 'To',
       details_from: 'From',
       txid: 'txid',
+      details_copy_txid: 'Copy Transaction ID',
       details_received: 'received',
       details_sent: 'sent',
       details_inputs: 'inputs',
       details_outputs: 'outputs',
       details_inputs_count: 'Inputs ({count})',
       details_outputs_count: 'Outputs ({count})',
+      details_share: 'Share Transaction',
       details_view_in_browser: 'view in browser',
       details_note: 'Note',
       details_add_note: 'Add note',
@@ -193,6 +223,7 @@ jest.mock('../../loc', () => ({
       details_eta_analyzing: 'Analyzing...',
       pending: 'Pending',
       open_url_error: 'Unable to open URL',
+      share_error: 'Unable to share',
       blocks_load_error: 'Could not load block details. Tap to try again.',
       blocks_confirmed_latest: 'Confirmed in the latest block ({blockHeight}).',
       blocks_confirmed_summary: 'Included in block {blockHeight}.',
@@ -206,6 +237,7 @@ jest.mock('../../loc', () => ({
     _: {
       ok: 'OK',
       cancel: 'Cancel',
+      copied: 'Copied',
     },
   },
   formatBalance: (value: number | string, unit: string) => `${value} ${unit}`,
@@ -219,15 +251,15 @@ const mockTxBase = {
   counterparty: undefined,
 };
 
-const setup = (confirmations: number, lastFetch: number) => {
+const setup = (confirmations: number, lastFetch: number, allowRBF = false, value = mockTxBase.value) => {
   let currentConfirmations = confirmations;
   let currentLastFetch = lastFetch;
 
   const walletMock = {
     getID: () => 'mock-wallet',
-    getTransactions: jest.fn(() => [{ ...mockTxBase, confirmations: currentConfirmations }]),
+    getTransactions: jest.fn(() => [{ ...mockTxBase, value, confirmations: currentConfirmations }]),
     getLastTxFetch: jest.fn(() => currentLastFetch),
-    allowRBF: jest.fn(() => false),
+    allowRBF: jest.fn(() => allowRBF),
     preferredBalanceUnit: 'BTC',
   } as any;
 
@@ -273,10 +305,64 @@ describe('TransactionStatus regression', () => {
     };
     mockWalletSubscribe = null;
     routeParams = { hash: 'mock-tx', walletID: 'mock-wallet' };
+    mockLanguage = 'en';
   });
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('ignores a transaction left in merged route params for a different hash', () => {
+    routeParams = { hash: 'new-tx', walletID: 'mock-wallet', tx: { hash: 'old-tx', value: 1000 } };
+    render(<TransactionStatus />);
+
+    expect(mockUseScreenMenuActions.mock.lastCall?.[0].shareTransaction).toBeUndefined();
+    expect(mockUseScreenMenuActions.mock.lastCall?.[0].copyTransactionId).toBeUndefined();
+  });
+
+  it('updates the header after in-place transaction and language changes', async () => {
+    const transaction = { ...mockTxBase, value: 1000, timestamp: 100 };
+    routeParams.tx = transaction;
+    const view = render(<TransactionStatus />);
+    await waitFor(() => expect(mockSetOptions).toHaveBeenCalled());
+    const initialHeader = mockSetOptions.mock.lastCall?.[0].headerTitle;
+    expect(initialHeader().props.direction).toBe('received');
+    transaction.value = -1000;
+    transaction.timestamp = 200;
+    view.rerender(<TransactionStatus />);
+    await waitFor(() => expect(mockSetOptions.mock.lastCall?.[0].headerTitle).not.toBe(initialHeader));
+    const updatedHeader = mockSetOptions.mock.lastCall?.[0].headerTitle;
+    expect(updatedHeader().props.direction).toBe('sent');
+    mockLanguage = 'es';
+    view.rerender(<TransactionStatus />);
+    await waitFor(() => expect(mockSetOptions.mock.lastCall?.[0].headerTitle).not.toBe(updatedHeader));
+  });
+
+  it('reports a share sheet failure with a share-specific message', async () => {
+    mockPresentShare.mockRejectedValueOnce(new Error('presentation failed'));
+    setup(3, 1000);
+    await waitFor(() => expect(mockUseScreenMenuActions.mock.lastCall?.[0].shareTransaction).toEqual(expect.any(Function)));
+    mockUseScreenMenuActions.mock.lastCall?.[0].shareTransaction();
+    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: 'Unable to share' }));
+  });
+
+  it('confirms copying transaction hex after advanced details are collapsed', async () => {
+    const BlueElectrum = require('../../blue_modules/BlueElectrum');
+    const originalImplementation = BlueElectrum.multiGetTransactionByTxid.getMockImplementation();
+    (BlueElectrum.multiGetTransactionByTxid as jest.Mock).mockImplementation((ids: string[], verbose: boolean) =>
+      Promise.resolve(
+        Object.fromEntries(ids.map(id => [id, verbose ? { hash: id, value: 1200, confirmations: 1, vin: [], vout: [] } : 'deadbeef'])),
+      ),
+    );
+    setup(3, 1000);
+    await waitFor(() => expect(mockUseScreenMenuActions.mock.lastCall?.[0].toggleAdvancedDetails).toEqual(expect.any(Function)));
+    act(() => mockUseScreenMenuActions.mock.lastCall?.[0].toggleAdvancedDetails());
+    await waitFor(() => expect(mockUseScreenMenuActions.mock.lastCall?.[0].copyTransactionHex).toEqual(expect.any(Function)));
+    act(() => mockUseScreenMenuActions.mock.lastCall?.[0].toggleAdvancedDetails());
+    act(() => mockUseScreenMenuActions.mock.lastCall?.[0].copyTransactionHex());
+    expect(Clipboard.setString).toHaveBeenCalledWith('deadbeef');
+    expect(mockAlert).toHaveBeenCalledWith(expect.objectContaining({ message: 'Copied' }));
+    BlueElectrum.multiGetTransactionByTxid.mockImplementation(originalImplementation);
   });
 
   it('re-fetches wallet transactions when lastTxFetch changes', async () => {
@@ -455,6 +541,57 @@ describe('TransactionStatus regression', () => {
 
     await waitFor(() => {
       expect(BlueElectrum.getConfirmedBlockHeight).not.toHaveBeenCalled();
+    });
+  });
+
+  it('registers available screen buttons as native menu commands and publishes toggle state', async () => {
+    setup(3, 1000);
+
+    await waitFor(() => {
+      const handlers = mockUseScreenMenuActions.mock.lastCall?.[0];
+      expect(handlers).toEqual(
+        expect.objectContaining({
+          copyTransactionId: expect.any(Function),
+          openTransactionInExplorer: expect.any(Function),
+          shareTransaction: expect.any(Function),
+          editTransactionNote: expect.any(Function),
+          toggleBlockDetails: expect.any(Function),
+          toggleAdvancedDetails: expect.any(Function),
+        }),
+      );
+    });
+    expect(mockUseScreenMenuActions.mock.lastCall?.[2]).toEqual({
+      toggleBlockDetails: { checked: false },
+      toggleAdvancedDetails: { checked: false },
+    });
+
+    mockUseScreenMenuActions.mock.lastCall?.[0].shareTransaction();
+    expect(mockPresentShare).toHaveBeenCalledWith('https://block.explorer/tx/mock-tx', 'Copy Transaction ID: mock-tx', 'Share Transaction');
+  });
+
+  it('removes fee-bump and cancel commands when a pending transaction becomes confirmed', async () => {
+    const { update } = setup(0, 1000, true, -1200);
+
+    await waitFor(() => {
+      expect(mockUseScreenMenuActions.mock.lastCall?.[0]).toEqual(
+        expect.objectContaining({
+          bumpFeeRbf: expect.any(Function),
+          bumpFeeCpfp: expect.any(Function),
+          cancelTransaction: expect.any(Function),
+        }),
+      );
+    });
+
+    await update(1, 2000);
+
+    await waitFor(() => {
+      expect(mockUseScreenMenuActions.mock.lastCall?.[0]).toEqual(
+        expect.objectContaining({
+          bumpFeeRbf: undefined,
+          bumpFeeCpfp: undefined,
+          cancelTransaction: undefined,
+        }),
+      );
     });
   });
 
