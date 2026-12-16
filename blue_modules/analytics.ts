@@ -30,41 +30,16 @@ let userHasOptedOut: boolean = false;
 
 const A = async (event: string) => {};
 
-type DiagnosticBreadcrumb =
-  | 'Storage: load started'
-  | 'Storage: load completed'
-  | 'Storage: load failed'
-  | 'Electrum: connection started'
-  | 'Electrum: connection completed'
-  | 'Electrum: connection failed'
-  | 'Sync: started'
-  | 'Sync: completed'
-  | 'Sync: failed'
-  | 'Send: validation started'
-  | 'Send: validation completed'
-  | 'Send: validation failed'
-  | 'Send: transaction creation completed'
-  | 'Send: transaction creation failed'
-  | 'Send: broadcast started'
-  | 'Send: broadcast completed'
-  | 'Send: broadcast failed'
-  | 'Receive: invoice creation started'
-  | 'Receive: invoice creation completed'
-  | 'Receive: invoice creation failed'
-  | 'Import: discovery started'
-  | 'Import: discovery completed'
-  | 'Import: discovery cancelled'
-  | 'Import: discovery failed';
-
 A.setOptOut = (value: boolean) => {
   if (value) userHasOptedOut = true;
 };
 
 A.logError = (errorString: string) => {
   console.error(errorString);
+  const reportedError = new Error(String(errorString));
   bugsnagReady
     .then(ready => {
-      if (ready && !userHasOptedOut) Bugsnag.notify(new Error(String(errorString)));
+      if (ready && !userHasOptedOut) Bugsnag.notify(reportedError);
     })
     .catch(error => console.error('Failed to report error to Bugsnag:', error));
 };
@@ -88,7 +63,7 @@ A.leaveAppStateBreadcrumb = (state: 'active' | 'inactive' | 'background') => {
     .catch(error => console.error('Failed to leave app state breadcrumb:', error));
 };
 
-A.leaveBreadcrumb = (message: DiagnosticBreadcrumb) => {
+A.leaveBreadcrumb = (message: string) => {
   bugsnagReady
     .then(ready => {
       if (ready && !userHasOptedOut) Bugsnag.leaveBreadcrumb(message, undefined, 'state');

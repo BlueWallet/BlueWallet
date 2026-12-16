@@ -96,6 +96,7 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
       let config = BugsnagConfiguration.loadConfig()
       // Request and interaction breadcrumbs can contain wallet data.
       config.enabledBreadcrumbTypes = [.state, .log]
+      config.maxBreadcrumbs = 100
       #if targetEnvironment(macCatalyst)
       config.appType = "macOS"
       #endif

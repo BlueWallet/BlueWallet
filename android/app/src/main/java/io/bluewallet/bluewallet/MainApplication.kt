@@ -130,6 +130,7 @@ class MainApplication : Application(), ReactApplication {
             // Request and interaction breadcrumbs can contain wallet data.
             val config = Configuration.load(this).apply {
                 enabledBreadcrumbTypes = setOf(BreadcrumbType.STATE, BreadcrumbType.LOG)
+                maxBreadcrumbs = 100
             }
             Bugsnag.start(this, config)
         }
