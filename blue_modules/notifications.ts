@@ -20,7 +20,13 @@ const ANDROID_NOTIFICATION_CHANNEL_ID = 'channel_01';
 export const NOTIFICATIONS_NO_AND_DONT_ASK_FLAG = 'NOTIFICATIONS_NO_AND_DONT_ASK_FLAG';
 const baseURI = groundControlUri;
 let notificationSubscriptions: EmitterSubscription[] = [];
-let onProcessNotificationsHandler: undefined | (() => Promise<boolean>);
+type ProcessNotifications = (opened?: boolean) => Promise<boolean>;
+let onProcessNotificationsHandler: ProcessNotifications | undefined;
+let initialNotificationRequest: ReturnType<typeof Notifications.getInitialNotification> | undefined;
+
+// Startup and the notification setup share the same native launch result.
+export const getInitialNotification = () =>
+  (initialNotificationRequest ??= Promise.resolve().then(() => Notifications.getInitialNotification()));
 const handledNotificationKeys = new Set<string>();
 let pendingRegistrationPromise: Promise<boolean> | null = null;
 let pendingRegistrationResolve: ((value: boolean) => void) | null = null;
@@ -98,6 +104,7 @@ const ensureAndroidNotificationChannel = () => {
 const getNotificationKey = (payload: Partial<TPayload>, notification?: RNNotification) => {
   return JSON.stringify({
     identifier: notification?.identifier ?? payload.identifier ?? '',
+    userInteraction: payload.userInteraction === true,
     type: payload.type ?? '',
     hash: payload.hash ?? '',
     txid: payload.txid ?? '',
@@ -157,8 +164,8 @@ const storeIncomingNotification = async (
 
     await addNotification(payload);
 
-    if (payload.foreground && onProcessNotificationsHandler) {
-      await onProcessNotificationsHandler();
+    if ((payload.foreground || payload.userInteraction) && onProcessNotificationsHandler) {
+      await onProcessNotificationsHandler(payload.userInteraction);
     }
   } catch (error) {
     console.error('Failed to store incoming notification:', error);
@@ -556,7 +563,7 @@ const _setPushToken = async (token: TPushToken) => {
  *
  * @returns {Promise<boolean>} whether successfully registered for remote push notifications
  */
-const configureNotifications = async (onProcessNotifications?: () => Promise<boolean>): Promise<boolean> => {
+const configureNotifications = async (onProcessNotifications?: ProcessNotifications): Promise<boolean> => {
   console.log('configureNotifications()');
   if (onProcessNotifications) {
     onProcessNotificationsHandler = onProcessNotifications;
@@ -613,7 +620,7 @@ const configureNotifications = async (onProcessNotifications?: () => Promise<boo
       ];
     }
 
-    Notifications.getInitialNotification()
+    getInitialNotification()
       .then(async initialNotification => {
         if (initialNotification) {
           console.log('App was launched by a push notification:', initialNotification);
@@ -797,7 +804,7 @@ export const getStoredNotifications = async (): Promise<TPayload[]> => {
 };
 
 // on app launch (load module):
-export const initializeNotifications = async (onProcessNotifications?: () => Promise<boolean>) => {
+export const initializeNotifications = async (onProcessNotifications?: ProcessNotifications) => {
   console.log('initializeNotifications: Starting initialization');
 
   try {
