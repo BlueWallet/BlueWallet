@@ -603,8 +603,8 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
               onManageFundsPressed(id);
             } else {
               presentWalletExportReminder()
-                .then(async () => {
-                  if (!id) return;
+                .then(async saved => {
+                  if (!id || !saved) return;
                   wallet.setUserHasSavedExport(true);
                   await saveToDisk();
                   onManageFundsPressed(id);

@@ -17,7 +17,7 @@ const createDependencies = (): NavigationGuardDependencies => ({
   unlockWithBiometrics: jest.fn(async () => true),
   wallets: [],
   saveToDisk: jest.fn(async () => {}),
-  presentWalletExportReminder: jest.fn(async () => {}),
+  presentWalletExportReminder: jest.fn(async () => true),
   requestCameraAuthorization: jest.fn(async () => {}),
 });
 
@@ -293,6 +293,18 @@ describe('navigation validation', () => {
       redirect: { name: 'WalletExport', params: { walletID: 'wallet-1' } },
     });
     expect(dependencies.saveToDisk).not.toHaveBeenCalled();
+  });
+
+  it('denies the route without marking the backup as saved when the reminder is dismissed', async () => {
+    const setUserHasSavedExport = jest.fn();
+    const dependencies = createDependencies();
+    dependencies.presentWalletExportReminder = jest.fn(async () => false);
+    dependencies.wallets = [createWallet({ getUserHasSavedExport: () => false, setUserHasSavedExport })];
+
+    await expect(validateGuardedRoute({ name: 'AppShortcut', params: { selectionMode: 'receive' } }, dependencies)).resolves.toEqual({
+      allowed: false,
+    });
+    expect(setUserHasSavedExport).not.toHaveBeenCalled();
   });
 
   it.each([
