@@ -33,7 +33,7 @@ import { deleteArkadeRealm, getArkadeRealm } from '../../blue_modules/arkade-ada
 import { registerArkPaymentPush } from '../../blue_modules/notifications';
 import { refundStrandedSends } from '../../blue_modules/arkade-stranded-sends';
 import { errorMessage } from '../../helpers/errorMessage';
-const { bech32m } = require('bech32');
+import { bech32m } from 'bech32';
 
 const bip32 = BIP32Factory(ecc);
 
