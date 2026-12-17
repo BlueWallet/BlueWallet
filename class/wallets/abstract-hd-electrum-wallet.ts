@@ -1092,17 +1092,13 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
     }
 
     inputs.forEach(input => {
-      let keyPair;
       if (!skipSigning) {
         // skiping signing related stuff
-        keyPair = ECPair.fromWIF(this._getWifForAddress(String(input.address)));
-        keypairs[c] = keyPair;
+        const wif = input.address && this._getWifForAddress(input.address);
+        if (!wif) throw new Error('Internal error: no address or WIF to sign input');
+        keypairs[c] = ECPair.fromWIF(wif);
       }
       c++;
-      if (!skipSigning) {
-        // skiping signing related stuff
-        if (!input.address || !this._getWifForAddress(input.address)) throw new Error('Internal error: no address or WIF to sign input');
-      }
 
       psbt = this._addPsbtInput(psbt, input, sequence, masterFingerprintBuffer);
     });
@@ -1110,7 +1106,6 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
     outputs.forEach(output => {
       // if output has no address - this is change output or a custom script output
       let change = false;
-      // @ts-ignore
       if (!output.address && !output.script?.hex) {
         change = true;
         output.address = changeAddress;
@@ -1125,10 +1120,9 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
         // ^^^ trusting that notification transaction is in place
       }
 
+      const script = output.script?.hex ? hexToUint8Array(output.script.hex) : undefined;
       psbt.addOutput({
-        address: output.address,
-        // @ts-ignore types from bitcoinjs are not exported so we cant define outputData separately and add fields conditionally (either address or script should be present)
-        script: output.script?.hex ? hexToUint8Array(output.script.hex) : undefined,
+        ...(typeof output.address === 'string' || !script ? { address: String(output.address) } : { script }),
         value: BigInt(output.value),
         bip32Derivation:
           change && path && pubkey && this.segwitType !== 'p2tr'
@@ -1500,6 +1494,7 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
 
       try {
         const wif = this._getWifForAddress(inputAddress); // cached; throws if address is not ours
+        assert(wif, 'No WIF for ' + inputAddress);
         const outputNumber = new Uint8Array(4);
         new DataView(outputNumber.buffer).setUint32(0, firstInput.vout, true);
         const expectedBlinded = this.getBIP47FromSeed().getBlindedPaymentCode(
