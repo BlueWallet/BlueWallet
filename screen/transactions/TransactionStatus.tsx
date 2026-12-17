@@ -27,7 +27,7 @@ import AddressLabelBadge from '../../components/AddressLabelBadge';
 import BlueText from '../../components/BlueText';
 import { HDSegwitBech32Transaction } from '../../class/hd-segwit-bech32-transaction';
 import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-wallet';
-import { Transaction, TWallet } from '../../class/wallets/types';
+import { Transaction, TTransactionListItem, TWallet } from '../../class/wallets/types';
 import presentAlert from '../../components/Alert';
 import { BlueLoading } from '../../components/BlueLoading';
 import CopyTextToClipboard, { CopyTextToClipboardHandle } from '../../components/CopyTextToClipboard';
@@ -97,7 +97,7 @@ interface State {
   isCPFPPossible: ButtonStatus;
   isRBFBumpFeePossible: ButtonStatus;
   isRBFCancelPossible: ButtonStatus;
-  tx: Transaction | undefined;
+  tx: TTransactionListItem | undefined;
   isLoading: boolean;
   eta: string;
   intervalMs: number;
@@ -122,7 +122,7 @@ type Action =
       type: ActionType.SetCPFPPossible | ActionType.SetRBFBumpFeePossible | ActionType.SetRBFCancelPossible | ActionType.SetAllButtonStatus;
       payload: ButtonStatus;
     }
-  | { type: ActionType.SetTransaction; payload: Transaction }
+  | { type: ActionType.SetTransaction; payload: TTransactionListItem }
   | {
       type: ActionType.SetLoading | ActionType.SetLoadingError;
       payload: boolean;
@@ -322,8 +322,8 @@ const TransactionStatus: React.FC = () => {
   });
 
   // mirrors tx state synchronously: the watchdog timeout and the fetch catch may run before the dispatch commits
-  const txRef = useRef<Transaction | undefined>(undefined);
-  const setTX = (value: Transaction) => {
+  const txRef = useRef<TTransactionListItem | undefined>(undefined);
+  const setTX = (value: TTransactionListItem) => {
     txRef.current = value;
     dispatch({ type: ActionType.SetTransaction, payload: value });
   };
@@ -445,11 +445,12 @@ const TransactionStatus: React.FC = () => {
 
   // Fetch transaction hex when advanced section is expanded
   useEffect(() => {
-    if (isAdvancedExpanded && tx?.hash && !txHex && !isLoadingHex) {
+    const txHash = tx?.hash;
+    if (isAdvancedExpanded && txHash && !txHex && !isLoadingHex) {
       setIsLoadingHex(true);
-      BlueElectrum.multiGetTransactionByTxid([tx.hash], false, 10)
+      BlueElectrum.multiGetTransactionByTxid([txHash], false, 10)
         .then(hexes => {
-          const hex = hexes[tx.hash];
+          const hex = hexes[txHash];
           if (hex && typeof hex === 'string') {
             setTxHex(hex);
           }
@@ -595,7 +596,7 @@ const TransactionStatus: React.FC = () => {
           setTxFromElectrum(fetchedTx);
 
           if (tx) {
-            setTX({ ...tx, confirmations: fetchedTx.confirmations } as Transaction);
+            setTX({ ...tx, confirmations: fetchedTx.confirmations });
           } else {
             console.error('Cannot set confirmations: tx is undefined.');
           }
@@ -815,7 +816,7 @@ const TransactionStatus: React.FC = () => {
     }
   };
 
-  const navigateToRBF = (route: 'RBFBumpFee' | 'RBFCancel', transaction: Transaction, w: TWallet) => {
+  const navigateToRBF = (route: 'RBFBumpFee' | 'RBFCancel', transaction: TTransactionListItem, w: TWallet) => {
     if (isWatchOnlySegwitBech32(w) && !w.useWithHardwareWalletEnabled()) {
       return Alert.alert(
         loc.wallets.details_title,
@@ -827,7 +828,7 @@ const TransactionStatus: React.FC = () => {
               w.setUseWithHardwareWalletEnabled(true);
               await saveToDisk();
               navigate(route, {
-                txid: transaction.hash,
+                txid: transaction.hash ?? hash,
                 wallet: w,
               });
             },
@@ -842,15 +843,15 @@ const TransactionStatus: React.FC = () => {
       );
     } else {
       navigate(route, {
-        txid: transaction.hash,
+        txid: transaction.hash ?? hash,
         wallet: w,
       });
     }
   };
 
-  const navigateToCPFP = (transaction: Transaction, w: TWallet) => {
+  const navigateToCPFP = (transaction: TTransactionListItem, w: TWallet) => {
     navigate('CPFP', {
-      txid: transaction.hash,
+      txid: transaction.hash ?? hash,
       wallet: w,
     });
   };
@@ -858,7 +859,7 @@ const TransactionStatus: React.FC = () => {
   const handleNotePress = useCallback(async () => {
     if (!tx) return;
     // Ark rows have no on-chain hash; use their synthetic txid as fallback key.
-    const metadataKey = tx.hash ?? (tx as { txid?: string }).txid;
+    const metadataKey = tx.hash ?? tx.txid;
     const currentMemo = (metadataKey && txMetadata?.[metadataKey]?.memo) || '';
     try {
       const newMemo = await prompt(loc.send.details_note_placeholder, '', { type: 'plain-text', defaultValue: currentMemo });
