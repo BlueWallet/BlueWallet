@@ -66,20 +66,6 @@ export class LnurlServerError extends Error {
   }
 }
 
-interface DecodedInvoice {
-  destination: string;
-  num_satoshis: string;
-  num_millisatoshis: string;
-  timestamp: string;
-  fallback_addr: string;
-  route_hints: unknown[];
-  payment_hash?: string;
-  description_hash?: string;
-  cltv_expiry?: string;
-  expiry?: string;
-  description?: string;
-}
-
 type LnurlStorage = {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
@@ -164,48 +150,6 @@ export default class Lnurl {
     return reply;
   }
 
-  decodeInvoice(invoice: string): DecodedInvoice {
-    const { payeeNodeKey, tags, satoshis, millisatoshis, timestamp } = bolt11.decode(invoice);
-
-    const decoded: DecodedInvoice = {
-      destination: payeeNodeKey ?? '',
-      num_satoshis: satoshis ? satoshis.toString() : '0',
-      num_millisatoshis: millisatoshis ? millisatoshis.toString() : '0',
-      timestamp: timestamp?.toString() ?? '',
-      fallback_addr: '',
-      route_hints: [],
-    };
-
-    for (let i = 0; i < tags.length; i++) {
-      const { tagName, data } = tags[i];
-      switch (tagName) {
-        case 'payment_hash':
-          decoded.payment_hash ||= String(data);
-          break;
-        case 'purpose_commit_hash':
-          decoded.description_hash = String(data);
-          break;
-        case 'min_final_cltv_expiry':
-          decoded.cltv_expiry = data.toString();
-          break;
-        case 'expire_time':
-          decoded.expiry = data.toString();
-          break;
-        case 'description':
-          decoded.description = String(data);
-          break;
-      }
-    }
-
-    if (!decoded.expiry) decoded.expiry = '3600'; // default
-
-    if (parseInt(decoded.num_satoshis, 10) === 0 && parseInt(decoded.num_millisatoshis, 10) > 0) {
-      decoded.num_satoshis = (parseInt(decoded.num_millisatoshis, 10) / 1000).toString();
-    }
-
-    return decoded;
-  }
-
   async requestBolt11FromLnurlPayService(amountSat: number, comment: string = ''): Promise<LnurlPayServiceBolt11Payload> {
     if (!this._lnurlPayServicePayload) throw new Error('this._lnurlPayServicePayload is not set');
     if (!this._lnurlPayServicePayload.callback) throw new Error('this._lnurlPayServicePayload.callback is not set');
@@ -229,13 +173,14 @@ export default class Lnurl {
     this._lnurlPayServiceBolt11Payload = await this.fetchGet<LnurlPayServiceBolt11Payload>(urlToFetch);
 
     // check pr description_hash, amount etc:
-    const decoded = this.decodeInvoice(this._lnurlPayServiceBolt11Payload.pr);
+    const { tags, satoshis, millisatoshis } = bolt11.decode(this._lnurlPayServiceBolt11Payload.pr);
     const metadataHash = uint8ArrayToHex(sha256(this._lnurlPayServicePayload.metadata));
-    if (metadataHash !== decoded.description_hash) {
+    if (metadataHash !== tags.find(tag => tag.tagName === 'purpose_commit_hash')?.data) {
       console.log(`Invoice description_hash doesn't match metadata.`);
     }
-    if (parseInt(decoded.num_satoshis, 10) !== Math.round(amountSat)) {
-      throw new Error(`Invoice doesn't match specified amount, got ${decoded.num_satoshis}, expected ${Math.round(amountSat)}`);
+    const invoiceSat = satoshis || Math.floor(Number(millisatoshis ?? 0) / 1000);
+    if (invoiceSat !== Math.round(amountSat)) {
+      throw new Error(`Invoice doesn't match specified amount, got ${invoiceSat}, expected ${Math.round(amountSat)}`);
     }
 
     return this._lnurlPayServiceBolt11Payload;
