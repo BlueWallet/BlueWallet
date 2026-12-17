@@ -1,4 +1,5 @@
 import assert from 'assert';
+import * as bitcoin from 'bitcoinjs-lib';
 
 import { HDLegacyElectrumSeedP2PKHWallet } from '../../class/wallets/hd-legacy-electrum-seed-p2pkh-wallet';
 import { uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
@@ -66,5 +67,34 @@ describe('HDLegacyElectrumSeedP2PKHWallet', () => {
     assert.strictEqual(hd._getExternalAddressByIndex(0), '13sPvsrgRN8XibZNHtZXNqVDJPnNZLjTap');
     assert.strictEqual(hd._getInternalAddressByIndex(0), '16oEuy5H7ejmapqc2AtKAYerdfkDkoyrDX');
     assert.strictEqual(hd._getExternalWIFByIndex(0), 'Ky9WTDUTTZUKKYSPEE6uah2y5sJa89z6177kD23xh5cq1znX2HDj');
+  });
+
+  it('can send to a silent payment address', () => {
+    const hd = new HDLegacyElectrumSeedP2PKHWallet();
+    hd.setSecret('receive happy  wash prosper update    pet neck acid try profit proud hungry  ');
+    const address = hd._getExternalAddressByIndex(0);
+
+    const funding = new bitcoin.Transaction();
+    funding.addInput(new Uint8Array(32), 0);
+    funding.addOutput(bitcoin.address.toOutputScript(address), 100000n);
+
+    const { tx } = hd.createTransaction(
+      [{ txid: funding.getId(), vout: 0, value: 100000, address, txhex: funding.toHex(), wif: hd._getExternalWIFByIndex(0) }],
+      [
+        {
+          address: 'sp1qqvvnsd3xnjpmx8hnn2ua0e9sllm34t9jydf8qfesgc7nhdxgzksjwqlrxx37nfzsg6rure5vwa92fksd6f5a6rk05kr07twhd55u3ahquy2v7t6s',
+          value: 10234,
+        },
+      ],
+      6,
+      hd._getInternalAddressByIndex(0),
+    );
+    assert(tx);
+
+    const spOutput = tx.outs.find(o => o.value === 10234n);
+    assert.strictEqual(
+      bitcoin.address.fromOutputScript(spOutput!.script),
+      'bc1p2dlqk0q5fg83v2uxycd3r5l5vtnremmlh95d95pp68j3p4anjhvs65t3nz',
+    );
   });
 });
