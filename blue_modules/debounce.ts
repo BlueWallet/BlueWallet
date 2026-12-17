@@ -1,15 +1,13 @@
 // https://levelup.gitconnected.com/debounce-in-javascript-improve-your-applications-performance-5b01855e086
 // blue_modules/debounce.ts
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- generic constraint over any argument list
-type DebouncedFunction<T extends (...args: any[]) => void> = {
-  (this: ThisParameterType<T>, ...args: Parameters<T>): void;
+type DebouncedFunction<A extends unknown[]> = {
+  (...args: A): void;
   cancel(): void;
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- generic constraint over any argument list
-const debounce = <T extends (...args: any[]) => void>(func: T, wait: number): DebouncedFunction<T> => {
+const debounce = <A extends unknown[]>(func: (...args: A) => void, wait: number): DebouncedFunction<A> => {
   let timeout: NodeJS.Timeout | null;
-  const debouncedFunction = function (this: ThisParameterType<T>, ...args: Parameters<T>) {
+  const debouncedFunction = function (this: unknown, ...args: A) {
     const later = () => {
       timeout = null;
       func.apply(this, args);
@@ -27,7 +25,7 @@ const debounce = <T extends (...args: any[]) => void>(func: T, wait: number): De
     timeout = null;
   };
 
-  return debouncedFunction as DebouncedFunction<T>;
+  return debouncedFunction;
 };
 
 export default debounce;
