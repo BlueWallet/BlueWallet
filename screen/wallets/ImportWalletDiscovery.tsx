@@ -13,7 +13,7 @@ import Button from '../../components/Button';
 import SafeArea from '../../components/SafeArea';
 import { useTheme } from '../../components/themes';
 import WalletToImport from '../../components/WalletToImport';
-import prompt from '../../helpers/prompt';
+import { createImportPasswordHandler } from '../../helpers/import-passphrase';
 import loc from '../../loc';
 import { useStorage } from '../../hooks/context/useStorage';
 import { AddWalletStackParamList } from '../../navigation/AddWalletStack';
@@ -22,7 +22,6 @@ import { THDWalletForWatchOnly, TWallet } from '../../class/wallets/types';
 import { useSettings } from '../../hooks/context/useSettings';
 import { useScreenProtect } from '../../hooks/useScreenProtect';
 import { BlueSpacing10, BlueSpacing20, BlueSpacing40 } from '../../components/BlueSpacing';
-import { errorMessage } from '../../helpers/errorMessage';
 
 type RouteProps = RouteProp<AddWalletStackParamList, 'ImportWalletDiscovery'>;
 type NavigationProp = NativeStackNavigationProp<AddWalletStackParamList, 'ImportWalletDiscovery'>;
@@ -48,6 +47,7 @@ const ImportWalletDiscovery: React.FC = () => {
   const [selected, setSelected] = useState<number>(0);
   const [progress, setProgress] = useState<string | undefined>();
   const importing = useRef<boolean>(false);
+  const isMounted = useRef<boolean>(true);
   const bip39 = useMemo(() => {
     const hd = new HDSegwitBech32Wallet();
     hd.setSecret(importText);
@@ -114,18 +114,11 @@ const ImportWalletDiscovery: React.FC = () => {
       setWallets(w => [...w, { wallet, subtitle: subtitle || '', id }]);
     };
 
-    const onPassword = async (title: string, subtitle: string) => {
-      try {
-        const pass = await prompt(title, subtitle);
-        setPassword(pass);
-        return pass;
-      } catch (e) {
-        if (errorMessage(e) === 'Cancel Pressed') {
-          navigation.goBack();
-        }
-        throw e;
-      }
-    };
+    const onPassword = createImportPasswordHandler({
+      navigation,
+      isActive: () => isMounted.current,
+      onResult: setPassword,
+    });
 
     task.current = startImport(importText, askPassphrase, searchAccounts, isElectrumDisabled, onProgress, onWallet, onPassword);
 
@@ -150,6 +143,13 @@ const ImportWalletDiscovery: React.FC = () => {
       task.current?.stop();
     };
   }, [askPassphrase, importText, isElectrumDisabled, navigation, saveWallet, searchAccounts]);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (isPrivacyBlurEnabled) {
