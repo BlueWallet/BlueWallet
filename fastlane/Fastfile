@@ -25,10 +25,13 @@ def app_store_state_readable(state)
 end
 
 require 'securerandom'
+require 'shellwords'
+require 'tmpdir'
 
 default_platform(:ios)
 PROJECT_ROOT = File.expand_path("..", __dir__)
 SHARED_BUILD_NUMBER_MAX = 2_100_000_000
+ANDROID_PLAY_SIGNING_SHA1 = "26967BFB93F2E496D9829C6FAE8A4A6C3DE2DF12".freeze
 project_root = PROJECT_ROOT
 
 module AndroidHelpers
@@ -113,6 +116,41 @@ module AndroidHelpers
     signer = apksigner_path
     UI.user_error!("apksigner not found in Android build-tools") if signer.nil? || signer.empty?
     Actions.sh("#{signer} sign --ks #{keystore_path} --ks-pass=pass:#{keystore_password} #{apk_path}")
+  end
+
+  # The release keystore is supplied as hex in KEYSTORE_FILE_HEX, not fetched
+  # from the private Match repository. Keep it out of the checkout and clean it
+  # up even if signing or verification fails.
+  def sign_release_with_secret!(apk_path, keystore_hex, password)
+    keystore_hex = keystore_hex.to_s.gsub(/\s+/, '')
+    unless keystore_hex.match?(/\A(?:[0-9a-fA-F]{2})+\z/)
+      UI.user_error!("KEYSTORE_FILE_HEX must contain an even number of hexadecimal characters")
+    end
+    signer = apksigner_path
+    UI.user_error!("apksigner not found in Android build-tools") if signer.nil? || signer.empty?
+
+    Dir.mktmpdir('bluewallet-android-signing-') do |dir|
+      keystore = File.join(dir, 'release.keystore')
+      File.binwrite(keystore, [keystore_hex].pack('H*'))
+      File.chmod(0o600, keystore)
+      begin
+        ENV['KEYSTORE_PASSWORD'] = password
+        Actions.sh("#{Shellwords.escape(signer)} sign --ks #{Shellwords.escape(keystore)} --ks-pass env:KEYSTORE_PASSWORD #{Shellwords.escape(apk_path)}")
+      ensure
+        ENV.delete('KEYSTORE_PASSWORD')
+      end
+      verification = Actions.sh("#{Shellwords.escape(signer)} verify --verbose --print-certs #{Shellwords.escape(apk_path)}")
+      verify_play_certificate!(verification)
+    end
+  end
+
+  def verify_play_certificate!(verification)
+    signer_count = verification[/^Number of signers:\s*(\d+)\s*$/i, 1].to_i
+    fingerprints = verification.scan(/^(?:Signer #\d+|V\d+(?:\.\d+)? Signer):? certificate SHA-1 digest:\s*([0-9a-f:]+)\s*$/i).flatten
+    fingerprints.map! { |fingerprint| fingerprint.delete(':').upcase }
+    unless signer_count == 1 && !fingerprints.empty? && fingerprints.all? { |fingerprint| fingerprint == ANDROID_PLAY_SIGNING_SHA1 }
+      UI.user_error!("APK signer does not match the expected Google Play certificate SHA-1 #{ANDROID_PLAY_SIGNING_SHA1}")
+    end
   end
 
   def write_github_output(hash)
@@ -205,7 +243,7 @@ before_all do |lane, options|
     next
   end
 
-  skip_auth_lanes = ['register_devices_from_txt', 'setup_provisioning_profiles', 'update_apple_signing_assets', 'build_app_lane', 'build_catalyst_app_lane', 'install_pods', 'clear_derived_data_lane']
+  skip_auth_lanes = ['register_devices_from_txt', 'setup_provisioning_profiles', 'update_apple_signing_assets', 'build_app_lane', 'build_catalyst_app_lane', 'install_pods', 'clear_derived_data_lane', 'build_release_apk']
   lane_name = lane.to_s
   should_skip_auth = skip_auth_lanes.any? { |skip_lane| lane_name == skip_lane || lane_name.end_with?(" #{skip_lane}") }
   
@@ -281,8 +319,9 @@ platform :android do
       AndroidHelpers.ensure_temp_credentials!(auto: options[:auto_credentials])
       AndroidHelpers.require_env!(%w[KEYSTORE_FILE_HEX KEYSTORE_PASSWORD])
 
-      keystore_paths = AndroidHelpers.keystore_paths
-      AndroidHelpers.write_keystore_from_hex!(ENV['KEYSTORE_FILE_HEX'], keystore_paths)
+      # Do not pass release credentials to Gradle or its build scripts.
+      keystore_hex = ENV.delete('KEYSTORE_FILE_HEX')
+      keystore_password = ENV.delete('KEYSTORE_PASSWORD')
 
       build_gradle_path = File.join('android', 'app', 'build.gradle')
       version_name = AndroidHelpers.version_name_and_update_code!(build_gradle_path, build_number)
@@ -295,10 +334,8 @@ platform :android do
       signed_apk_path = AndroidHelpers.finalize_apk!(apk_paths)
 
       UI.message("Signing APK with apksigner...")
-      AndroidHelpers.sign_apk!(signed_apk_path, keystore_paths[:file], ENV['KEYSTORE_PASSWORD'])
-      UI.success("APK signed successfully: #{signed_apk_path}")
-
-      FileUtils.rm_f(keystore_paths[:file])
+      AndroidHelpers.sign_release_with_secret!(signed_apk_path, keystore_hex, keystore_password)
+      UI.success("APK signed and verified successfully: #{signed_apk_path}")
 
       apk_absolute_path = File.expand_path(signed_apk_path)
       ENV['APK_OUTPUT_PATH'] = apk_absolute_path
