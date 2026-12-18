@@ -13,6 +13,7 @@ import {
   removeAllDeliveredNotifications,
   setApplicationIconBadgeNumber,
 } from '../blue_modules/notifications';
+import { BlueApp as BlueAppClass } from '../class/blue-app';
 import { LightningArkWallet } from '../class/wallets/lightning-ark-wallet';
 import DeeplinkSchemaMatch from '../class/deeplink-schema-match';
 import loc from '../loc';
@@ -31,6 +32,8 @@ import usePendingSharedImage from './usePendingSharedImage';
 import { errorMessage } from '../helpers/errorMessage';
 import decodeURL from '../helpers/decodeURL';
 import { isSharedImageEvent, type OpenURLEvent } from '../helpers/sharedImage';
+
+const BlueApp = BlueAppClass.getInstance();
 
 /**
  * Hook that initializes all companion listeners and functionality without rendering a component
@@ -83,7 +86,8 @@ const useCompanionListeners = () => {
 
       // Process notifications
       for (const payload of notifications2process) {
-        const wasTapped = payload.foreground === false || (payload.foreground === true && payload.userInteraction);
+        // an encrypted push reaches JS in background without any tap, so "not in foreground" does not mean "tapped"
+        const wasTapped = !!payload.userInteraction;
 
         console.log('processing push notification:', payload);
 
@@ -161,7 +165,7 @@ const useCompanionListeners = () => {
 
       if (deliveredNotifications.length > 0) {
         for (const payload of deliveredNotifications) {
-          const wasTapped = payload.foreground === false || (payload.foreground === true && payload.userInteraction);
+          const wasTapped = !!payload.userInteraction;
 
           console.log('processing push notification:', payload);
 
@@ -267,7 +271,7 @@ const useCompanionListeners = () => {
   useEffect(() => {
     if (!shouldActivateListeners) return;
 
-    initializeNotifications(processPushNotifications);
+    initializeNotifications(processPushNotifications, () => BlueApp.getWallets().flatMap(w => w.getAllExternalAddresses()));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldActivateListeners]);
 

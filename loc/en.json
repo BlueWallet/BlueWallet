@@ -338,6 +338,16 @@
     "redact_notifications": "Hide payment details",
     "redact_notifications_subtitle": "Notifications won't show amounts or transaction info on your lock screen.",
     "no_and_dont_ask": "No, and do not ask me again.",
+    "push_generic": "You have a new notification",
+    "push_amount_title": "+{sat} sats",
+    "push_invoice_paid": "Paid: {memo}",
+    "push_invoice_paid_no_memo": "Paid: your invoice",
+    "push_received_on": "Received on {address}",
+    "push_pending_title": "New transaction - pending",
+    "push_pending_body": "Received transaction on {address}",
+    "push_confirmed_title": "Transaction confirmed",
+    "push_confirmed_body": "Your transaction {txid} has been confirmed",
+    "push_message_title": "Message",
     "permission_denied_message": "You have denied permission to send you notifications. If you would like to receive notifications, please enable them in your device settings."
   },
   "transactions": {

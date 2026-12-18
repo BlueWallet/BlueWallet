@@ -3,6 +3,7 @@ import DefaultPreference from 'react-native-default-preference';
 import { isReadClipboardAllowed, setReadClipboardAllowed } from '../../blue_modules/clipboard';
 import { getPreferredCurrency, GROUP_IO_BLUEWALLET, initCurrencyDaemon, setPreferredCurrency } from '../../blue_modules/currency';
 import { clearUseURv1, isURv1Enabled, setUseURv1 } from '../../blue_modules/ur';
+import { exportPushTemplates } from '../../blue_modules/push-templates';
 import { BlueApp } from '../../class/blue-app';
 import loc, { isRtlLayoutStale, languageReady, saveLanguage } from '../../loc';
 import presentAlert from '../Alert';
@@ -157,6 +158,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = React.m
         }),
         languageReady.then(lang => {
           setLanguage(lang);
+          exportPushTemplates().catch(console.error);
           // Device language changed RTL/LTR behind our back (iOS per-app language, system language).
           if (isRtlLayoutStale(lang)) {
             presentAlert({ message: loc.settings.language_isRTL });
@@ -233,6 +235,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = React.m
     try {
       await saveLanguage(newLanguage);
       setLanguage(newLanguage);
+      exportPushTemplates().catch(console.error);
     } catch (e) {
       console.error('Error setting language:', e);
     }
