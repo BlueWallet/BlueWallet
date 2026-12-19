@@ -43,7 +43,7 @@ describe('native prompt', () => {
     const result = prompt('Title', 'Message', { cancelable: false });
     expect(show.mock.calls[0][2]).toHaveLength(1);
     show.mock.calls[0][4]('PROMPT_PRESENTATION_FAILED', null, null);
-    await expect(result).rejects.toThrow(loc.errors.error);
+    await expect(result).rejects.toThrow(loc.errors.prompt_failed);
   });
 
   it('preserves plain text and destructive button options', async () => {

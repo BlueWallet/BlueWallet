@@ -48,7 +48,8 @@
   "errors": {
     "broadcast": "Broadcast failed.",
     "error": "Error",
-    "network": "Network Error"
+    "network": "Network Error",
+    "prompt_failed": "Unable to show the input prompt. Please try again."
   },
   "lnd": {
     "errorInvoiceExpired": "Invoice expired.",

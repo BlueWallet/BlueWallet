@@ -369,11 +369,9 @@ const WalletsAddMultisigStep2 = () => {
           passphrase = await prompt(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message);
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);
-          if (message === 'Cancel Pressed') {
-            setIsLoading(false);
-            return;
-          }
-          throw e;
+          setIsLoading(false);
+          if (message !== 'Cancel Pressed') presentAlert({ message });
+          return;
         }
       }
 

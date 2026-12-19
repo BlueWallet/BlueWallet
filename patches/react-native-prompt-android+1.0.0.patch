@@ -1,3 +1,52 @@
+diff --git a/node_modules/react-native-prompt-android/android/.classpath b/node_modules/react-native-prompt-android/android/.classpath
+new file mode 100644
+index 0000000..d9b92d6
+--- /dev/null
++++ b/node_modules/react-native-prompt-android/android/.classpath
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<classpath>
++	<classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER/org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/JavaSE-25/"/>
++	<classpathentry kind="con" path="org.eclipse.buildship.core.gradleclasspathcontainer"/>
++	<classpathentry kind="output" path="bin/default"/>
++</classpath>
+diff --git a/node_modules/react-native-prompt-android/android/.project b/node_modules/react-native-prompt-android/android/.project
+new file mode 100644
+index 0000000..9b74278
+--- /dev/null
++++ b/node_modules/react-native-prompt-android/android/.project
+@@ -0,0 +1,23 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<projectDescription>
++	<name>react-native-prompt-android</name>
++	<comment>Project react-native-prompt-android created by Buildship.</comment>
++	<projects>
++	</projects>
++	<buildSpec>
++		<buildCommand>
++			<name>org.eclipse.jdt.core.javabuilder</name>
++			<arguments>
++			</arguments>
++		</buildCommand>
++		<buildCommand>
++			<name>org.eclipse.buildship.core.gradleprojectbuilder</name>
++			<arguments>
++			</arguments>
++		</buildCommand>
++	</buildSpec>
++	<natures>
++		<nature>org.eclipse.jdt.core.javanature</nature>
++		<nature>org.eclipse.buildship.core.gradleprojectnature</nature>
++	</natures>
++</projectDescription>
+diff --git a/node_modules/react-native-prompt-android/android/.settings/org.eclipse.buildship.core.prefs b/node_modules/react-native-prompt-android/android/.settings/org.eclipse.buildship.core.prefs
+new file mode 100644
+index 0000000..1675490
+--- /dev/null
++++ b/node_modules/react-native-prompt-android/android/.settings/org.eclipse.buildship.core.prefs
+@@ -0,0 +1,2 @@
++connection.project.dir=../../../android
++eclipse.preferences.version=1
 diff --git a/node_modules/react-native-prompt-android/index.js b/node_modules/react-native-prompt-android/index.js
 index c35c997..3182291 100644
 --- a/node_modules/react-native-prompt-android/index.js
@@ -30,14 +79,43 @@ index c35c997..3182291 100644
  }
 diff --git a/node_modules/react-native-prompt-android/ios/PromptNative.mm b/node_modules/react-native-prompt-android/ios/PromptNative.mm
 new file mode 100644
-index 0000000..10f62dd
+index 0000000..5da8bd2
 --- /dev/null
 +++ b/node_modules/react-native-prompt-android/ios/PromptNative.mm
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,149 @@
 +#import <React/RCTBridgeModule.h>
 +#import <React/RCTConvert.h>
 +#import <React/RCTUtils.h>
 +#import <UIKit/UIKit.h>
++
++// A standard container lets us observe ancestor dismissal without subclassing UIAlertController.
++@interface PromptPresentationHost : UIViewController <UIAdaptivePresentationControllerDelegate>
++@property (nonatomic, copy) void (^onDisappear)(void);
++@property (nonatomic) BOOL presentationStarted;
++@end
++
++@implementation PromptPresentationHost
++- (void)loadView
++{
++  self.view = [UIView new];
++  self.view.backgroundColor = UIColor.clearColor;
++}
++
++- (void)viewDidDisappear:(BOOL)animated
++{
++  [super viewDidDisappear:animated];
++  BOOL dismissed = self.isBeingDismissed || self.presentingViewController == nil;
++  if (dismissed && self.onDisappear != nil) {
++    // UIAlertAction handlers can run as the presentation is disappearing.
++    dispatch_async(dispatch_get_main_queue(), self.onDisappear);
++  }
++}
++- (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController
++{
++  if (self.onDisappear != nil) self.onDisappear();
++  [self.presentingViewController dismissViewControllerAnimated:NO completion:nil];
++}
++@end
 +
 +@interface PromptNative : NSObject <RCTBridgeModule>
 +@end
@@ -47,23 +125,27 @@ index 0000000..10f62dd
 +
 ++ (BOOL)requiresMainQueueSetup { return NO; }
 +
-+- (void)presentPrompt:(UIAlertController *)alert
-+               finish:(void (^)(NSString *, NSNumber *, NSString *))finish
++- (void)presentPrompt:(PromptPresentationHost *)host
++               alert:(UIAlertController *)alert
++            retrying:(BOOL)retrying
++          isFinished:(BOOL (^)(void))isFinished
++              finish:(void (^)(NSString *, NSNumber *, NSString *))finish
 +{
++  if (isFinished() || host.presentationStarted) return;
 +  UIViewController *presenter = RCTKeyWindow().rootViewController;
 +  while (presenter != nil) {
 +    id<UIViewControllerTransitionCoordinator> coordinator = presenter.transitionCoordinator;
 +    if (coordinator != nil) {
-+      __block BOOL shouldRetry = YES;
 +      BOOL registered = [coordinator animateAlongsideTransition:nil completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
-+        // Re-read the controller hierarchy after UIKit completes the transition.
-+        dispatch_async(dispatch_get_main_queue(), ^{
-+          if (shouldRetry) [self presentPrompt:alert finish:finish];
-+        });
++        dispatch_async(dispatch_get_main_queue(), ^{ [self presentPrompt:host alert:alert retrying:NO isFinished:isFinished finish:finish]; });
 +      }];
 +      if (!registered) {
-+        shouldRetry = NO;
-+        finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
++        if (retrying) {
++          finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
++        } else {
++          // UIKit may finish the transition before registration. Its completion can still run.
++          dispatch_async(dispatch_get_main_queue(), ^{ [self presentPrompt:host alert:alert retrying:YES isFinished:isFinished finish:finish]; });
++        }
 +      }
 +      return;
 +    }
@@ -86,13 +168,27 @@ index 0000000..10f62dd
 +    return;
 +  }
 +
-+  [presenter presentViewController:alert animated:YES completion:^{
-+    if (alert.presentingViewController == nil || alert.viewIfLoaded.window == nil) {
++  host.presentationStarted = YES;
++  [presenter presentViewController:host animated:NO completion:^{
++    if (isFinished()) return;
++    if (host.viewIfLoaded.window == nil || host.isBeingDismissed) {
 +      finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
++      [host.presentingViewController dismissViewControllerAnimated:NO completion:nil];
++      return;
++    }
++    [host presentViewController:alert animated:YES completion:^{
++      if (alert.presentingViewController == nil || alert.viewIfLoaded.window == nil) {
++        finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
++        [host.presentingViewController dismissViewControllerAnimated:NO completion:nil];
++      }
++    }];
++    alert.presentationController.delegate = host;
++    if (alert.presentingViewController == nil) {
++      finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
++      [host.presentingViewController dismissViewControllerAnimated:NO completion:nil];
 +    }
 +  }];
-+  // UIKit does not call the presentation completion when it rejects the request.
-+  if (alert.presentingViewController == nil) finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
++  if (host.presentingViewController == nil) finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
 +}
 +
 +RCT_EXPORT_METHOD(show:(NSString *)title
@@ -103,11 +199,15 @@ index 0000000..10f62dd
 +{
 +  dispatch_async(dispatch_get_main_queue(), ^{
 +    __block BOOL completed = NO;
++    BOOL (^isFinished)(void) = ^BOOL { return completed; };
 +    void (^finish)(NSString *, NSNumber *, NSString *) = ^(NSString *error, NSNumber *index, NSString *value) {
 +      if (completed) return;
 +      completed = YES;
 +      callback(@[error ?: (id)[NSNull null], index ?: (id)[NSNull null], value ?: (id)[NSNull null]]);
 +    };
++    PromptPresentationHost *host = [PromptPresentationHost new];
++    host.modalPresentationStyle = UIModalPresentationOverFullScreen;
++    host.onDisappear = ^{ finish(@"PROMPT_PRESENTATION_FAILED", nil, nil); };
 +    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
 +    NSString *type = options[@"type"];
 +    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
@@ -117,6 +217,7 @@ index 0000000..10f62dd
 +      field.keyboardType = [RCTConvert UIKeyboardType:options[@"keyboardType"]];
 +    }];
 +    __weak UIAlertController *weakAlert = alert;
++    __weak PromptPresentationHost *weakHost = host;
 +    [buttons enumerateObjectsUsingBlock:^(NSDictionary *button, NSUInteger index, BOOL *stop) {
 +      NSString *style = button[@"style"];
 +      UIAlertActionStyle actionStyle = [style isEqualToString:@"cancel"] ? UIAlertActionStyleCancel :
@@ -124,9 +225,10 @@ index 0000000..10f62dd
 +      NSString *buttonTitle = button[@"text"] ?: RCTUIKitLocalizedString(actionStyle == UIAlertActionStyleCancel ? @"Cancel" : @"OK");
 +      [alert addAction:[UIAlertAction actionWithTitle:buttonTitle style:actionStyle handler:^(__unused UIAlertAction *action) {
 +        finish(nil, @(index), weakAlert.textFields.firstObject.text ?: @"");
++        dispatch_async(dispatch_get_main_queue(), ^{ [weakHost.presentingViewController dismissViewControllerAnimated:NO completion:nil]; });
 +      }]];
 +    }];
-+    [self presentPrompt:alert finish:finish];
++    [self presentPrompt:host alert:alert retrying:NO isFinished:isFinished finish:finish];
 +  });
 +}
 +@end

@@ -54,7 +54,7 @@ export default (title: string, text: string, options: PromptHelperOptions = {}):
       type,
       cancelable,
       keyboardType,
-      onError: () => reject(new Error(loc.errors.error)),
+      onError: () => reject(new Error(loc.errors.prompt_failed)),
       ...(defaultValue !== undefined && { defaultValue }),
     });
   });
