@@ -8,21 +8,25 @@ import com.facebook.react.module.model.ReactModuleInfoProvider
 import com.facebook.react.uimanager.ViewManager
 
 class PushEncryptionPackage : TurboReactPackage() {
-    override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? {
-        return if (name == PushEncryptionModule.NAME) PushEncryptionModule(reactContext) else null
-    }
+    override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
+        when (name) {
+            PushEncryptionModule.NAME -> PushEncryptionModule(reactContext)
+            UnifiedPushModule.NAME -> UnifiedPushModule(reactContext)
+            else -> null
+        }
 
     override fun getReactModuleInfoProvider(): ReactModuleInfoProvider = ReactModuleInfoProvider {
-        val moduleInfo = ReactModuleInfo(
-            PushEncryptionModule.NAME,
-            PushEncryptionModule.NAME,
-            false, // canOverrideExistingModule
-            false, // needsEagerInit
-            false, // hasConstants
-            false, // isCxxModule
-            true   // isTurboModule
-        )
-        mapOf(PushEncryptionModule.NAME to moduleInfo)
+        listOf(PushEncryptionModule.NAME, UnifiedPushModule.NAME).associateWith { name ->
+            ReactModuleInfo(
+                name,
+                name,
+                false, // canOverrideExistingModule
+                false, // needsEagerInit
+                false, // hasConstants
+                false, // isCxxModule
+                true, // isTurboModule
+            )
+        }
     }
 
     override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> = emptyList()

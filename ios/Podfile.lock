@@ -2975,7 +2975,7 @@ SPEC CHECKSUMS:
   React-viewtransitionnativemodule: 99402d4ed83b8b0319d0df44a93df34eed743909
   React-webperformancenativemodule: 7e6b002337a17d54830b244bbaf3849cdb0f12b2
   ReactAppDependencyProvider: 7ce424d45f37d24a33edcf95d25a616d45ad7f5a
-  ReactCodegen: 153d21822b45833fd85ea5d3d076ee98dbc9d5dd
+  ReactCodegen: d0a2533ae0c11cea195f376befc98c83f3dbe78a
   ReactCommon: e82bb452445a5cd69894437db86bfa6730ea1e0a
   ReactNativeCameraKit: 828fb284226257b33c5cb3c2dec17f4a97dc88c9
   ReactNativeDependencies: fdca3950d3fa317e8fc97d7690e9385aacd44720
