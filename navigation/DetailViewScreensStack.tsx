@@ -322,11 +322,9 @@ const DetailViewStackScreensStack = () => {
           return [{ type: 'custom', element, hidesSharedBackground: true }];
         },
         unstable_headerRightItems: () => {
-          if (isDesktop) {
-            return [];
-          }
-          const items: HeaderRightItem[] = [
-            {
+          const items: HeaderRightItem[] = [];
+          if (!isWideLayout) {
+            items.push({
               type: 'button',
               label: loc.wallets.add_title,
               icon: { type: 'sfSymbol', name: 'plus' },
@@ -335,18 +333,16 @@ const DetailViewStackScreensStack = () => {
               identifier: 'AddWalletButton',
               accessibilityLabel: 'AddWalletButton',
               onPress: navigateToAddWallet,
-            },
-          ];
-          if (!isWideLayout) {
-            items.push({
-              type: 'button',
-              label: loc.settings.default_title,
-              icon: { type: 'sfSymbol', name: 'ellipsis' },
-              identifier: 'SettingsButton',
-              accessibilityLabel: 'SettingsButton',
-              onPress: navigateToSettings,
             });
           }
+          items.push({
+            type: 'button',
+            label: loc.settings.default_title,
+            icon: { type: 'sfSymbol', name: 'ellipsis' },
+            identifier: 'SettingsButton',
+            accessibilityLabel: 'SettingsButton',
+            onPress: navigateToSettings,
+          });
           return items;
         },
       };
