@@ -322,6 +322,9 @@ const DetailViewStackScreensStack = () => {
           return [{ type: 'custom', element, hidesSharedBackground: true }];
         },
         unstable_headerRightItems: () => {
+          if (isDesktop) {
+            return [];
+          }
           const items: HeaderRightItem[] = [];
           if (!isWideLayout) {
             items.push({
