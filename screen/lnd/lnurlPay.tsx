@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, RouteProp, useLocale, useRoute } from '@react-navigation/native';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '../../components/Icon';
 import { btcToSatoshi, fiatToBTC, satoshiToBTC, satoshiToLocalCurrency } from '../../blue_modules/currency';
@@ -27,9 +27,9 @@ import { BlueSpacing20 } from '../../components/BlueSpacing';
 import { BlueLoading } from '../../components/BlueLoading';
 import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
 
-const _cacheFiatToSat: Record<string, string> = {};
-
 const LnurlPay: React.FC = () => {
+  // lives as long as the screen: a later one would pay sats converted at an old rate or for another currency
+  const _cacheFiatToSat = useRef<Record<string, string>>({});
   const { wallets } = useStorage();
   const { isBiometricUseCapableAndEnabled } = useBiometrics();
   const route = useRoute<RouteProp<DetailViewStackParamList, 'LnurlPay'>>();
@@ -91,7 +91,7 @@ const LnurlPay: React.FC = () => {
           break;
         case BitcoinUnit.LOCAL_CURRENCY:
           newAmount = satoshiToLocalCurrency(newAmount, false);
-          _cacheFiatToSat[newAmount] = String(originalSatAmount);
+          _cacheFiatToSat.current[newAmount] = String(originalSatAmount);
           break;
       }
       setAmount(newAmount.toString());
@@ -124,8 +124,8 @@ const LnurlPay: React.FC = () => {
         amountSats = btcToSatoshi(amount);
         break;
       case BitcoinUnit.LOCAL_CURRENCY:
-        if (_cacheFiatToSat[String(amount)]) {
-          amountSats = parseInt(_cacheFiatToSat[amount], 10);
+        if (_cacheFiatToSat.current[String(amount)]) {
+          amountSats = parseInt(_cacheFiatToSat.current[amount], 10);
         } else {
           amountSats = btcToSatoshi(fiatToBTC(parseFloat(amount)));
         }
@@ -205,7 +205,10 @@ const LnurlPay: React.FC = () => {
               isLoading={isLoading}
               amount={amount}
               onAmountUnitChange={setUnit}
-              onChangeText={setAmount}
+              onChangeText={text => {
+                _cacheFiatToSat.current = {}; // the exact sats are for the pre-filled figure: an edited one follows the current rate
+                setAmount(text);
+              }}
               disabled={payload?.fixed}
               unit={unit}
               inputAccessoryViewID={DismissKeyboardInputAccessoryViewID}
