@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, TextInput, View, Pressable, AppState, Text } from 'react-native';
+import { hasGmsSync } from 'react-native-device-info';
 import {
   getPushToken,
   getStoredNotifications,
@@ -17,6 +18,9 @@ import {
   getGroundControlURI,
   isGroundControlUriValid,
   setGroundControlURI,
+  getUnifiedPushDistributors,
+  getPushDelivery,
+  setPushDelivery,
   NOTIFICATIONS_NO_AND_DONT_ASK_FLAG,
 } from '../../blue_modules/notifications';
 import presentAlert from '../../components/Alert';
@@ -41,6 +45,8 @@ const NotificationSettings: React.FC = () => {
   const [isRedactedState, setRedactedState] = useState(false);
 
   const [URI, setURI] = useState('');
+  const [distributors, setDistributors] = useState<{ id: string; name: string }[]>([]);
+  const [delivery, setDelivery] = useState<string | null>(null);
   const [tokenInfo, setTokenInfo] = useState('<empty>');
   const [tapCount, setTapCount] = useState(0);
   const { colors } = useTheme();
@@ -152,6 +158,9 @@ const NotificationSettings: React.FC = () => {
           setRedactedState(await isNotificationsRedacted());
         }
 
+        setDistributors(await getUnifiedPushDistributors());
+        setDelivery(await getPushDelivery());
+
         const savedURI = await getGroundControlURI();
         setURI(savedURI === getDefaultUri() ? '' : savedURI);
 
@@ -198,6 +207,24 @@ const NotificationSettings: React.FC = () => {
       setIsLoading(false);
     }
   }, []);
+
+  const onDeliveryChange = async (distributor: string | null) => {
+    if (distributor === delivery) return;
+    setIsLoading(true);
+    try {
+      await setPushDelivery(distributor);
+      setDelivery(distributor);
+      if (!(await tryToObtainPermissions())) showNotificationPermissionAlert();
+      await updateNotificationStatus();
+    } catch (error) {
+      console.error('Error changing push delivery:', error);
+      presentAlert({ message: (error as Error).message });
+      // a distributor that answered stays chosen even when the server did not take it: the next launch tries again
+      setDelivery(await getPushDelivery());
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const saveURI = useCallback(async () => {
     setIsLoading(true);
@@ -264,6 +291,35 @@ const NotificationSettings: React.FC = () => {
 
             <BlueSpacing20 />
             <Button onPress={enqueueTestPush} title="Enqueue test push notification" disabled={isLoading} />
+          </View>
+        </SettingsSection>
+      )}
+
+      {(distributors.length > 0 || delivery) && (
+        <SettingsSection title={loc.notifications.delivery}>
+          {/* Google delivers only where its own services are; Huawei's do not count */}
+          {hasGmsSync() && (
+            <SettingsListItem
+              title={loc.notifications.delivery_google}
+              checkmark={!delivery}
+              onPress={() => onDeliveryChange(null)}
+              disabled={isLoading}
+              bottomDivider
+            />
+          )}
+          {distributors.map(app => (
+            <SettingsListItem
+              key={app.id}
+              testID={`UnifiedPush-${app.id}`}
+              title={loc.formatString(loc.notifications.delivery_unifiedpush, { app: app.name })}
+              checkmark={delivery === app.id}
+              onPress={() => onDeliveryChange(app.id)}
+              disabled={isLoading}
+              bottomDivider
+            />
+          ))}
+          <View style={settingsCardContent}>
+            <SettingsFootnote>{loc.notifications.delivery_explanation}</SettingsFootnote>
           </View>
         </SettingsSection>
       )}
