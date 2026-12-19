@@ -387,39 +387,33 @@
         }
       },
       "@react-navigation/elements": {
-        "./lib/module/index.js": {
-          "replace_line": {
-            "import backIcon from './assets/back-icon.png';": "const backIcon = import.meta.resolve('./assets/back-icon.png');",
-            "import backIconMask from './assets/back-icon-mask.png';": "const backIconMask = import.meta.resolve('./assets/back-icon-mask.png');",
-            "import clearIcon from './assets/clear-icon.png';": "const clearIcon = import.meta.resolve('./assets/clear-icon.png');",
-            "import closeIcon from './assets/close-icon.png';": "const closeIcon = import.meta.resolve('./assets/close-icon.png');",
-            "import searchIcon from './assets/search-icon.png';": "const searchIcon = import.meta.resolve('./assets/search-icon.png');"
-          }
-        },
-        "./lib/module/Header/HeaderBackButton.js": {
-          "replace_line": {
-            "import backIcon from '../assets/back-icon.png';": "const backIcon = import.meta.resolve('../assets/back-icon.png');",
-            "import backIconMask from '../assets/back-icon-mask.png';": "const backIconMask = import.meta.resolve('../assets/back-icon-mask.png');"
+        "./package.json": {
+          "json": {
+            "lif": {
+              "transform": {
+                "./lib/module/**/*.png": {
+                  "type": "url"
+                }
+              }
+            }
           }
         },
         "./lib/module/Header/Header.js": {
           "replace_line": {
-            "end: {\nflexDirection: 'row',\nalignItems: 'center',\njustifyContent: 'flex-end'": "end: {\n    flexDirection: 'row',\n    alignItems: 'center',\n    paddingEnd: 16,\n    justifyContent: 'flex-end'",
-            "import searchIcon from '../assets/search-icon.png';": "const searchIcon = import.meta.resolve('../assets/search-icon.png');"
-          }
-        },
-        "./lib/module/Header/HeaderSearchBar.js": {
-          "replace_line": {
-            "import clearIcon from '../assets/clear-icon.png';": "const clearIcon = import.meta.resolve('../assets/clear-icon.png');",
-            "import closeIcon from '../assets/close-icon.png';": "const closeIcon = import.meta.resolve('../assets/close-icon.png');",
-            "import searchIcon from '../assets/search-icon.png';": "const searchIcon = import.meta.resolve('../assets/search-icon.png');"
+            "end: {\nflexDirection: 'row',\nalignItems: 'center',\njustifyContent: 'flex-end'": "end: {\n    flexDirection: 'row',\n    alignItems: 'center',\n    paddingEnd: 16,\n    justifyContent: 'flex-end'"
           }
         }
       },
       "@react-navigation/drawer": {
-        "./lib/module/views/DrawerToggleButton.js": {
-          "replace_line": {
-            "import toggleDrawerIcon from './assets/toggle-drawer-icon.png';": "const toggleDrawerIcon = import.meta.resolve('./assets/toggle-drawer-icon.png');"
+        "./package.json": {
+          "json": {
+            "lif": {
+              "transform": {
+                "./lib/module/**/*.png": {
+                  "type": "url"
+                }
+              }
+            }
           }
         },
         "./lib/module/views/ScreenFallback.js": {
