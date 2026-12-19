@@ -30,10 +30,10 @@ index c35c997..3182291 100644
  }
 diff --git a/node_modules/react-native-prompt-android/ios/PromptNative.mm b/node_modules/react-native-prompt-android/ios/PromptNative.mm
 new file mode 100644
-index 0000000..90be88c
+index 0000000..10f62dd
 --- /dev/null
 +++ b/node_modules/react-native-prompt-android/ios/PromptNative.mm
-@@ -0,0 +1,90 @@
+@@ -0,0 +1,96 @@
 +#import <React/RCTBridgeModule.h>
 +#import <React/RCTConvert.h>
 +#import <React/RCTUtils.h>
@@ -48,15 +48,28 @@ index 0000000..90be88c
 ++ (BOOL)requiresMainQueueSetup { return NO; }
 +
 +- (void)presentPrompt:(UIAlertController *)alert
-+             deadline:(NSTimeInterval)deadline
 +               finish:(void (^)(NSString *, NSNumber *, NSString *))finish
 +{
 +  UIViewController *presenter = RCTKeyWindow().rootViewController;
-+  BOOL transitioning = NO;
 +  while (presenter != nil) {
-+    if (presenter.isBeingDismissed || presenter.isBeingPresented || presenter.transitionCoordinator != nil) {
-+      transitioning = YES;
-+      break;
++    id<UIViewControllerTransitionCoordinator> coordinator = presenter.transitionCoordinator;
++    if (coordinator != nil) {
++      __block BOOL shouldRetry = YES;
++      BOOL registered = [coordinator animateAlongsideTransition:nil completion:^(__unused id<UIViewControllerTransitionCoordinatorContext> context) {
++        // Re-read the controller hierarchy after UIKit completes the transition.
++        dispatch_async(dispatch_get_main_queue(), ^{
++          if (shouldRetry) [self presentPrompt:alert finish:finish];
++        });
++      }];
++      if (!registered) {
++        shouldRetry = NO;
++        finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
++      }
++      return;
++    }
++    if (presenter.isBeingDismissed || presenter.isBeingPresented) {
++      finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
++      return;
 +    }
 +    UIViewController *next = presenter.presentedViewController;
 +    if (next == nil && [presenter isKindOfClass:[UINavigationController class]]) {
@@ -68,25 +81,18 @@ index 0000000..90be88c
 +    presenter = next;
 +  }
 +
-+  if (transitioning || presenter.viewIfLoaded.window == nil) {
-+    if ([NSDate timeIntervalSinceReferenceDate] >= deadline) {
-+      finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
-+      return;
-+    }
-+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-+      [self presentPrompt:alert deadline:deadline finish:finish];
-+    });
++  if (presenter == nil || presenter.viewIfLoaded.window == nil) {
++    finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
 +    return;
 +  }
 +
-+  [presenter presentViewController:alert animated:YES completion:nil];
-+  // UIKit does not invoke completion if it refuses presentation. Do not leave callers waiting indefinitely.
-+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++  [presenter presentViewController:alert animated:YES completion:^{
 +    if (alert.presentingViewController == nil || alert.viewIfLoaded.window == nil) {
-+      if (alert.presentingViewController != nil) [alert dismissViewControllerAnimated:NO completion:nil];
 +      finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
 +    }
-+  });
++  }];
++  // UIKit does not call the presentation completion when it rejects the request.
++  if (alert.presentingViewController == nil) finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
 +}
 +
 +RCT_EXPORT_METHOD(show:(NSString *)title
@@ -120,7 +126,7 @@ index 0000000..90be88c
 +        finish(nil, @(index), weakAlert.textFields.firstObject.text ?: @"");
 +      }]];
 +    }];
-+    [self presentPrompt:alert deadline:[NSDate timeIntervalSinceReferenceDate] + 3 finish:finish];
++    [self presentPrompt:alert finish:finish];
 +  });
 +}
 +@end
