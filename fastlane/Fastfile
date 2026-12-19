@@ -25,10 +25,15 @@ def app_store_state_readable(state)
 end
 
 require 'securerandom'
+require 'open3'
+require 'tmpdir'
+require 'uri'
+require 'json'
 
 default_platform(:ios)
 PROJECT_ROOT = File.expand_path("..", __dir__)
 SHARED_BUILD_NUMBER_MAX = 2_100_000_000
+ANDROID_UPLOAD_SHA256 = '92A7FFEF3234A7DC867130643AF0336D08E1972DFD324BD8E0AA47A9F5E6C759'.freeze
 project_root = PROJECT_ROOT
 
 module AndroidHelpers
@@ -113,6 +118,46 @@ module AndroidHelpers
     signer = apksigner_path
     UI.user_error!("apksigner not found in Android build-tools") if signer.nil? || signer.empty?
     Actions.sh("#{signer} sign --ks #{keystore_path} --ks-pass=pass:#{keystore_password} #{apk_path}")
+  end
+
+  def checked_command!(env, *command)
+    output, _error, status = Open3.capture3(env, *command)
+    UI.user_error!("Android signing command failed: #{File.basename(command.first)}") unless status.success?
+    output
+  end
+
+  # Build first without signing credentials; fetch and decrypt only for signing.
+  def sign_with_private_upload_key!(apk_path, credentials)
+    uri = URI.parse(credentials.fetch('GIT_URL'))
+    UI.user_error!('GIT_URL must be an HTTPS URL without embedded credentials') unless uri.scheme == 'https' && uri.host && !uri.userinfo
+    signer = File.join(ENV.fetch('ANDROID_HOME'), 'build-tools', '36.0.0', 'apksigner')
+    UI.user_error!('Android build-tools 36.0.0 apksigner is missing') unless File.executable?(signer)
+
+    Dir.mktmpdir('bluewallet-upload-signing-') do |dir|
+      repo = File.join(dir, 'assets')
+      askpass = File.join(dir, 'askpass')
+      File.write(askpass, "#!/bin/sh\ncase \"$1\" in *Username*) printf '%s\\n' x-access-token ;; *Password*) printf '%s\\n' \"$BW_SIGNING_TOKEN\" ;; *) exit 1 ;; esac\n")
+      File.chmod(0o700, askpass)
+      checked_command!({ 'GIT_ASKPASS' => askpass, 'GIT_TERMINAL_PROMPT' => '0', 'BW_SIGNING_TOKEN' => credentials.fetch('GIT_ACCESS_TOKEN') },
+                       'git', 'clone', '--depth', '1', '--', uri.to_s, repo)
+      manifest = JSON.parse(File.read(File.join(repo, 'android', 'signing-manifest.json')))
+      fingerprint = manifest.fetch('sha256').to_s.delete(':').upcase
+      key_alias = manifest.fetch('keyAlias').to_s
+      UI.user_error!('Android upload signing manifest does not match the approved certificate') unless manifest['applicationId'] == 'io.bluewallet.bluewallet' && fingerprint == ANDROID_UPLOAD_SHA256 && !key_alias.empty?
+      keystore = File.join(dir, 'upload.jks')
+      checked_command!({ 'BW_DECRYPT_PASSWORD' => credentials.fetch('ANDROID_SIGNING_DECRYPTION_PASSWORD') },
+                       'openssl', 'enc', '-d', '-aes-256-cbc', '-pbkdf2', '-iter', '600000', '-in', File.join(repo, 'android', 'bluewallet-upload.jks.enc'), '-out', keystore, '-pass', 'env:BW_DECRYPT_PASSWORD')
+      File.chmod(0o600, keystore)
+      password_env = { 'BW_UPLOAD_PASSWORD' => credentials.fetch('ANDROID_UPLOAD_KEYSTORE_PASSWORD') }
+      cert = checked_command!(password_env, 'keytool', '-list', '-v', '-keystore', keystore, '-storepass:env', 'BW_UPLOAD_PASSWORD', '-alias', key_alias)
+      actual = cert[/SHA256:\s*([0-9a-f:]+)/i, 1].to_s.delete(':').upcase
+      UI.user_error!('Android upload keystore certificate does not match the approved certificate') unless actual == ANDROID_UPLOAD_SHA256
+      checked_command!(password_env, signer, 'sign', '--ks', keystore, '--ks-key-alias', key_alias, '--ks-pass', 'env:BW_UPLOAD_PASSWORD', '--key-pass', 'env:BW_UPLOAD_PASSWORD', apk_path)
+      verification = checked_command!({}, signer, 'verify', '--verbose', '--print-certs', apk_path)
+      signers = verification[/^Number of signers:\s*(\d+)/, 1].to_i
+      certificates = verification.scan(/^(?:Signer #\d+|V\d+(?:\.\d+)? Signer):? certificate SHA-256 digest:\s*([0-9a-f:]+)/i).flatten.map { |value| value.delete(':').upcase }
+      UI.user_error!('Signed APK certificate verification failed') unless signers == 1 && !certificates.empty? && certificates.all? { |value| value == ANDROID_UPLOAD_SHA256 }
+    end
   end
 
   def write_github_output(hash)
@@ -205,7 +250,7 @@ before_all do |lane, options|
     next
   end
 
-  skip_auth_lanes = ['register_devices_from_txt', 'setup_provisioning_profiles', 'update_apple_signing_assets', 'build_app_lane', 'build_catalyst_app_lane', 'install_pods', 'clear_derived_data_lane']
+  skip_auth_lanes = ['register_devices_from_txt', 'setup_provisioning_profiles', 'update_apple_signing_assets', 'build_app_lane', 'build_catalyst_app_lane', 'install_pods', 'clear_derived_data_lane', 'build_release_apk']
   lane_name = lane.to_s
   should_skip_auth = skip_auth_lanes.any? { |skip_lane| lane_name == skip_lane || lane_name.end_with?(" #{skip_lane}") }
   
@@ -278,11 +323,9 @@ platform :android do
       UI.user_error!("Shared build number exceeds Android's #{SHARED_BUILD_NUMBER_MAX} limit") if build_number.to_i > SHARED_BUILD_NUMBER_MAX
       ENV['BUILD_NUMBER'] = build_number
 
-      AndroidHelpers.ensure_temp_credentials!(auto: options[:auto_credentials])
-      AndroidHelpers.require_env!(%w[KEYSTORE_FILE_HEX KEYSTORE_PASSWORD])
-
-      keystore_paths = AndroidHelpers.keystore_paths
-      AndroidHelpers.write_keystore_from_hex!(ENV['KEYSTORE_FILE_HEX'], keystore_paths)
+      credential_names = %w[GIT_URL GIT_ACCESS_TOKEN ANDROID_SIGNING_DECRYPTION_PASSWORD ANDROID_UPLOAD_KEYSTORE_PASSWORD]
+      AndroidHelpers.require_env!(credential_names)
+      credentials = credential_names.to_h { |name| [name, ENV.delete(name)] }
 
       build_gradle_path = File.join('android', 'app', 'build.gradle')
       version_name = AndroidHelpers.version_name_and_update_code!(build_gradle_path, build_number)
@@ -295,10 +338,8 @@ platform :android do
       signed_apk_path = AndroidHelpers.finalize_apk!(apk_paths)
 
       UI.message("Signing APK with apksigner...")
-      AndroidHelpers.sign_apk!(signed_apk_path, keystore_paths[:file], ENV['KEYSTORE_PASSWORD'])
-      UI.success("APK signed successfully: #{signed_apk_path}")
-
-      FileUtils.rm_f(keystore_paths[:file])
+      AndroidHelpers.sign_with_private_upload_key!(signed_apk_path, credentials)
+      UI.success("APK signed and verified successfully: #{signed_apk_path}")
 
       apk_absolute_path = File.expand_path(signed_apk_path)
       ENV['APK_OUTPUT_PATH'] = apk_absolute_path
