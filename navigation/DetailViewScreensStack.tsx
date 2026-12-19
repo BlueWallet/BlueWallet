@@ -243,7 +243,7 @@ const DetailViewStackScreensStack = () => {
   const RightBarButtons = useMemo(
     () =>
       isWideLayout ? (
-        <AddWalletButton onPress={navigateToAddWallet} />
+        <SettingsButton onPress={navigateToSettings} onManageWalletPress={navigateToManageWallets} />
       ) : (
         <>
           <AddWalletButton onPress={navigateToAddWallet} />
