@@ -1,9 +1,6 @@
-import { Psbt } from 'bitcoinjs-lib';
-import type { NavigationProp } from '@react-navigation/native';
-import type { RootParamList } from './RootParamList';
-import { CreateTransactionTarget, CreateTransactionUtxo, TWallet, Utxo } from '../class/wallets/types';
+import { CreateTransactionTarget, CreateTransactionUtxo, Utxo } from '../class/wallets/types';
 import { BitcoinUnit, Chain } from '../models/bitcoinUnits';
-import { DetailViewStackParamList, ScanQRCodeParamList } from './DetailViewStackParamList';
+import { DetailViewStackParamList } from './DetailViewStackParamList';
 import { IFee } from '../screen/send/SendDetails';
 import { NetworkTransactionFeeType } from '../models/networkTransactionFees';
 
@@ -32,7 +29,6 @@ export type SendDetailsParams = {
   frozenBalance?: number;
   amountUnit?: BitcoinUnit;
   address?: string;
-  onBarScanned?: string;
   walletID: string;
   launchedBy?: string;
   utxos?: CreateTransactionUtxo[] | null;
@@ -47,19 +43,10 @@ export type SendDetailsParams = {
   };
 };
 
-export type TNavigation = {
-  pop: () => void;
-  navigate: NavigationProp<RootParamList>['navigate'];
-};
-
-export type TNavigationWrapper = {
-  navigation: TNavigation;
-};
-
 export type SelectWalletParams = {
   chainType?: Chain;
-  onWalletSelect?: (wallet: TWallet, navigationWrapper: TNavigationWrapper) => void;
-  availableWallets?: TWallet[];
+  availableWalletIDs?: string[];
+  paymentRequest?: { bitcoin: string; lndInvoice: string };
   noWalletExplanationText?: string;
   onChainRequireSend?: boolean;
   selectedWalletID?: string; // scroll to this wallet
@@ -104,23 +91,22 @@ export type SendDetailsStackParamList = {
     payjoinUrl?: string | null;
     payjoinAddress?: string;
     payjoinDisableOutputSubstitution?: boolean;
-    psbt: Psbt;
+    psbtBase64: string;
   };
   PsbtWithHardwareWallet: {
     memo?: string;
     walletID?: string;
     launchedBy?: string;
-    psbt?: Psbt;
+    psbtBase64?: string;
     txhex?: string;
     deepLinkPSBT?: string;
-    onBarScanned?: string;
   };
   PsbtRaw: {
     psbtBase64: string;
   };
   CreateTransaction: {
     memo?: string;
-    psbt?: Psbt;
+    psbtBase64?: string;
     txhex?: string;
     tx: string;
     fee: number;
@@ -141,7 +127,6 @@ export type SendDetailsStackParamList = {
     psbtBase64: string;
     walletID: string;
     isShowOpenScanner: boolean;
-    onBarScanned?: string;
   };
   Success: SuccessParams;
   SelectWallet: SelectWalletParams;
@@ -152,5 +137,4 @@ export type SendDetailsStackParamList = {
     hasUtxos?: boolean;
   };
   PaymentCodeList: DetailViewStackParamList['PaymentCodeList'];
-  ScanQRCode: ScanQRCodeParamList;
 };

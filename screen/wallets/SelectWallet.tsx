@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { useNavigation, useNavigationState, useRoute, RouteProp, StackActions } from '@react-navigation/native';
+import { useNavigation, useNavigationState, useRoute, RouteProp, StackActions, CommonActions } from '@react-navigation/native';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import BlueText from '../../components/BlueText';
@@ -10,7 +10,7 @@ import { Chain } from '../../models/bitcoinUnits';
 import { useStorage } from '../../hooks/context/useStorage';
 import WalletsCarousel, { CarouselListRefType } from '../../components/WalletsCarousel';
 import { TWallet } from '../../class/wallets/types';
-import { pop } from '../../NavigationService';
+import DeeplinkSchemaMatch from '../../class/deeplink-schema-match';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RootParamList } from '../../navigation/RootParamList';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
@@ -23,8 +23,8 @@ const SelectWallet: React.FC = () => {
   const route = useRoute<RouteProps>();
   const {
     chainType,
-    onWalletSelect,
-    availableWallets,
+    availableWalletIDs,
+    paymentRequest,
     noWalletExplanationText,
     onChainRequireSend = false,
     selectedWalletID,
@@ -35,7 +35,7 @@ const SelectWallet: React.FC = () => {
   const { colors } = useTheme();
   const isModal = useNavigationState(state => state.routes.length > 1);
   const walletsCarousel = useRef<CarouselListRefType>(null);
-  const previousRouteName = useNavigationState(state => state.routes[state.routes.length - 2]?.name);
+  const previousRouteName = useNavigationState(state => state.routes[state.index - 1]?.name);
   const [filteredWallets, setFilteredWallets] = useState<TWallet[]>([]);
 
   const stylesHook = StyleSheet.create({
@@ -45,8 +45,11 @@ const SelectWallet: React.FC = () => {
   });
 
   const filterWallets = useCallback(() => {
-    if (availableWallets && availableWallets.length > 0) {
-      return availableWallets;
+    if (availableWalletIDs) {
+      return availableWalletIDs.flatMap(id => {
+        const wallet = wallets.find(item => item.getID() === id);
+        return wallet ? [wallet] : [];
+      });
     }
 
     if (!onChainRequireSend && chainType === Chain.ONCHAIN) {
@@ -58,7 +61,7 @@ const SelectWallet: React.FC = () => {
     }
 
     return wallets.filter(item => item.allowSend());
-  }, [availableWallets, chainType, onChainRequireSend, wallets]);
+  }, [availableWalletIDs, chainType, onChainRequireSend, wallets]);
 
   // Initialize filtered wallets and handle loading state
   useEffect(() => {
@@ -106,10 +109,18 @@ const SelectWallet: React.FC = () => {
 
   const onPress = (item: TWallet) => {
     triggerHapticFeedback(HapticFeedbackTypes.Selection);
-    if (onWalletSelect) {
-      onWalletSelect(item, { navigation: { pop, navigate: navigation.navigate } });
-    } else {
-      navigation.dispatch(StackActions.popTo(previousRouteName, { walletID: item.getID() }, { merge: true }));
+    if (paymentRequest) {
+      const [name, params] = DeeplinkSchemaMatch.isBothBitcoinAndLightningOnWalletSelect(item, paymentRequest);
+      if (navigation.canGoBack()) {
+        navigation.goBack();
+        navigation.dispatch(CommonActions.navigate(name, params));
+      } else {
+        navigation.dispatch(StackActions.replace(name, params));
+      }
+    } else if (previousRouteName) {
+      const walletID = item.getID();
+      const result = previousRouteName === 'WalletTransactions' ? { refillWalletID: walletID } : { walletID };
+      navigation.dispatch(StackActions.popTo(previousRouteName, result, { merge: true }));
     }
   };
 

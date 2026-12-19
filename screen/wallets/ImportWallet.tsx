@@ -39,6 +39,7 @@ const ImportWallet = () => {
     end: label.length,
   });
   const importTextRef = useRef(label);
+  const importWasBBQR = useRef(route.params?.importWasBBQR ?? false);
   const selectionRef = useRef({ start: label.length, end: label.length });
   const speedBackdoorTapCountRef = useRef(0);
   const inputRef = useRef<TextInput>(null);
@@ -72,6 +73,7 @@ const ImportWallet = () => {
   });
 
   const commitImportText = useCallback((text: string, cursor?: number) => {
+    if (text !== importTextRef.current) importWasBBQR.current = false;
     importTextRef.current = text;
     setImportText(text);
     if (cursor !== undefined) {
@@ -142,7 +144,7 @@ const ImportWallet = () => {
   );
 
   const importMnemonic = useCallback(
-    async (text: string) => {
+    async (text: string, isBBQR = false) => {
       if (clearClipboardMenuState) {
         try {
           if (await Clipboard.hasString()) {
@@ -159,6 +161,7 @@ const ImportWallet = () => {
         importText: text,
         askPassphrase: askPassphraseMenuState,
         searchAccounts: searchAccountsMenuState,
+        importWasBBQR: isBBQR,
       });
     },
 
@@ -166,28 +169,22 @@ const ImportWallet = () => {
   );
 
   const handleImport = useCallback(() => {
+    const isBBQR = importWasBBQR.current;
     const textToImport = onBlur();
     if (textToImport.trim().length === 0) {
       return;
     }
-    importMnemonic(textToImport);
+    importMnemonic(textToImport, isBBQR);
   }, [importMnemonic, onBlur]);
 
   const onBarScanned = useCallback(
-    (value: string) => {
+    (value: string, isBBQR = false) => {
       commitImportText(value, value.length);
-      setTimeout(() => importMnemonic(value), 500);
+      importWasBBQR.current = isBBQR;
+      setTimeout(() => importMnemonic(value, isBBQR), 500);
     },
     [commitImportText, importMnemonic],
   );
-
-  useEffect(() => {
-    const data = route.params?.onBarScanned;
-    if (data) {
-      onBarScanned(data);
-      navigation.setParams({ onBarScanned: undefined });
-    }
-  }, [route.name, onBarScanned, route.params?.onBarScanned, navigation]);
 
   const speedBackdoorTap = () => {
     speedBackdoorTapCountRef.current += 1;

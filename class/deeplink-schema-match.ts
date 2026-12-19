@@ -13,7 +13,7 @@ import loc from '../loc';
 import { getCompatibleShortcutWallets } from '../navigation/linking';
 import type { TWallet } from './wallets/types';
 import type { RootParamList } from '../navigation/RootParamList';
-import type { TNavigationWrapper } from '../navigation/SendDetailsStackParamList';
+import type { SelectWalletParams } from '../navigation/SendDetailsStackParamList';
 
 type TCompletionHandlerParams = { [K in keyof RootParamList]-?: [K, RootParamList[K]] }[keyof RootParamList];
 type TContext = {
@@ -24,7 +24,7 @@ type TContext = {
   preferredWalletID?: string;
 };
 
-type TBothBitcoinAndLightning = { bitcoin: string; lndInvoice: string } | undefined;
+type TBothBitcoinAndLightning = SelectWalletParams['paymentRequest'];
 
 class DeeplinkSchemaMatch {
   static hasSchema(schemaString: string): boolean {
@@ -47,7 +47,11 @@ class DeeplinkSchemaMatch {
    * @param event {{url: string}} URL deeplink as passed to app, e.g. `bitcoin:bc1qh6tf004ty7z7un2v5ntu4mkf630545gvhs45u7?amount=666&label=Yo`
    * @param completionHandler {function} Callback that returns [string, params: object]
    */
-  static navigationRouteFor(event: { url: string }, completionHandler: (args: TCompletionHandlerParams) => void, context: TContext) {
+  static navigationRouteFor(
+    event: { url: string; isBBQR?: boolean },
+    completionHandler: (args: TCompletionHandlerParams) => void,
+    context: TContext,
+  ) {
     if (event.url === null) {
       return;
     }
@@ -151,15 +155,7 @@ class DeeplinkSchemaMatch {
       console.log(e);
     }
     if (isBothBitcoinAndLightning) {
-      completionHandler([
-        'SelectWallet',
-        {
-          onWalletSelect: (wallet: TWallet, { navigation }: TNavigationWrapper) => {
-            navigation.pop(); // close select wallet screen
-            navigation.navigate(...DeeplinkSchemaMatch.isBothBitcoinAndLightningOnWalletSelect(wallet, isBothBitcoinAndLightning));
-          },
-        },
-      ]);
+      completionHandler(['SelectWallet', { paymentRequest: isBothBitcoinAndLightning }]);
     } else if (DeeplinkSchemaMatch.isBitcoinAddress(event.url)) {
       const walletID = DeeplinkSchemaMatch.pickWalletID(context, Chain.ONCHAIN);
       if (!walletID) return;
@@ -258,6 +254,7 @@ class DeeplinkSchemaMatch {
           params: {
             triggerImport: true,
             label: event.url,
+            ...(event.isBBQR ? { importWasBBQR: true } : {}),
           },
         },
       ]);
@@ -348,7 +345,7 @@ class DeeplinkSchemaMatch {
     return filePath.toLowerCase().endsWith('.bwcosigner');
   }
 
-  static isBothBitcoinAndLightningOnWalletSelect(wallet: TWallet, uri: NonNullable<TBothBitcoinAndLightning>): TCompletionHandlerParams {
+  static isBothBitcoinAndLightningOnWalletSelect(wallet: TWallet, uri: NonNullable<TBothBitcoinAndLightning>) {
     if (wallet.chain === Chain.ONCHAIN) {
       return [
         'SendDetailsRoot',
@@ -361,7 +358,7 @@ class DeeplinkSchemaMatch {
             walletID: wallet.getID(),
           },
         },
-      ];
+      ] as const;
     } else {
       return [
         'ScanLNDInvoiceRoot',
@@ -372,7 +369,7 @@ class DeeplinkSchemaMatch {
             walletID: wallet.getID(),
           },
         },
-      ];
+      ] as const;
     }
   }
 

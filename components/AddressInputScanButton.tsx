@@ -9,11 +9,11 @@ import { useTheme } from './themes';
 import { detectQRCodeInImage } from 'react-native-camera-kit-no-google';
 import { CommonToolTipActions } from '../typings/CommonToolTipActions';
 import { useSettings } from '../hooks/context/useSettings';
-import { scanQrHelper } from '../helpers/scan-qr.ts';
+import { useScanQRCode } from '../hooks/useScanQRCode';
 
 interface AddressInputScanButtonProps {
   isLoading?: boolean;
-  onChangeText: (text: string) => void;
+  onChangeText: (text: string, isBBQR?: boolean) => void;
   onPasteFromClipboard?: (text: string) => void;
   type?: 'default' | 'link' | 'compact';
   testID?: string;
@@ -28,6 +28,7 @@ export const AddressInputScanButton = ({
   testID = 'BlueAddressInputScanQrButton',
   beforePress,
 }: AddressInputScanButtonProps) => {
+  const scanQRCode = useScanQRCode();
   const { colors } = useTheme();
   const { isClipboardGetContentEnabled } = useSettings();
 
@@ -45,8 +46,9 @@ export const AddressInputScanButton = ({
       await beforePress();
     }
     Keyboard.dismiss();
-    scanQrHelper().then(onChangeText);
-  }, [beforePress, onChangeText]);
+    const result = await scanQRCode({ showFileImportButton: true });
+    if (result.status === 'scanned') onChangeText(result.data, result.isBBQR);
+  }, [beforePress, onChangeText, scanQRCode]);
 
   const actions = useMemo(() => {
     const availableActions = [
