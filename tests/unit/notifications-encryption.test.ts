@@ -210,7 +210,7 @@ describe('push encryption key registration', () => {
     await registerToken();
 
     assert.strictEqual(posted('/getTokenConfiguration').length, 0);
-    assert.deepStrictEqual(Object.keys(posted('/setTokenConfiguration')[0]).sort(), ['app_version', 'lang', 'os', 'token']);
+    assert.deepStrictEqual(Object.keys(posted('/setTokenConfiguration')[0]).sort(), ['app_version', 'lang', 'level_all', 'os', 'token']);
   });
 
   it('keeps "hide details" on the device when pushes are encrypted, and on the server when they are not', async () => {
@@ -262,7 +262,8 @@ describe('push encryption key registration', () => {
     walletAddresses.mockReturnValue(Array.from({ length: 1200 }, (_, i) => `bc1q${i}`));
 
     await registerToken();
-    assert.strictEqual(posted('/majorTomToGroundControl').length, 0, 'the first token ever has nothing to move');
+    assert.strictEqual(posted('/majorTomToGroundControl').length, 3, 'a token the server has not seen gets everything');
+    calls = [];
 
     const token = await registerToken();
     const subscriptions = posted('/majorTomToGroundControl');

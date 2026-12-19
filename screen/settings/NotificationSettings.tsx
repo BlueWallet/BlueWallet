@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View, Pressable, AppState, Text } from 'react-native';
+import { StyleSheet, TextInput, View, Pressable, AppState, Text } from 'react-native';
 import {
   getPushToken,
   getStoredNotifications,
   isNotificationsEnabled,
   setLevels,
+  resubscribeAllWallets,
   tryToObtainPermissions,
   cleanUserOptOutFlag,
   checkPermissions,
@@ -12,6 +13,10 @@ import {
   enqueueTestPushNotification,
   setRedactNotifications,
   isNotificationsRedacted,
+  getDefaultUri,
+  getGroundControlURI,
+  isGroundControlUriValid,
+  setGroundControlURI,
   NOTIFICATIONS_NO_AND_DONT_ASK_FLAG,
 } from '../../blue_modules/notifications';
 import presentAlert from '../../components/Alert';
@@ -35,6 +40,7 @@ const NotificationSettings: React.FC = () => {
   const [isNotificationsEnabledState, setNotificationsEnabledState] = useState<boolean | undefined>(undefined);
   const [isRedactedState, setRedactedState] = useState(false);
 
+  const [URI, setURI] = useState('');
   const [tokenInfo, setTokenInfo] = useState('<empty>');
   const [tapCount, setTapCount] = useState(0);
   const { colors } = useTheme();
@@ -84,6 +90,8 @@ const NotificationSettings: React.FC = () => {
           const permissionsGranted = await tryToObtainPermissions();
           if (permissionsGranted) {
             await setLevels(true);
+            // nothing was submitted while notifications were off: not the wallets added since, not a server chosen since
+            await resubscribeAllWallets();
             await AsyncStorage.removeItem(NOTIFICATIONS_NO_AND_DONT_ASK_FLAG);
           } else {
             showNotificationPermissionAlert();
@@ -97,7 +105,8 @@ const NotificationSettings: React.FC = () => {
       } catch (error) {
         console.error(error);
         presentAlert({ message: (error as Error).message });
-        setNotificationsEnabledState(false);
+        // the server may have been told to send before the failure: the switch shows what it will do
+        setNotificationsEnabledState(await isNotificationsEnabled());
       }
     },
     [showNotificationPermissionAlert, setNotificationsEnabledState],
@@ -143,6 +152,9 @@ const NotificationSettings: React.FC = () => {
           setRedactedState(await isNotificationsRedacted());
         }
 
+        const savedURI = await getGroundControlURI();
+        setURI(savedURI === getDefaultUri() ? '' : savedURI);
+
         setTokenInfo(
           'token: ' +
             JSON.stringify(await getPushToken()) +
@@ -186,6 +198,23 @@ const NotificationSettings: React.FC = () => {
       setIsLoading(false);
     }
   }, []);
+
+  const saveURI = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      if (URI.trim() && !(await isGroundControlUriValid(URI.trim().replace(/\/+$/, '')))) {
+        presentAlert({ message: loc.settings.not_a_valid_uri });
+        return;
+      }
+      await setGroundControlURI(URI);
+      presentAlert({ message: loc.settings.saved });
+    } catch (error) {
+      console.error('Error saving GroundControl URI:', error);
+      presentAlert({ message: (error as Error).message });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [URI]);
 
   return (
     <SettingsScrollView>
@@ -240,6 +269,33 @@ const NotificationSettings: React.FC = () => {
       )}
 
       <SettingsSection>
+        <View style={settingsCardContent}>
+          <SettingsFootnote>{loc.settings.groundcontrol_explanation}</SettingsFootnote>
+          <BlueSpacing20 />
+          <TextInput
+            testID="GroundControlURIInput"
+            placeholder={getDefaultUri()}
+            value={URI}
+            onChangeText={setURI}
+            numberOfLines={1}
+            style={[
+              styles.uri,
+              { borderColor: colors.formBorder, backgroundColor: colors.inputBackgroundColor, color: colors.foregroundColor },
+            ]}
+            placeholderTextColor={colors.alternativeTextColor}
+            editable={!isLoading}
+            textContentType="URL"
+            keyboardType="url"
+            autoCapitalize="none"
+            autoCorrect={false}
+            underlineColorAndroid="transparent"
+          />
+          <BlueSpacing20 />
+          <Button testID="GroundControlURISave" onPress={saveURI} title={loc.settings.save} disabled={isLoading} />
+        </View>
+      </SettingsSection>
+
+      <SettingsSection>
         <SettingsListItem title={loc.settings.privacy_system_settings} onPress={onSystemSettings} chevron bottomDivider={false} />
       </SettingsSection>
     </SettingsScrollView>
@@ -252,5 +308,11 @@ const styles = StyleSheet.create({
   centered: {
     textAlign: 'center',
     marginVertical: 4,
+  },
+  uri: {
+    borderWidth: 1,
+    borderRadius: 4,
+    minHeight: 44,
+    paddingHorizontal: 8,
   },
 });
