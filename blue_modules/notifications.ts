@@ -23,7 +23,8 @@ const PUSH_ENCRYPTED = 'PUSH_ENCRYPTED';
 const RESUBSCRIBE_CHUNK_SIZE = 500;
 const ANDROID_NOTIFICATION_CHANNEL_ID = 'channel_01';
 export const NOTIFICATIONS_NO_AND_DONT_ASK_FLAG = 'NOTIFICATIONS_NO_AND_DONT_ASK_FLAG';
-const baseURI = groundControlUri;
+const GROUNDCONTROL_BASE_URI = 'GROUNDCONTROL_BASE_URI';
+let baseURI = groundControlUri;
 let notificationSubscriptions: EmitterSubscription[] = [];
 let onProcessNotificationsHandler: undefined | (() => Promise<boolean>);
 let walletAddressesProvider: undefined | (() => string[]);
@@ -269,6 +270,51 @@ export const tryToObtainPermissions = async (): Promise<boolean> => {
   }
 };
 
+/** The server keeps the addresses of a token, but sends it nothing. */
+const silencePushToken = (pushToken: TPushToken) =>
+  postTokenSetting(pushToken, { level_all: false }).catch(error =>
+    console.warn('Failed to turn notifications off for the previous token:', error),
+  );
+
+export const getDefaultUri = () => groundControlUri;
+
+/** The server in use: the user's own if they set one. */
+export const getGroundControlURI = async (): Promise<string> => {
+  baseURI = (await AsyncStorage.getItem(GROUNDCONTROL_BASE_URI)) || groundControlUri;
+  return baseURI;
+};
+
+export const isGroundControlUriValid = async (uri: string): Promise<boolean> => {
+  try {
+    const response = await fetch(`${uri}/ping`, { headers: _getHeaders() });
+    const json = await response.json();
+    return !!json.description;
+  } catch (_) {
+    return false;
+  }
+};
+
+/**
+ * Moves notifications to another GroundControl server; an empty uri means the default one.
+ * The server we leave is told to stop and the token is forgotten: for the new server it is a token it has not seen, and
+ * gets the encryption key and the addresses of all wallets. If it does not take them, every launch tries again.
+ */
+export const setGroundControlURI = async (uri: string): Promise<void> => {
+  const next = uri.trim().replace(/\/+$/, '') || groundControlUri;
+  if (next === (await getGroundControlURI())) return;
+
+  const pushToken = await getPushToken();
+  if (pushToken?.token) await silencePushToken(pushToken);
+  baseURI = next;
+  await AsyncStorage.setItem(GROUNDCONTROL_BASE_URI, next);
+  await AsyncStorage.multiRemove([PUSH_TOKEN, PUSH_ENCRYPTED]);
+  lastPostedToken = null;
+
+  // addresses are not submitted for one who opted out: turning notifications on does it
+  if ((await AsyncStorage.getItem(NOTIFICATIONS_NO_AND_DONT_ASK_FLAG)) === 'true') return;
+  if (pushToken?.token) await applyPushToken(pushToken);
+};
+
 export const enqueueTestPushNotification = async (): Promise<void> => {
   const pushToken = await getPushToken();
   if (!pushToken?.token || !pushToken?.os) {
@@ -308,6 +354,7 @@ export const majorTomToGroundControl = async (addresses: string[], hashes: strin
   });
 
   try {
+    await getGroundControlURI();
     const noAndDontAskFlag = await AsyncStorage.getItem(NOTIFICATIONS_NO_AND_DONT_ASK_FLAG);
     if (noAndDontAskFlag === 'true') {
       console.warn('User has opted out of notifications.');
@@ -549,6 +596,8 @@ const postTokenConfig = async () => {
     const key = await getEncryptionKey();
     const encrypted = await isPushEncrypted();
     const enc = key ? { enc: { v: 1, ...key }, ...(encrypted ? { redacted: false } : {}) } : {};
+    // the token in use may have been told to keep quiet when delivery moved away from it
+    const optedOut = (await AsyncStorage.getItem(NOTIFICATIONS_NO_AND_DONT_ASK_FLAG)) === 'true';
 
     const response = await fetch(`${baseURI}/setTokenConfiguration`, {
       method: 'POST',
@@ -558,6 +607,7 @@ const postTokenConfig = async () => {
         os: pushToken.os,
         lang,
         app_version: appVersion,
+        ...(optedOut ? {} : { level_all: true }),
         ...enc,
       }),
     });
@@ -661,6 +711,33 @@ export const resubscribeAllWallets = async (): Promise<void> => {
   }
 };
 
+/**
+ * The token the system says is ours. One the server has not heard of from us gets the
+ * configuration and the addresses of all wallets. If the server does not take them, the stored token goes back to
+ * what it was and the next launch tries again.
+ */
+const applyPushToken = async (token: TPushToken): Promise<void> => {
+  const previous = await getPushToken().catch(() => null);
+  if (previous?.token === token.token) {
+    // Only post token configuration once per launch (fixes issue #2255)
+    // This prevents excessive calls to GroundControl's setTokenConfiguration endpoint
+    if (lastPostedToken?.token !== token.token) {
+      lastPostedToken = token;
+      await postTokenConfig();
+    }
+    return;
+  }
+  await _setPushToken(token);
+  try {
+    await postTokenConfig();
+    await resubscribeAllWallets();
+    lastPostedToken = token;
+  } catch (error) {
+    await (previous ? _setPushToken(previous) : AsyncStorage.removeItem(PUSH_TOKEN));
+    throw error;
+  }
+};
+
 const _setPushToken = async (token: TPushToken) => {
   try {
     return await AsyncStorage.setItem(PUSH_TOKEN, JSON.stringify(token));
@@ -698,18 +775,7 @@ const configureNotifications = async (onProcessNotifications?: () => Promise<boo
           if (__DEV__) {
             console.log('configureNotifications: Token received:', token);
           }
-          const previousToken = await getPushToken().catch(() => null);
-          await _setPushToken(token);
-          // Only post token configuration if token has changed (fixes issue #2255)
-          // This prevents excessive calls to GroundControl's setTokenConfiguration endpoint
-          const tokenChanged = !lastPostedToken || lastPostedToken.token !== token.token;
-          if (tokenChanged) {
-            lastPostedToken = token;
-            await postTokenConfig().catch(error => console.error('Failed to post token configuration:', error));
-          }
-          if (previousToken?.token && previousToken.token !== token.token) {
-            await resubscribeAllWallets().catch(error => console.error('Failed to resubscribe wallets:', error));
-          }
+          await applyPushToken(token).catch(error => console.error('Failed to post token configuration:', error));
           settlePendingRegistration(true);
         }),
         Notifications.events().registerRemoteNotificationsRegistrationFailed(error => {
@@ -930,6 +996,7 @@ export const initializeNotifications = async (onProcessNotifications?: () => Pro
   }
 
   try {
+    await getGroundControlURI();
     const noAndDontAskFlag = await AsyncStorage.getItem(NOTIFICATIONS_NO_AND_DONT_ASK_FLAG);
     console.log('initializeNotifications: No ask flag status:', noAndDontAskFlag);
 
