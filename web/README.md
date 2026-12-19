@@ -49,15 +49,15 @@ No other file is touched. The branch is kept merged with `master`.
 You can publish your official BlueWallet for the Web site with this link now,
 under a domain name you choose, such as bw:
 
-https://wallet.pub.site/?get_domain=bw&webapp=github:lif-zone/BlueWallet@web2
+https://wallet.pub.site/get_domain?domain=bw&webapp=github:lif-zone/BlueWallet@web2
 
 Or, once you merge the web2 branch to your repository:
 
-https://wallet.pub.site/?get_domain=bw&webapp=github:BlueWallet/BlueWallet@web2
+https://wallet.pub.site/get_domain?domain=bw&webapp=github:BlueWallet/BlueWallet@web2
 
 Or, once you merge the web2 branch to your master:
 
-https://wallet.pub.site/?get_domain=bw&webapp=github:BlueWallet/BlueWallet
+https://wallet.pub.site/get_domain?domain=bw&webapp=github:BlueWallet/BlueWallet
 
 The domain you register is available on all participating nodes: bw.pub.site,
 bw.bright.life, bw.site.center, bw.lif.net and many others.
