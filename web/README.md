@@ -11,7 +11,7 @@ Live demo: https://bluewallet-btc.pub.site
 ```
 git clone -b web2 https://github.com/lif-zone/BlueWallet
 cd BlueWallet
-npx lif-serve -p 3000
+npx lif-serve
 ```
 
 Then open http://localhost:3000 in Chrome. The first load takes a minute or
