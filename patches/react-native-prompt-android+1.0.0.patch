@@ -1,8 +1,8 @@
 diff --git a/node_modules/react-native-prompt-android/index.js b/node_modules/react-native-prompt-android/index.js
-index c35c997..567074a 100644
+index c35c997..3182291 100644
 --- a/node_modules/react-native-prompt-android/index.js
 +++ b/node_modules/react-native-prompt-android/index.js
-@@ -1,5 +1,14 @@
+@@ -1,5 +1,22 @@
 -import { Alert } from 'react-native';
 +import { NativeModules } from 'react-native';
  
@@ -17,15 +17,23 @@ index c35c997..567074a 100644
 +        message || '',
 +        buttons.map(({ text, style }) => ({ ...(text != null && { text }), style: style || 'default' })),
 +        { type: options.type || 'plain-text', defaultValue: options.defaultValue || '', keyboardType: options.keyboardType || 'default' },
-+        (index, value) => buttons[index]?.onPress?.(value),
++        (error, index, value) => {
++            if (error) {
++                if (options.onError) options.onError(new Error(error));
++                else if (buttons.find(button => button.style === 'cancel')?.onPress) buttons.find(button => button.style === 'cancel').onPress();
++                else console.error(error);
++                return;
++            }
++            buttons[index]?.onPress?.(value);
++        },
 +    );
  }
 diff --git a/node_modules/react-native-prompt-android/ios/PromptNative.mm b/node_modules/react-native-prompt-android/ios/PromptNative.mm
 new file mode 100644
-index 0000000..a9cd029
+index 0000000..90be88c
 --- /dev/null
 +++ b/node_modules/react-native-prompt-android/ios/PromptNative.mm
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,90 @@
 +#import <React/RCTBridgeModule.h>
 +#import <React/RCTConvert.h>
 +#import <React/RCTUtils.h>
@@ -39,6 +47,48 @@ index 0000000..a9cd029
 +
 ++ (BOOL)requiresMainQueueSetup { return NO; }
 +
++- (void)presentPrompt:(UIAlertController *)alert
++             deadline:(NSTimeInterval)deadline
++               finish:(void (^)(NSString *, NSNumber *, NSString *))finish
++{
++  UIViewController *presenter = RCTKeyWindow().rootViewController;
++  BOOL transitioning = NO;
++  while (presenter != nil) {
++    if (presenter.isBeingDismissed || presenter.isBeingPresented || presenter.transitionCoordinator != nil) {
++      transitioning = YES;
++      break;
++    }
++    UIViewController *next = presenter.presentedViewController;
++    if (next == nil && [presenter isKindOfClass:[UINavigationController class]]) {
++      next = ((UINavigationController *)presenter).visibleViewController;
++    } else if (next == nil && [presenter isKindOfClass:[UITabBarController class]]) {
++      next = ((UITabBarController *)presenter).selectedViewController;
++    }
++    if (next == nil || next == presenter) break;
++    presenter = next;
++  }
++
++  if (transitioning || presenter.viewIfLoaded.window == nil) {
++    if ([NSDate timeIntervalSinceReferenceDate] >= deadline) {
++      finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
++      return;
++    }
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++      [self presentPrompt:alert deadline:deadline finish:finish];
++    });
++    return;
++  }
++
++  [presenter presentViewController:alert animated:YES completion:nil];
++  // UIKit does not invoke completion if it refuses presentation. Do not leave callers waiting indefinitely.
++  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
++    if (alert.presentingViewController == nil || alert.viewIfLoaded.window == nil) {
++      if (alert.presentingViewController != nil) [alert dismissViewControllerAnimated:NO completion:nil];
++      finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
++    }
++  });
++}
++
 +RCT_EXPORT_METHOD(show:(NSString *)title
 +                  message:(NSString *)message
 +                  buttons:(NSArray<NSDictionary *> *)buttons
@@ -46,23 +96,18 @@ index 0000000..a9cd029
 +                  callback:(RCTResponseSenderBlock)callback)
 +{
 +  dispatch_async(dispatch_get_main_queue(), ^{
-+    UIViewController *presenter = RCTKeyWindow().rootViewController;
-+    while (presenter != nil) {
-+      UIViewController *next = presenter.presentedViewController;
-+      if (next == nil && [presenter isKindOfClass:[UINavigationController class]]) {
-+        next = ((UINavigationController *)presenter).visibleViewController;
-+      } else if (next == nil && [presenter isKindOfClass:[UITabBarController class]]) {
-+        next = ((UITabBarController *)presenter).selectedViewController;
-+      }
-+      if (next == nil || next == presenter || next.isBeingDismissed) break;
-+      presenter = next;
-+    }
-+
++    __block BOOL completed = NO;
++    void (^finish)(NSString *, NSNumber *, NSString *) = ^(NSString *error, NSNumber *index, NSString *value) {
++      if (completed) return;
++      completed = YES;
++      callback(@[error ?: (id)[NSNull null], index ?: (id)[NSNull null], value ?: (id)[NSNull null]]);
++    };
 +    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
 +    NSString *type = options[@"type"];
 +    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
 +      field.text = options[@"defaultValue"];
 +      field.secureTextEntry = [type isEqualToString:@"secure-text"];
++      if (field.secureTextEntry) field.placeholder = RCTUIKitLocalizedString(@"Password");
 +      field.keyboardType = [RCTConvert UIKeyboardType:options[@"keyboardType"]];
 +    }];
 +    __weak UIAlertController *weakAlert = alert;
@@ -72,10 +117,10 @@ index 0000000..a9cd029
 +        ([style isEqualToString:@"destructive"] ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault);
 +      NSString *buttonTitle = button[@"text"] ?: RCTUIKitLocalizedString(actionStyle == UIAlertActionStyleCancel ? @"Cancel" : @"OK");
 +      [alert addAction:[UIAlertAction actionWithTitle:buttonTitle style:actionStyle handler:^(__unused UIAlertAction *action) {
-+        callback(@[@(index), weakAlert.textFields.firstObject.text ?: @""]);
++        finish(nil, @(index), weakAlert.textFields.firstObject.text ?: @"");
 +      }]];
 +    }];
-+    [presenter presentViewController:alert animated:YES completion:nil];
++    [self presentPrompt:alert deadline:[NSDate timeIntervalSinceReferenceDate] + 3 finish:finish];
 +  });
 +}
 +@end
