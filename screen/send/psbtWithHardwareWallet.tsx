@@ -98,8 +98,7 @@ const PsbtWithHardwareWallet = () => {
         }
       } catch (Err) {
         console.log('error in _combinePSBT():', Err);
-        const message = Err instanceof Error ? Err.message : typeof Err === 'string' ? Err : 'Unknown error';
-        presentAlert({ message });
+        presentAlert({ message: WatchOnlyWallet.combineErrorMessage(Err, psbt) });
       }
     },
     [_combinePSBT, launchedBy, navigation, psbt],
@@ -127,8 +126,7 @@ const PsbtWithHardwareWallet = () => {
         }
       } catch (Err) {
         console.log('error in wallet.combinePsbt():', Err);
-        const message = Err instanceof Error ? Err.message : typeof Err === 'string' ? Err : 'Unknown error';
-        presentAlert({ message });
+        presentAlert({ message: WatchOnlyWallet.combineErrorMessage(Err, routeParamsPSBT.current) });
       }
     } else if (routeParamsTXHex) {
       setTxHex(routeParamsTXHex);
