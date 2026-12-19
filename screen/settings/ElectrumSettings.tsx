@@ -5,6 +5,7 @@ import DefaultPreference from 'react-native-default-preference';
 
 import * as BlueElectrum from '../../blue_modules/BlueElectrum';
 import { hardcodedPeers, presentResetToDefaultsAlert, suggestedServers } from '../../blue_modules/BlueElectrum';
+import { saveServerIdentity, ServerIdentityError } from '../../blue_modules/electrumServerIdentity';
 import { GROUP_IO_BLUEWALLET } from '../../blue_modules/currency';
 import triggerHapticFeedback, { HapticFeedbackTypes, triggerSelectionHapticFeedback } from '../../blue_modules/hapticFeedback';
 import DeeplinkSchemaMatch from '../../class/deeplink-schema-match';
@@ -249,11 +250,24 @@ const ElectrumSettings: React.FC = () => {
         const serverSslPort = v?.ssl ? v.ssl.toString() : sslPort?.toString() || '';
 
         if (serverHost && (serverPort || serverSslPort)) {
-          const testConnect = await BlueElectrum.testConnection(serverHost, Number(serverPort), Number(serverSslPort));
+          let testConnect;
+          try {
+            testConnect = await BlueElectrum.testConnection(serverHost, Number(serverPort), Number(serverSslPort));
+          } catch (error) {
+            // self-signed certificate we have not seen before: up to the user
+            const change = error instanceof ServerIdentityError && error.change;
+            if (!change) throw error;
+            if (!(await BlueElectrum.confirmElectrumServer(change))) return;
+            await saveServerIdentity(change.host, change.port, change.newPubkey);
+            testConnect = true;
+          }
           if (!testConnect) {
             return presentAlert({
               message: serverHost.endsWith('.onion') ? loc.settings.electrum_error_connect_tor : loc.settings.electrum_error_connect,
             });
+          }
+          if (!serverSslPort && !serverHost.endsWith('.onion')) {
+            if (!(await BlueElectrum.confirmElectrumServer({ host: serverHost, port: Number(serverPort) }))) return;
           }
           await DefaultPreference.setName(GROUP_IO_BLUEWALLET);
 
@@ -546,9 +560,11 @@ const ElectrumSettings: React.FC = () => {
                 </Text>
               </View>
             </View>
-            <Text style={[styles.hostname, stylesHook.hostname]} onPress={checkServer} selectable>
-              {config.host}:{config.port}
-            </Text>
+            {config.host && (
+              <Text style={[styles.hostname, stylesHook.hostname]} onPress={checkServer} selectable>
+                {config.host}:{config.port}
+              </Text>
+            )}
 
             {serverBanner.length > 0 && <Text style={[styles.bannerText, stylesHook.bannerText]}>{serverBanner}</Text>}
           </View>
