@@ -10,11 +10,15 @@
 		001E3379238F94755682A739 /* ThumbnailProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = E745397267AD62B80F3CA6C3 /* ThumbnailProvider.swift */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		17CDA0718F42DB2CE856C872 /* libPods-BlueWallet.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 040819EDF8BD9C50A9C83E24 /* libPods-BlueWallet.a */; };
+		1F772E2E01DF1E479B69818F /* PushEncryption.mm in Sources */ = {isa = PBXBuildFile; fileRef = 013F4CA092D73F5E819C2F02 /* PushEncryption.mm */; };
+		20079F03AE11D9D462FE6543 /* PushCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A750B0EA8B4BBA94B50152 /* PushCrypto.swift */; };
 		2260AE041909AABF7EF28EB6 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2162D22139056EC332C84D92 /* Foundation.framework */; };
+		38A64B3A4582642887C2BA1A /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D97AF7B93C1EDD3C016DBF6 /* NotificationService.swift */; };
 		41AE884ADD8FAD9DD7A98BCA /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8C01F4E95E959405C8F36ACC /* ShareExtension.appex */; platformFilter = maccatalyst; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4CED5056AB4E79C4F5189D18 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FCDD5A68672EE86FD38C5C7 /* ShareViewController.swift */; };
 		577A0069C98D178A050CC84F /* QuickLookThumbnail.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 29920A93BCBA9DB4E82EE92D /* QuickLookThumbnail.appex */; platformFilter = ios; };
 		5A5F0B31C17BC5D403C83596 /* QuickLookThumbnailing.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 41506AE5039335113D1905FF /* QuickLookThumbnailing.framework */; };
+		64669A68E3ED3ADCE8C1D3CA /* NotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D97AF7B93C1EDD3C016DBF6 /* NotificationService.swift */; };
 		6D2A6464258BA92D0092292B /* Stickers.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6D2A6463258BA92D0092292B /* Stickers.xcassets */; };
 		6D2A6468258BA92D0092292B /* Stickers.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6D2A6461258BA92C0092292B /* Stickers.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		6DD4109D266CADF10087DE03 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6D333B3A252FE1A3004D72DF /* WidgetKit.framework */; };
@@ -41,6 +45,7 @@
 		764B49B1420D4AEB8109BF62 /* libsqlite3.0.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 7B468CC34D5B41F3950078EF /* libsqlite3.0.tbd */; };
 		782F075B5DD048449E2DECE9 /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = B9D9B3A7B2CB4255876B67AF /* libz.tbd */; };
 		84E05A842721191B001A0D3A /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = 84E05A832721191B001A0D3A /* Settings.bundle */; };
+		8E845CCD49371F168C623788 /* PushEncryption.swift in Sources */ = {isa = PBXBuildFile; fileRef = 642DB313E641E9FE874D72C9 /* PushEncryption.swift */; };
 		B32900000000000000000001 /* PreviewViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B32900000000000000000003 /* PreviewViewController.swift */; };
 		B32900000000000000000002 /* QuickLookPreview.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B32900000000000000000005 /* QuickLookPreview.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B32900000000000000000010 /* QuickLook.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B32900000000000000000011 /* QuickLook.framework */; };
@@ -119,6 +124,11 @@
 		B4F0A4A22FA1BC0000AAAA01 /* WidgetHelper.mm in Sources */ = {isa = PBXBuildFile; fileRef = B4F0A4A12FA1BC0000AAAA00 /* WidgetHelper.mm */; };
 		B4F0A4A42FA1BC0000AAAA03 /* EventEmitter.mm in Sources */ = {isa = PBXBuildFile; fileRef = B4F0A4A32FA1BC0000AAAA02 /* EventEmitter.mm */; };
 		B4F0A4C22FA1BC2700BBBB02 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4F0A4C12FA1BC2700BBBB01 /* SceneDelegate.swift */; };
+		C69F52280E1764AF7A5D9D0F /* PushCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A750B0EA8B4BBA94B50152 /* PushCrypto.swift */; };
+		CF42293BA8DE767FD16C8F58 /* NotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5F93C046B43500474EB0808C /* NotificationService.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DA37C85A0A92FACE4C7E4810 /* PushCryptoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29B3B19D1DC7D18E1068EADF /* PushCryptoTests.swift */; };
+		E556DA3FE882D713DD647E82 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2162D22139056EC332C84D92 /* Foundation.framework */; };
+		EAD983FF155EC2554B47744A /* PushCrypto.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4A750B0EA8B4BBA94B50152 /* PushCrypto.swift */; };
 		C978A716948AB7DEC5B6F677 /* (null) in Frameworks */ = {isa = PBXBuildFile; };
 		F106AA234C086C6B795EE267 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2162D22139056EC332C84D92 /* Foundation.framework */; };
 		F7A1B2C3D4E5F60718293A4D /* ScriptDescription.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A1B2C3D4E5F60718293A4E /* ScriptDescription.swift */; };
@@ -145,6 +155,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 6DD4109B266CADF10087DE03;
 			remoteInfo = WidgetsExtension;
+		};
+		7C3B7F845A6918B98076BA4C /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 83CBB9F71A601CBA00E9B192 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 1178B3944A74A08ED9292EDE;
+			remoteInfo = NotificationService;
 		};
 		B32900000000000000000007 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -181,6 +198,7 @@
 				6DD410A7266CADF40087DE03 /* WidgetsExtension.appex in Embed Foundation Extensions */,
 				577A0069C98D178A050CC84F /* QuickLookThumbnail.appex in Embed Foundation Extensions */,
 				41AE884ADD8FAD9DD7A98BCA /* ShareExtension.appex in Embed Foundation Extensions */,
+				CF42293BA8DE767FD16C8F58 /* NotificationService.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -189,17 +207,21 @@
 
 /* Begin PBXFileReference section */
 		00E356F11AD99517003FC87E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		013F4CA092D73F5E819C2F02 /* PushEncryption.mm */ = {isa = PBXFileReference; includeInIndex = 1; path = PushEncryption.mm; sourceTree = "<group>"; };
 		040819EDF8BD9C50A9C83E24 /* libPods-BlueWallet.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-BlueWallet.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07F961A680F5B00A75B9A /* BlueWallet.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BlueWallet.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = BlueWallet/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = BlueWallet/Info.plist; sourceTree = "<group>"; };
+		16E47D977A9757FAC3EBC4BA /* NotificationService.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = NotificationService.entitlements; sourceTree = "<group>"; };
 		1AE7FA8B4A18928E917F42D1 /* Pods-BlueWallet.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-BlueWallet.debug.xcconfig"; path = "Target Support Files/Pods-BlueWallet/Pods-BlueWallet.debug.xcconfig"; sourceTree = "<group>"; };
 		1DD63E4B5C8344BB9880C9EC /* libReactNativePermissions.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = libReactNativePermissions.a; sourceTree = "<group>"; };
 		2162D22139056EC332C84D92 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		253243E162CE4822BF3A3B7D /* libRNRandomBytes-tvOS.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = "libRNRandomBytes-tvOS.a"; sourceTree = "<group>"; };
 		2654894D4DE44A4C8F71773D /* CoreData.framework */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = wrapper.framework; name = CoreData.framework; path = System/Library/Frameworks/CoreData.framework; sourceTree = SDKROOT; };
 		29920A93BCBA9DB4E82EE92D /* QuickLookThumbnail.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QuickLookThumbnail.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		29B3B19D1DC7D18E1068EADF /* PushCryptoTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PushCryptoTests.swift; sourceTree = "<group>"; };
 		2D16E6891FA4F8E400B85C8A /* libReact.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; path = libReact.a; sourceTree = BUILT_PRODUCTS_DIR; };
+		2D97AF7B93C1EDD3C016DBF6 /* NotificationService.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = NotificationService.swift; sourceTree = "<group>"; };
 		3271B0AA236E2E0700DA766F /* NotificationCenter.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = NotificationCenter.framework; path = System/Library/Frameworks/NotificationCenter.framework; sourceTree = SDKROOT; };
 		32C7944323B8879D00BE2AFA /* BlueWalletRelease.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = BlueWalletRelease.entitlements; path = BlueWallet/BlueWalletRelease.entitlements; sourceTree = "<group>"; };
 		32F0A2502310B0910095C559 /* BlueWallet.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = BlueWallet.entitlements; path = BlueWallet/BlueWallet.entitlements; sourceTree = "<group>"; };
@@ -207,6 +229,8 @@
 		41506AE5039335113D1905FF /* QuickLookThumbnailing.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuickLookThumbnailing.framework; path = System/Library/Frameworks/QuickLookThumbnailing.framework; sourceTree = SDKROOT; };
 		4F12F501B686459183E0BE0D /* libRNVectorIcons.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = libRNVectorIcons.a; sourceTree = "<group>"; };
 		57019CDAE87B27F6F6D28C4A /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		5F93C046B43500474EB0808C /* NotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = NotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		642DB313E641E9FE874D72C9 /* PushEncryption.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PushEncryption.swift; sourceTree = "<group>"; };
 		6A65D81712444D37BA152B06 /* libRNRandomBytes.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = libRNRandomBytes.a; sourceTree = "<group>"; };
 		6D2A6461258BA92C0092292B /* Stickers.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Stickers.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		6D2A6463258BA92D0092292B /* Stickers.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Stickers.xcassets; sourceTree = "<group>"; };
@@ -247,6 +271,7 @@
 		94565BFC6A0C4235B3EC7B01 /* libRNSVG.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = libRNSVG.a; sourceTree = "<group>"; };
 		95208B2A05884A76B5BB99C0 /* libRCTGoogleAnalyticsBridge.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = libRCTGoogleAnalyticsBridge.a; sourceTree = "<group>"; };
 		9CEC041A2EA5D070E60CAC2B /* ShareExtension.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
+		9DCF51B60955DD1C17F9CF6B /* NativePushEncryptionSpec.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = NativePushEncryptionSpec.h; sourceTree = "<group>"; };
 		9DF4E6C040764E4BA1ACC1EB /* libTcpSockets.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = libTcpSockets.a; sourceTree = "<group>"; };
 		9F1F51A83D044F3BB26A35FC /* libRNSVG-tvOS.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = "libRNSVG-tvOS.a"; sourceTree = "<group>"; };
 		A7C4B1FDAD264618BAF8C335 /* libRNCWebView.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = libRNCWebView.a; sourceTree = "<group>"; };
@@ -304,10 +329,12 @@
 		B4F0A4A52FA1BC0000AAAA05 /* NativeEventEmitterSpec.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = NativeEventEmitterSpec.h; sourceTree = "<group>"; };
 		B4F0A4C12FA1BC2700BBBB01 /* SceneDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = BlueWallet/SceneDelegate.swift; sourceTree = "<group>"; };
 		B642AFB13483418CAB6FF25E /* libRCTQRCodeLocalImage.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = libRCTQRCodeLocalImage.a; sourceTree = "<group>"; };
+		B6F3DE5BC09C96070708CE8C /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B9D9B3A7B2CB4255876B67AF /* libz.tbd */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libz.tbd; path = usr/lib/libz.tbd; sourceTree = SDKROOT; };
 		BBA99996E6FA4B49ACE0BEFA /* libRNRate.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = libRNRate.a; sourceTree = "<group>"; };
 		C58672D81CDB13371ADD8679 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		CD746B955C55410793BB72C0 /* libRNGestureHandler.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = libRNGestureHandler.a; sourceTree = "<group>"; };
+		E4A750B0EA8B4BBA94B50152 /* PushCrypto.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PushCrypto.swift; sourceTree = "<group>"; };
 		E6B44173A8854B6D85D7F933 /* libRNVectorIcons-tvOS.a */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = archive.ar; path = "libRNVectorIcons-tvOS.a"; sourceTree = "<group>"; };
 		E745397267AD62B80F3CA6C3 /* ThumbnailProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ThumbnailProvider.swift; sourceTree = "<group>"; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
@@ -354,6 +381,14 @@
 			files = (
 				6DD4109E266CADF10087DE03 /* SwiftUI.framework in Frameworks */,
 				6DD4109D266CADF10087DE03 /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8831F1561500E43868440E48 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E556DA3FE882D713DD647E82 /* Foundation.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -437,6 +472,17 @@
 				41506AE5039335113D1905FF /* QuickLookThumbnailing.framework */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		408FD738D0699AB9E561114D /* NotificationService */ = {
+			isa = PBXGroup;
+			children = (
+				2D97AF7B93C1EDD3C016DBF6 /* NotificationService.swift */,
+				B6F3DE5BC09C96070708CE8C /* Info.plist */,
+				16E47D977A9757FAC3EBC4BA /* NotificationService.entitlements */,
+			);
+			name = NotificationService;
+			path = NotificationService;
 			sourceTree = "<group>";
 		};
 		4B0CACE36C3348E1BCEA92C8 /* Resources */ = {
@@ -562,6 +608,8 @@
 				DBE02524057AE76C1508FC5C /* QuickLookThumbnail */,
 				9BD01E6020485CF9A6430EA4 /* ShareExtension */,
 				B4C100072F10000100C0DE07 /* ShareExtensionTests */,
+				9DCF51B60955DD1C17F9CF6B /* NativePushEncryptionSpec.h */,
+				408FD738D0699AB9E561114D /* NotificationService */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -578,6 +626,7 @@
 				29920A93BCBA9DB4E82EE92D /* QuickLookThumbnail.appex */,
 				8C01F4E95E959405C8F36ACC /* ShareExtension.appex */,
 				B4C100062F10000100C0DE06 /* ShareExtensionTests.xctest */,
+				5F93C046B43500474EB0808C /* NotificationService.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -666,6 +715,7 @@
 				6DEB4BFA254FBA0E00E9F9AA /* Placeholders.swift */,
 				B44033BE2BCC32F800162242 /* BitcoinUnit.swift */,
 				B44033C32BCC332400162242 /* Balance.swift */,
+				E4A750B0EA8B4BBA94B50152 /* PushCrypto.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -691,6 +741,8 @@
 				B4B3EF1F2D6CFF6C003270A0 /* SegmentedControlBridge.m */,
 				B4B1A4612BFA73110072E3BB /* WidgetHelper.swift */,
 				B4F0A4A12FA1BC0000AAAA00 /* WidgetHelper.mm */,
+				642DB313E641E9FE874D72C9 /* PushEncryption.swift */,
+				013F4CA092D73F5E819C2F02 /* PushEncryption.mm */,
 			);
 			path = Components;
 			sourceTree = "<group>";
@@ -707,6 +759,7 @@
 			isa = PBXGroup;
 			children = (
 				B4C100032F10000100C0DE03 /* SharedImageStoreTests.swift */,
+				29B3B19D1DC7D18E1068EADF /* PushCryptoTests.swift */,
 			);
 			path = ShareExtensionTests;
 			sourceTree = "<group>";
@@ -732,6 +785,23 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		1178B3944A74A08ED9292EDE /* NotificationService */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 25420C43F3DDFE632697281D /* Build configuration list for PBXNativeTarget "NotificationService" */;
+			buildPhases = (
+				CACA6DE82FC9693F7E6223EB /* Sources */,
+				8831F1561500E43868440E48 /* Frameworks */,
+				8BAD2E8CBE00D8B9B229FE16 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NotificationService;
+			productName = NotificationService;
+			productReference = 5F93C046B43500474EB0808C /* NotificationService.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		13B07F861A680F5B00A75B9A /* BlueWallet */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 13B07F931A680F5B00A75B9A /* Build configuration list for PBXNativeTarget "BlueWallet" */;
@@ -756,6 +826,7 @@
 				6DD410A6266CADF40087DE03 /* PBXTargetDependency */,
 				F7A1B2C3D4E5F60718293A4C /* PBXTargetDependency */,
 				95A06AFDECADB81018BACF5C /* PBXTargetDependency */,
+				0F0E090A45259F5A725A157E /* PBXTargetDependency */,
 			);
 			name = BlueWallet;
 			productName = "Hello World";
@@ -942,6 +1013,7 @@
 				965FB16588C226F99A95FF1D /* QuickLookThumbnail */,
 				A40B5C3350021E37983BCFEF /* ShareExtension */,
 				B4C1000B2F10000100C0DE0B /* ShareExtensionTests */,
+				1178B3944A74A08ED9292EDE /* NotificationService */,
 			);
 		};
 /* End PBXProject section */
@@ -978,6 +1050,13 @@
 				B44034112BCC40A400162242 /* fiatUnits.json in Resources */,
 				B4742E9B2CCDBE8300380EEE /* Localizable.xcstrings in Resources */,
 				6DD410B7266CAF5C0087DE03 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8BAD2E8CBE00D8B9B229FE16 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1202,6 +1281,9 @@
 				B44033BF2BCC32F800162242 /* BitcoinUnit.swift in Sources */,
 				B48630DD2CCEE7AC00A8425C /* PriceWidgetEntry.swift in Sources */,
 				B44033F92BCC379200162242 /* WidgetDataStore.swift in Sources */,
+				EAD983FF155EC2554B47744A /* PushCrypto.swift in Sources */,
+				8E845CCD49371F168C623788 /* PushEncryption.swift in Sources */,
+				1F772E2E01DF1E479B69818F /* PushEncryption.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1283,12 +1365,30 @@
 			files = (
 				B4C100042F10000100C0DE04 /* SharedImageStore.swift in Sources */,
 				B4C100052F10000100C0DE05 /* SharedImageStoreTests.swift in Sources */,
+				C69F52280E1764AF7A5D9D0F /* PushCrypto.swift in Sources */,
+				DA37C85A0A92FACE4C7E4810 /* PushCryptoTests.swift in Sources */,
+				38A64B3A4582642887C2BA1A /* NotificationService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CACA6DE82FC9693F7E6223EB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				64669A68E3ED3ADCE8C1D3CA /* NotificationService.swift in Sources */,
+				20079F03AE11D9D462FE6543 /* PushCrypto.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		0F0E090A45259F5A725A157E /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = 1178B3944A74A08ED9292EDE /* NotificationService */;
+			targetProxy = 7C3B7F845A6918B98076BA4C /* PBXContainerItemProxy */;
+		};
 		6D2A6467258BA92D0092292B /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			platformFilter = ios;
@@ -1510,6 +1610,33 @@
 				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
+		};
+		18F4260DCF572E7793B1306C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = NotificationService/NotificationService.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Distribution";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1903279999;
+				DEVELOPMENT_TEAM = "";
+				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = A7W54YZ4WU;
+				INFOPLIST_FILE = NotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.6;
+				MARKETING_VERSION = 8.0.5;
+				PRODUCT_BUNDLE_IDENTIFIER = io.bluewallet.bluewallet.NotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "match AppStore io.bluewallet.bluewallet.NotificationService";
+				REACT_NATIVE_PATH = "$(SRCROOT)/../node_modules/react-native";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
 		};
 		6D2A6469258BA92D0092292B /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -2043,6 +2170,32 @@
 			};
 			name = Release;
 		};
+		C23FD10F1AE3BB9734EEB5ED /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = NotificationService/NotificationService.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1903279999;
+				DEVELOPMENT_TEAM = "";
+				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = A7W54YZ4WU;
+				INFOPLIST_FILE = NotificationService/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.6;
+				MARKETING_VERSION = 8.0.5;
+				PRODUCT_BUNDLE_IDENTIFIER = io.bluewallet.bluewallet.NotificationService;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				"PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]" = "match Development io.bluewallet.bluewallet.NotificationService";
+				REACT_NATIVE_PATH = "$(SRCROOT)/../node_modules/react-native";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		C54447D6B42C7C2F433B30B6 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -2088,6 +2241,15 @@
 			buildConfigurations = (
 				13B07F941A680F5B00A75B9A /* Debug */,
 				13B07F951A680F5B00A75B9A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		25420C43F3DDFE632697281D /* Build configuration list for PBXNativeTarget "NotificationService" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				18F4260DCF572E7793B1306C /* Release */,
+				C23FD10F1AE3BB9734EEB5ED /* Debug */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
