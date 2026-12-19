@@ -27,6 +27,7 @@ interface TransactionsNavigationHeaderProps {
   unit: BitcoinUnit;
   headerOverlayHeight: number;
   onWalletUnitChange: (unit: BitcoinUnit) => void;
+  onWalletLabelBottomChange?: (bottom: number) => void;
   onManageFundsPressed?: (id?: string) => void;
   onWalletBalanceVisibilityChange?: (shouldHideBalance: boolean) => void;
   unitSwitching?: boolean;
@@ -36,6 +37,7 @@ const TransactionsNavigationHeader: React.FC<TransactionsNavigationHeaderProps> 
   wallet,
   headerOverlayHeight,
   onWalletUnitChange,
+  onWalletLabelBottomChange,
   onManageFundsPressed,
   onWalletBalanceVisibilityChange,
   unit = BitcoinUnit.BTC,
@@ -189,7 +191,15 @@ const TransactionsNavigationHeader: React.FC<TransactionsNavigationHeaderProps> 
     >
       <LinearGradient colors={WalletGradient.gradientsFor(wallet.type)} style={StyleSheet.absoluteFill} pointerEvents="none" />
       <View style={styles.contentContainer}>
-        <Text testID="WalletLabel" numberOfLines={1} style={[styles.walletLabel, { writingDirection: direction }]}>
+        <Text
+          testID="WalletLabel"
+          numberOfLines={1}
+          style={[styles.walletLabel, { writingDirection: direction }]}
+          onLayout={event => {
+            const { y, height } = event.nativeEvent.layout;
+            onWalletLabelBottomChange?.(y + height);
+          }}
+        >
           {wallet.getLabel()}
         </Text>
         <View style={styles.balanceSection}>
