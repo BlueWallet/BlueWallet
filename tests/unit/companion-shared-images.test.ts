@@ -1,8 +1,9 @@
 import { act, renderHook } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import { AppState, AppStateStatus, Linking } from 'react-native';
 import RNFS from 'react-native-fs';
 import { readQRCodeFromImageFile, showFilePickerAndReadFile } from '../../blue_modules/fs';
 import DeeplinkSchemaMatch from '../../class/deeplink-schema-match';
+import { getDeliveredNotifications, getStoredNotifications, initializeNotifications } from '../../blue_modules/notifications';
 import presentAlert from '../../components/Alert';
 import useCompanionListeners from '../../hooks/useCompanionListeners';
 import { setNativeOpenFileHandler } from '../../hooks/useMenuActions';
@@ -11,11 +12,14 @@ import type { OpenURLEvent } from '../../helpers/sharedImage';
 
 let mockSharedImageHandler: (event: OpenURLEvent) => Promise<void>;
 const mockStorage = {
-  wallets: [],
+  wallets: [] as { getID: () => string }[],
   walletsInitialized: true,
   setSharedCosigner: jest.fn(),
   isStorageEncrypted: async () => false,
 };
+
+const mockUpdateClipboard = { onLeaveForeground: jest.fn(), onEnterForeground: jest.fn(), onNotificationOpened: jest.fn() };
+const mockNavigate = jest.fn();
 
 jest.mock('../../hooks/context/useStorage', () => ({
   useStorage: () => mockStorage,
@@ -24,14 +28,14 @@ jest.mock('../../hooks/context/useSettings', () => ({
   useSettings: () => ({ isClipboardGetContentEnabled: false }),
 }));
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: jest.fn() }),
+  useNavigation: () => ({ navigate: mockNavigate }),
 }));
 jest.mock('../../NavigationService', () => ({
   navigationRef: { navigate: jest.fn() },
   getCurrentWalletID: jest.fn(() => 'current-wallet'),
 }));
-jest.mock('../../blue_modules/arkade-background', () => ({}));
-jest.mock('../../blue_modules/currency', () => ({}));
+jest.mock('../../blue_modules/arkade-background', () => ({ reconcileArkBackgroundTaskResults: jest.fn() }));
+jest.mock('../../blue_modules/currency', () => ({ updateExchangeRate: jest.fn() }));
 jest.mock('../../blue_modules/fs', () => ({
   readQRCodeFromImageFile: jest.fn(),
   showFilePickerAndReadFile: jest.fn(),
@@ -46,8 +50,13 @@ jest.mock('../../blue_modules/hapticFeedback', () => ({
 }));
 jest.mock('../../blue_modules/notifications', () => ({
   initializeNotifications: jest.fn(),
+  getStoredNotifications: jest.fn(async () => []),
+  clearStoredNotifications: jest.fn(),
+  getDeliveredNotifications: jest.fn(async () => []),
+  removeAllDeliveredNotifications: jest.fn(),
+  setApplicationIconBadgeNumber: jest.fn(),
 }));
-jest.mock('../../class/wallets/lightning-ark-wallet', () => ({}));
+jest.mock('../../class/wallets/lightning-ark-wallet', () => ({ LightningArkWallet: class {} }));
 jest.mock('../../class/deeplink-schema-match', () => ({
   __esModule: true,
   default: {
@@ -76,7 +85,7 @@ jest.mock('../../hooks/useHandoffListener', () => ({
 }));
 jest.mock('../../hooks/useClipboardDetection', () => ({
   __esModule: true,
-  default: () => ({}),
+  default: () => mockUpdateClipboard,
 }));
 jest.mock('../../hooks/useMenuActions', () => ({
   __esModule: true,
@@ -93,6 +102,9 @@ jest.mock('../../hooks/usePendingSharedImage', () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockStorage.wallets = [];
+  jest.mocked(getStoredNotifications).mockResolvedValue([]);
+  jest.mocked(getDeliveredNotifications).mockResolvedValue([]);
   jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(null);
   jest.mocked(RNFS.unlink).mockResolvedValue(undefined);
   jest.mocked(readQRCodeFromImageFile).mockResolvedValue('bitcoin:address');
@@ -184,4 +196,35 @@ it.each([
   expect(mockStorage.setSharedCosigner.mock.calls).toEqual(isCosigner ? [[data]] : []);
   expect(navigationRef.navigate).not.toHaveBeenCalled();
   expect(DeeplinkSchemaMatch.navigationRouteFor).not.toHaveBeenCalled();
+});
+
+it('skips the clipboard on resume when the native tap already consumed the notification', async () => {
+  mockStorage.wallets = [{ getID: () => 'wallet' }];
+  const appState = AppState as { currentState: AppStateStatus };
+  const originalState = appState.currentState;
+  appState.currentState = 'active';
+  let onAppStateChange!: (state: AppStateStatus) => Promise<void>;
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, listener) => {
+    onAppStateChange = listener as typeof onAppStateChange;
+    return { remove: jest.fn() };
+  });
+  jest
+    .mocked(getStoredNotifications)
+    .mockResolvedValueOnce([{ type: 100, walletID: 'wallet', foreground: false, userInteraction: true, address: '', txid: '', hash: '' }]);
+  renderHook(useCompanionListeners);
+  try {
+    await act(async () => {
+      appState.currentState = 'background';
+      await onAppStateChange('background');
+      await jest.mocked(initializeNotifications).mock.calls[0][0]?.(true);
+      appState.currentState = 'active';
+      await onAppStateChange('active');
+    });
+  } finally {
+    appState.currentState = originalState;
+  }
+
+  expect(mockUpdateClipboard.onNotificationOpened).toHaveBeenCalledTimes(1);
+  expect(mockNavigate).toHaveBeenCalledWith('WalletTransactions', { walletID: 'wallet' });
+  expect(mockUpdateClipboard.onEnterForeground).toHaveBeenCalledWith('background', { skipRead: true });
 });
