@@ -277,7 +277,7 @@
       "react-native-draggable-flatlist": "./web/stubs/react-native-draggable-flatlist.js",
       "react-native-fs": "./web/stubs/react-native-fs.js",
       "react-native-gesture-handler": "./web/stubs/react-native-gesture-handler.js",
-      "react-native-get-random-values": "./web/stubs/react-native-get-random-values.js",
+      "react-native-get-random-values": "npm:lif-kernel/empty",
       "react-native-handoff": "./web/stubs/react-native-handoff.js",
       "react-native-haptic-feedback": "./web/stubs/react-native-haptic-feedback.js",
       "react-native-image-picker": "./web/stubs/react-native-image-picker.js",

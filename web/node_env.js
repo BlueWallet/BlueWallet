@@ -1,15 +1,6 @@
-// node env in browser
-import compat, {setImmediate, clearImmediate} from 'lif-kernel/compat';
-globalThis.global = globalThis;
-import buffer from 'buffer';
+// node env in browser: global, Buffer, process, setImmediate
+import 'lif-kernel/node_env';
 import img_sizes from './img_sizes.json' with {type: 'json'};
-globalThis.Buffer = buffer.Buffer;
-process.env.NODE_BACKEND = 'js';
-process.on = ()=>{};
-process.argv = [''+globalThis.location];
-process.exit = code=>console.warn('process.exit('+(code||0)+')');
-globalThis.setImmediate = setImmediate;
-globalThis.clearImmediate = clearImmediate;
 globalThis.__DEV__ = false;
 // require() inside ES modules (bundler style, not valid in the browser):
 // - modules: registered by web/main.tsx once loaded, by the path used in
