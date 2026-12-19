@@ -185,9 +185,6 @@ class MainApplication : Application(), ReactApplication {
                 // Clear cache directory
                 cacheDir?.let { clearDirectory(it) }
                 
-                // Clear files directory
-                filesDir?.let { clearDirectory(it) }
-                
                 // Clear external cache directory
                 externalCacheDir?.let { clearDirectory(it) }
                 
@@ -197,7 +194,7 @@ class MainApplication : Application(), ReactApplication {
                     .putBoolean("shouldShowCacheClearedAlert", true)
                     .apply()
                 
-                Log.d("MainApplication", "Cache and files cleared on launch")
+                Log.d("MainApplication", "Cache cleared on launch")
             } catch (e: Exception) {
                 Log.e("MainApplication", "Error clearing files", e)
             }
