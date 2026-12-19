@@ -1,0 +1,101 @@
+diff --git a/node_modules/react-native-prompt-android/index.js b/node_modules/react-native-prompt-android/index.js
+index c35c997..567074a 100644
+--- a/node_modules/react-native-prompt-android/index.js
++++ b/node_modules/react-native-prompt-android/index.js
+@@ -1,5 +1,14 @@
+-import { Alert } from 'react-native';
++import { NativeModules } from 'react-native';
+ 
+-export default function prompt(title, message, callbackOrButtons, options) {
+-    Alert.prompt(title, message, callbackOrButtons, options.type, options.defaultValue, options.keyboardType);
++export default function prompt(title, message, callbackOrButtons, options = {}) {
++    const buttons = typeof callbackOrButtons === 'function'
++        ? [{ style: 'cancel' }, { onPress: callbackOrButtons }]
++        : callbackOrButtons || [{}];
++    NativeModules.PromptNative.show(
++        title || '',
++        message || '',
++        buttons.map(({ text, style }) => ({ ...(text != null && { text }), style: style || 'default' })),
++        { type: options.type || 'plain-text', defaultValue: options.defaultValue || '', keyboardType: options.keyboardType || 'default' },
++        (index, value) => buttons[index]?.onPress?.(value),
++    );
+ }
+diff --git a/node_modules/react-native-prompt-android/ios/PromptNative.mm b/node_modules/react-native-prompt-android/ios/PromptNative.mm
+new file mode 100644
+index 0000000..a9cd029
+--- /dev/null
++++ b/node_modules/react-native-prompt-android/ios/PromptNative.mm
+@@ -0,0 +1,53 @@
++#import <React/RCTBridgeModule.h>
++#import <React/RCTConvert.h>
++#import <React/RCTUtils.h>
++#import <UIKit/UIKit.h>
++
++@interface PromptNative : NSObject <RCTBridgeModule>
++@end
++
++@implementation PromptNative
++RCT_EXPORT_MODULE()
++
+++ (BOOL)requiresMainQueueSetup { return NO; }
++
++RCT_EXPORT_METHOD(show:(NSString *)title
++                  message:(NSString *)message
++                  buttons:(NSArray<NSDictionary *> *)buttons
++                  options:(NSDictionary *)options
++                  callback:(RCTResponseSenderBlock)callback)
++{
++  dispatch_async(dispatch_get_main_queue(), ^{
++    UIViewController *presenter = RCTKeyWindow().rootViewController;
++    while (presenter != nil) {
++      UIViewController *next = presenter.presentedViewController;
++      if (next == nil && [presenter isKindOfClass:[UINavigationController class]]) {
++        next = ((UINavigationController *)presenter).visibleViewController;
++      } else if (next == nil && [presenter isKindOfClass:[UITabBarController class]]) {
++        next = ((UITabBarController *)presenter).selectedViewController;
++      }
++      if (next == nil || next == presenter || next.isBeingDismissed) break;
++      presenter = next;
++    }
++
++    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
++    NSString *type = options[@"type"];
++    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
++      field.text = options[@"defaultValue"];
++      field.secureTextEntry = [type isEqualToString:@"secure-text"];
++      field.keyboardType = [RCTConvert UIKeyboardType:options[@"keyboardType"]];
++    }];
++    __weak UIAlertController *weakAlert = alert;
++    [buttons enumerateObjectsUsingBlock:^(NSDictionary *button, NSUInteger index, BOOL *stop) {
++      NSString *style = button[@"style"];
++      UIAlertActionStyle actionStyle = [style isEqualToString:@"cancel"] ? UIAlertActionStyleCancel :
++        ([style isEqualToString:@"destructive"] ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault);
++      NSString *buttonTitle = button[@"text"] ?: RCTUIKitLocalizedString(actionStyle == UIAlertActionStyleCancel ? @"Cancel" : @"OK");
++      [alert addAction:[UIAlertAction actionWithTitle:buttonTitle style:actionStyle handler:^(__unused UIAlertAction *action) {
++        callback(@[@(index), weakAlert.textFields.firstObject.text ?: @""]);
++      }]];
++    }];
++    [presenter presentViewController:alert animated:YES completion:nil];
++  });
++}
++@end
+diff --git a/node_modules/react-native-prompt-android/react-native-prompt-android.podspec b/node_modules/react-native-prompt-android/react-native-prompt-android.podspec
+new file mode 100644
+index 0000000..e34aca3
+--- /dev/null
++++ b/node_modules/react-native-prompt-android/react-native-prompt-android.podspec
+@@ -0,0 +1,14 @@
++require 'json'
++package = JSON.parse(File.read(File.join(__dir__, 'package.json')))
++Pod::Spec.new do |s|
++  s.name = 'react-native-prompt-android'
++  s.version = package['version']
++  s.summary = 'Native prompt for React Native'
++  s.homepage = 'https://github.com/BlueWallet/react-native-prompt-android'
++  s.license = 'MIT'
++  s.author = 'BlueWallet'
++  s.platform = :ios, '15.1'
++  s.source = { :git => 'https://github.com/BlueWallet/react-native-prompt-android.git', :tag => s.version.to_s }
++  s.source_files = 'ios/**/*.{h,m,mm}'
++  s.dependency 'React-Core'
++end

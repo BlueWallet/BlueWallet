@@ -1481,6 +1481,8 @@ PODS:
     - Yoga
   - react-native-notifications (5.2.2):
     - React-Core
+  - react-native-prompt-android (1.0.0):
+    - React-Core
   - react-native-safe-area-context (5.11.1):
     - hermes-engine
     - RCTRequired
@@ -2536,6 +2538,7 @@ DEPENDENCIES:
   - react-native-get-random-values (from `../node_modules/react-native-get-random-values`)
   - react-native-image-picker (from `../node_modules/react-native-image-picker`)
   - react-native-notifications (from `../node_modules/react-native-notifications`)
+  - react-native-prompt-android (from `../node_modules/react-native-prompt-android`)
   - react-native-safe-area-context (from `../node_modules/react-native-safe-area-context`)
   - react-native-secure-key-store (from `../node_modules/react-native-secure-key-store`)
   - react-native-tcp-socket (from `../node_modules/react-native-tcp-socket`)
@@ -2729,6 +2732,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-image-picker"
   react-native-notifications:
     :path: "../node_modules/react-native-notifications"
+  react-native-prompt-android:
+    :path: "../node_modules/react-native-prompt-android"
   react-native-safe-area-context:
     :path: "../node_modules/react-native-safe-area-context"
   react-native-secure-key-store:
@@ -2926,6 +2931,7 @@ SPEC CHECKSUMS:
   react-native-get-random-values: d16467cf726c618e9c7a8c3c39c31faa2244bbba
   react-native-image-picker: 56de6c74b8bb4d3a2572ae4952420d188bdf0beb
   react-native-notifications: e2d3c022d6077de7e420ba5c01b4bd9464f3941d
+  react-native-prompt-android: 266818ff144bfe16724b86cc28d7efd5c7416342
   react-native-safe-area-context: 56700b839169ce88ffcec68c40447916fe512462
   react-native-secure-key-store: eb45b44bdec3f48e9be5cdfca0f49ddf64892ea6
   react-native-tcp-socket: e502f7c50922acc808015ce3fe54bb96fae75bf8

@@ -176,3 +176,13 @@ from e2e tests.
 Added in BlueWallet PR https://github.com/BlueWallet/BlueWallet/pull/8508.
 When bumping `react-native-screens`, rename this patch to the new version
 and re-confirm the hunks still apply (`npx patch-package`).
+
+---
+
+## `react-native-prompt-android+1.0.0.patch`
+
+Adds an iOS and Mac Catalyst native module that presents a UIKit prompt from
+the active view controller instead of React Native's separate alert window,
+so prompts can appear over native-stack modals. Android retains the package's existing path. The module is autolinked through its podspec; run
+`pod install` after applying the patch. Recheck iOS and Catalyst modal presentation,
+secure input and cancellation when upgrading React Native or the prompt package.
