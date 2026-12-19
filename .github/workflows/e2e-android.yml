@@ -156,7 +156,7 @@ jobs:
           adb install -r android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
           adb shell am instrument -w -e notClass io.bluewallet.bluewallet.DetoxTest io.bluewallet.bluewallet.test/androidx.test.runner.AndroidJUnitRunner | tee native-tests.log
           # am instrument exits with 0 when a test fails
-          grep -q "^OK (" native-tests.log
+          grep -q "^OK ([1-9]" native-tests.log
 
     - name: Run tests
       uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
