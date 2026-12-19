@@ -25,7 +25,7 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: catalyst-testflight-${{ inputs.source_sha || github.run_id }}
+  group: catalyst-testflight-${{ github.run_attempt == 1 && (github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || inputs.source_sha) || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -33,6 +33,9 @@ jobs:
     name: Build + Upload
     runs-on: macos-15
     timeout-minutes: 360
+    # Only archives from a verified master release feed the Developer ID workflow.
+    env:
+      BUILD_NOTARIZATION_ARCHIVE: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master' && (inputs.source_sha == '' || inputs.source_sha == github.sha) }}
     steps:
       - name: Validate release attempt
         env:
@@ -43,17 +46,31 @@ jobs:
             exit 1
           fi
 
+      - name: Validate master source
+        if: github.ref == 'refs/heads/master' && inputs.source_sha != '' && inputs.source_sha != github.sha
+        run: |
+          echo '::error::Master releases must build the triggering master commit.'
+          exit 1
+
       - name: Checkout project
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
           ref: ${{ inputs.source_sha || github.sha }}
 
-      - name: Setup Node.js
+      - name: Setup Node.js (cached)
+        if: env.BUILD_NOTARIZATION_ARCHIVE != 'true'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: npm
+
+      - name: Setup Node.js (trusted DMG)
+        if: env.BUILD_NOTARIZATION_ARCHIVE == 'true'
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          package-manager-cache: false
 
       - name: Set npm version
         working-directory: ${{ runner.temp }}
@@ -68,12 +85,17 @@ jobs:
         uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
         with:
           ruby-version: 3.4.13
-          bundler-cache: true
+          bundler-cache: ${{ env.BUILD_NOTARIZATION_ARCHIVE != 'true' }}
+
+      - name: Install Ruby dependencies without cache
+        if: env.BUILD_NOTARIZATION_ARCHIVE == 'true'
+        run: bundle install
 
       - name: Install Node modules
         run: npm ci
 
       - name: Cache CocoaPods
+        if: env.BUILD_NOTARIZATION_ARCHIVE != 'true'
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: |
@@ -132,7 +154,7 @@ jobs:
 
       - name: Build Mac Catalyst archive
         id: build_catalyst
-        timeout-minutes: 180
+        timeout-minutes: 120
         run: bundle exec fastlane ios build_catalyst_app_lane
         env:
           SKIP_APP_STORE_CONNECT_AUTH: '1'
@@ -145,6 +167,23 @@ jobs:
           MATCH_READONLY: 'true'
           KEYCHAIN_NAME: build
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+
+      - name: Package trusted archive for notarization
+        if: env.BUILD_NOTARIZATION_ARCHIVE == 'true'
+        env:
+          ARCHIVE_PATH: ${{ steps.build_catalyst.outputs.catalyst_archive_path }}
+        run: |
+          test -d "$ARCHIVE_PATH"
+          tar -C "$(dirname "$ARCHIVE_PATH")" -czf "$RUNNER_TEMP/catalyst-archive.tar.gz" "$(basename "$ARCHIVE_PATH")"
+
+      - name: Upload trusted archive
+        if: env.BUILD_NOTARIZATION_ARCHIVE == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: catalyst-archive-for-notarization-${{ github.run_attempt }}-${{ steps.build_number.outputs.build_number }}
+          path: ${{ runner.temp }}/catalyst-archive.tar.gz
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Export and upload to TestFlight
         id: upload_testflight
