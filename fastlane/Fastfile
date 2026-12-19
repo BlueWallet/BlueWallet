@@ -5,7 +5,8 @@ def app_identifiers
     "io.bluewallet.bluewallet.Stickers",
     "io.bluewallet.bluewallet.MarketWidget",
     "io.bluewallet.bluewallet.QuickLookPreview",
-    "io.bluewallet.bluewallet.QuickLookThumbnail"
+    "io.bluewallet.bluewallet.QuickLookThumbnail",
+    "io.bluewallet.bluewallet.NotificationService"
   ]
 end
 
@@ -517,7 +518,8 @@ platform :ios do
     group_identifier = "group.io.bluewallet.bluewallet"
     extension_identifiers = [
       "io.bluewallet.bluewallet.QuickLookPreview",
-      "io.bluewallet.bluewallet.ShareExtension"
+      "io.bluewallet.bluewallet.ShareExtension",
+      "io.bluewallet.bluewallet.NotificationService"
     ]
 
     if !UI.interactive? && ENV["FASTLANE_SESSION"].to_s.empty? && ENV["FASTLANE_PASSWORD"].to_s.empty?
@@ -549,7 +551,7 @@ platform :ios do
   rescue => error
     UI.user_error!(
       "Could not synchronize extension App Group capabilities: #{error.message}. " \
-      "Enable #{group_identifier} for QuickLookPreview and ShareExtension in the Apple Developer portal and retry."
+      "Enable #{group_identifier} for QuickLookPreview, ShareExtension and NotificationService in the Apple Developer portal and retry."
     )
   end
 

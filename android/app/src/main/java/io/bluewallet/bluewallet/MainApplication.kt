@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.os.Bundle
 import android.util.Log
 import com.bugsnag.android.Bugsnag
 import com.facebook.react.PackageList
@@ -16,9 +17,14 @@ import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import com.facebook.react.defaults.DefaultReactNativeHost
 import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.react.modules.fresco.FrescoModule
+import com.wix.reactnativenotifications.core.AppLaunchHelper
+import com.wix.reactnativenotifications.core.AppLifecycleFacade
+import com.wix.reactnativenotifications.core.notification.INotificationsApplication
+import com.wix.reactnativenotifications.core.notification.IPushNotification
 import io.bluewallet.bluewallet.components.segmentedcontrol.SegmentedControlPackage
+import io.bluewallet.bluewallet.push.EncryptedPushNotification
 
-class MainApplication : Application(), ReactApplication {
+class MainApplication : Application(), ReactApplication, INotificationsApplication {
 
     private lateinit var sharedPref: SharedPreferences
     private val themeChangeReceiver = ThemeChangeReceiver()
@@ -73,6 +79,7 @@ class MainApplication : Application(), ReactApplication {
                     add(SegmentedControlPackage())
                     add(SettingsPackage())
                     add(MenuActionsPackage())
+                    add(PushEncryptionPackage())
                 }
 
             override fun getUseDeveloperSupport() = BuildConfig.DEBUG
@@ -84,6 +91,9 @@ class MainApplication : Application(), ReactApplication {
     override val reactHost: ReactHost by lazy {
         getDefaultReactHost(applicationContext, reactNativeHost)
     }
+
+    override fun getPushNotification(context: Context, bundle: Bundle, facade: AppLifecycleFacade, defaultAppLaunchHelper: AppLaunchHelper): IPushNotification =
+        EncryptedPushNotification(context, bundle, facade, defaultAppLaunchHelper)
 
     override fun onCreate() {
         super.onCreate()

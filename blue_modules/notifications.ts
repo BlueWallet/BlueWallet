@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { AppState, AppStateStatus, EmitterSubscription, Platform } from 'react-native';
+import { AppState, AppStateStatus, DeviceEventEmitter, EmitterSubscription, Platform } from 'react-native';
 import { getApplicationName, getSystemName, getSystemVersion, getVersion, hasGmsSync, hasHmsSync } from 'react-native-device-info';
 import {
   Notification as RNNotification,
@@ -8,19 +8,32 @@ import {
   Notifications,
 } from 'react-native-notifications';
 import { checkNotifications, PermissionStatus, requestNotifications, RESULTS } from 'react-native-permissions';
+import DefaultPreference from 'react-native-default-preference';
 import type { BoltzReverseSwap } from '@arkade-os/boltz-swap';
 import loc from '../loc';
 import { arkadePaymentPushUri, groundControlUri } from './constants';
 import { fetch } from '../util/fetch';
 import { errorMessage } from '../helpers/errorMessage';
+import { sha256 } from '@noble/hashes/sha256';
+import PushEncryption, { type PushEncryptionKey } from '../codegen/NativePushEncryption';
+import UnifiedPush from '../codegen/NativeUnifiedPush';
+import { uint8ArrayToHex } from './uint8array-extras';
+import { PUSH_REDACTED_KEY, PUSH_STORAGE_GROUP } from './push-templates';
 
 const PUSH_TOKEN = 'PUSH_TOKEN';
 const NOTIFICATIONS_STORAGE = 'NOTIFICATIONS_STORAGE';
+const PUSH_ENCRYPTED = 'PUSH_ENCRYPTED';
+const RESUBSCRIBE_CHUNK_SIZE = 500;
 const ANDROID_NOTIFICATION_CHANNEL_ID = 'channel_01';
 export const NOTIFICATIONS_NO_AND_DONT_ASK_FLAG = 'NOTIFICATIONS_NO_AND_DONT_ASK_FLAG';
-const baseURI = groundControlUri;
+const GROUNDCONTROL_BASE_URI = 'GROUNDCONTROL_BASE_URI';
+const PUSH_DELIVERY = 'PUSH_DELIVERY';
+const UNIFIEDPUSH_ENDPOINT_EVENT = 'UnifiedPushEndpoint';
+let endpointApplied: Promise<void> = Promise.resolve();
+let baseURI = groundControlUri;
 let notificationSubscriptions: EmitterSubscription[] = [];
 let onProcessNotificationsHandler: undefined | (() => Promise<boolean>);
+let walletAddressesProvider: undefined | (() => string[]);
 const handledNotificationKeys = new Set<string>();
 let pendingRegistrationPromise: Promise<boolean> | null = null;
 let pendingRegistrationResolve: ((value: boolean) => void) | null = null;
@@ -29,7 +42,8 @@ let lastPostedToken: TPushToken | null = null;
 
 type TPushToken = {
   token: string;
-  os: 'ios' | 'android';
+  os: 'ios' | 'android' | 'unifiedpush';
+  endpoint?: string;
 };
 
 type TPayload = {
@@ -55,7 +69,7 @@ function deepClone<T>(obj: T): T {
 
 const createPushToken = (deviceToken: string): TPushToken => ({
   token: deviceToken,
-  os: Platform.OS as TPushToken['os'],
+  os: Platform.OS as 'ios' | 'android',
 });
 
 const settlePendingRegistration = (value: boolean) => {
@@ -103,6 +117,8 @@ const getNotificationKey = (payload: Partial<TPayload>, notification?: RNNotific
     txid: payload.txid ?? '',
     address: payload.address ?? '',
     message: payload.message ?? '',
+    // an encrypted push reaches JS when it arrives and again when it is tapped; the tap is not a repeat
+    userInteraction: !!payload.userInteraction,
   });
 };
 
@@ -204,7 +220,8 @@ const handleAppStateChange = async (nextAppState: AppStateStatus) => {
         const newPermissionStatus = await checkNotificationPermissionStatus();
         if (newPermissionStatus !== currentPermissionStatus) {
           currentPermissionStatus = newPermissionStatus;
-          if (newPermissionStatus === 'granted') {
+          // before the wallets are loaded there are no addresses to submit for a token that turns out to be new
+          if (newPermissionStatus === 'granted' && walletAddressesProvider) {
             await initializeNotifications();
           }
         }
@@ -231,7 +248,7 @@ export const cleanUserOptOutFlag = async () => {
 export const tryToObtainPermissions = async (): Promise<boolean> => {
   console.log('tryToObtainPermissions: Starting user-triggered permission request');
 
-  if (!isNotificationsCapable) {
+  if (!isNotificationsCapable && !(await getPushDelivery())) {
     console.log('tryToObtainPermissions: Device not capable');
     return false;
   }
@@ -257,6 +274,61 @@ export const tryToObtainPermissions = async (): Promise<boolean> => {
     console.error('Error requesting notification permissions:', error);
     return false;
   }
+};
+
+/** The server keeps the addresses of a token, but sends it nothing. */
+const silencePushToken = (pushToken: TPushToken) =>
+  postTokenSetting(pushToken, { level_all: false }).catch(error =>
+    console.warn('Failed to turn notifications off for the previous token:', error),
+  );
+
+export const getDefaultUri = () => groundControlUri;
+
+/** The server in use: the user's own if they set one. */
+export const getGroundControlURI = async (): Promise<string> => {
+  baseURI = (await AsyncStorage.getItem(GROUNDCONTROL_BASE_URI)) || groundControlUri;
+  return baseURI;
+};
+
+export const isGroundControlUriValid = async (uri: string): Promise<boolean> => {
+  try {
+    const response = await fetch(`${uri}/ping`, { headers: _getHeaders() });
+    const json = await response.json();
+    return !!json.description;
+  } catch (_) {
+    return false;
+  }
+};
+
+/**
+ * Moves notifications to another GroundControl server; an empty uri means the default one.
+ * The server we leave is told to stop and the token is forgotten: for the new server it is a token it has not seen, and
+ * gets the encryption key and the addresses of all wallets. If it does not take them, every launch tries again.
+ */
+export const setGroundControlURI = async (uri: string): Promise<void> => {
+  const next = uri.trim().replace(/\/+$/, '') || groundControlUri;
+  if (next === (await getGroundControlURI())) return;
+
+  const distributor = await getPushDelivery();
+  if (distributor) {
+    // found out now, while everything still works with the current server
+    const ping = await (await fetch(`${next}/ping`, { headers: _getHeaders() })).json();
+    if (!ping.vapid_public_key) throw new Error(loc.notifications.unifiedpush_not_supported);
+  }
+
+  const pushToken = await getPushToken();
+  if (pushToken?.token) await silencePushToken(pushToken);
+  baseURI = next;
+  await AsyncStorage.setItem(GROUNDCONTROL_BASE_URI, next);
+  // an endpoint accepts pushes only from the server whose VAPID key it was requested with
+  if (distributor) await UnifiedPush?.unregister();
+  await AsyncStorage.multiRemove([PUSH_TOKEN, PUSH_ENCRYPTED]);
+  lastPostedToken = null;
+
+  // addresses are not submitted for one who opted out: turning notifications on does it
+  if ((await AsyncStorage.getItem(NOTIFICATIONS_NO_AND_DONT_ASK_FLAG)) === 'true') return;
+  if (distributor) await setPushDelivery(distributor);
+  else if (pushToken?.token) await applyPushToken(pushToken);
 };
 
 export const enqueueTestPushNotification = async (): Promise<void> => {
@@ -298,6 +370,7 @@ export const majorTomToGroundControl = async (addresses: string[], hashes: strin
   });
 
   try {
+    await getGroundControlURI();
     const noAndDontAskFlag = await AsyncStorage.getItem(NOTIFICATIONS_NO_AND_DONT_ASK_FLAG);
     if (noAndDontAskFlag === 'true') {
       console.warn('User has opted out of notifications.');
@@ -474,6 +547,9 @@ export const setLevels = async (levelAll: boolean) => {
  * @returns {Promise<void>}
  */
 export const setRedactNotifications = async (redacted: boolean) => {
+  // pushes are encrypted and this device builds their text, so the choice stays on the device
+  if (await isPushEncrypted()) return setLocalRedacted(redacted);
+
   const pushToken = await getPushToken();
   if (!pushToken?.token || !pushToken?.os) {
     throw new Error('No push token available');
@@ -488,9 +564,13 @@ export const setRedactNotifications = async (redacted: boolean) => {
   if (!response.ok) {
     throw new Error('Failed to set redact configuration: ' + response.statusText);
   }
+  // kept for the day pushes get encrypted, and only what the server agreed to
+  await setLocalRedacted(redacted);
 };
 
 export const isNotificationsRedacted = async (): Promise<boolean> => {
+  if (await isPushEncrypted()) return isLocalRedacted();
+
   const levels = await getLevels();
   return !!levels?.redacted;
 };
@@ -526,7 +606,16 @@ const postTokenConfig = async () => {
     const appVersion = getSystemName() + ' ' + getSystemVersion() + ';' + getApplicationName() + ' ' + getVersion();
     console.log('postTokenConfig: Posting configuration', { lang, appVersion });
 
-    await fetch(`${baseURI}/setTokenConfiguration`, {
+    // `redacted: false` goes together with the key: only the key holder can turn the content back on,
+    // so this also undoes a `redacted` that somebody else set for our token. not before the server is known
+    // to encrypt, though: one that does not would start showing what the user asked to hide
+    const key = await getEncryptionKey();
+    const encrypted = await isPushEncrypted();
+    const enc = key ? { enc: { v: 1, ...key }, ...(encrypted ? { redacted: false } : {}) } : {};
+    // the token in use may have been told to keep quiet when delivery moved away from it
+    const optedOut = (await AsyncStorage.getItem(NOTIFICATIONS_NO_AND_DONT_ASK_FLAG)) === 'true';
+
+    const response = await fetch(`${baseURI}/setTokenConfiguration`, {
       method: 'POST',
       headers: _getHeaders(),
       body: JSON.stringify({
@@ -534,11 +623,212 @@ const postTokenConfig = async () => {
         os: pushToken.os,
         lang,
         app_version: appVersion,
+        ...(optedOut ? {} : { level_all: true }),
+        ...enc,
+        ...(pushToken.endpoint ? { endpoint: pushToken.endpoint } : {}),
       }),
     });
+
+    if (response.status === 409) {
+      // the server has another key for this token: ours was lost. it cannot be replaced, so until the system
+      // issues a new token we ask for pushes without content rather than get ones we cannot read
+      console.warn('postTokenConfig: encryption key conflict, switching to contentless pushes');
+      await fetch(`${baseURI}/setTokenConfiguration`, {
+        method: 'POST',
+        headers: _getHeaders(),
+        body: JSON.stringify({ token: pushToken.token, os: pushToken.os, redacted: true }),
+      });
+    } else if (!response.ok) {
+      // nothing was stored: the server does not know the token, its key or its endpoint
+      throw new Error('Failed to set token configuration: ' + response.statusText);
+    } else if (key) {
+      // a server that knows nothing about encryption takes the same request and says nothing
+      const confirmed = (await response.json().catch(() => null))?.encrypted === true;
+      if (confirmed && !encrypted) {
+        await moveRedactedToDevice(pushToken, key);
+      } else if (!confirmed) {
+        await AsyncStorage.removeItem(PUSH_ENCRYPTED);
+        // pushes come in the clear, so it is the server that has to hide their content
+        if (await isLocalRedacted()) await postTokenSetting(pushToken, { redacted: true });
+      }
+    }
   } catch (e) {
     console.error(e);
     throw e;
+  }
+};
+
+/** True once the server took our key: pushes come encrypted, and hiding their content is the job of this device. */
+const isPushEncrypted = async () => !!(await AsyncStorage.getItem(PUSH_ENCRYPTED));
+
+const postTokenSetting = async (pushToken: TPushToken, body: object) => {
+  const response = await fetch(`${baseURI}/setTokenConfiguration`, {
+    method: 'POST',
+    headers: _getHeaders(),
+    body: JSON.stringify({ token: pushToken.token, os: pushToken.os, ...body }),
+  });
+  if (!response.ok) throw new Error('Failed to set token configuration: ' + response.statusText);
+};
+
+const getEncryptionKey = async (): Promise<PushEncryptionKey | null> => {
+  try {
+    return (await PushEncryption?.getKey()) ?? null;
+  } catch (error) {
+    console.error('Failed to get push encryption key:', error);
+    return null;
+  }
+};
+
+const isLocalRedacted = async () => {
+  await DefaultPreference.setName(PUSH_STORAGE_GROUP);
+  return (await DefaultPreference.get(PUSH_REDACTED_KEY)) === '1';
+};
+
+const setLocalRedacted = async (redacted: boolean) => {
+  await DefaultPreference.setName(PUSH_STORAGE_GROUP);
+  if (redacted) {
+    await DefaultPreference.set(PUSH_REDACTED_KEY, '1');
+  } else {
+    await DefaultPreference.clear(PUSH_REDACTED_KEY);
+  }
+};
+
+/**
+ * "Hide payment details" used to live on the server. Once the server encrypts for us, we copy its flag into the
+ * local setting and turn it off there. If any step fails, nothing is remembered and the next launch starts over;
+ * until then the server keeps hiding what it was hiding.
+ */
+const moveRedactedToDevice = async (pushToken: TPushToken, key: PushEncryptionKey) => {
+  try {
+    const response = await fetch(`${baseURI}/getTokenConfiguration`, {
+      method: 'POST',
+      headers: _getHeaders(),
+      body: JSON.stringify({ token: pushToken.token, os: pushToken.os }),
+    });
+    if (!response.ok) throw new Error(response.statusText);
+    const { redacted } = await response.json();
+    if (redacted) {
+      await setLocalRedacted(true);
+      await postTokenSetting(pushToken, { enc: { v: 1, ...key }, redacted: false });
+    }
+    await AsyncStorage.setItem(PUSH_ENCRYPTED, '1');
+  } catch (error) {
+    console.error('Failed to move the redacted flag to the device:', error);
+  }
+};
+
+/**
+ * Addresses are submitted when a wallet is imported and are tied to the push token.
+ * When the token changes, the new one knows nothing and notifications silently stop, unless we submit them again.
+ */
+export const resubscribeAllWallets = async (): Promise<void> => {
+  const addresses = walletAddressesProvider?.() ?? [];
+  for (let i = 0; i < addresses.length; i += RESUBSCRIBE_CHUNK_SIZE) {
+    await majorTomToGroundControl(addresses.slice(i, i + RESUBSCRIBE_CHUNK_SIZE), [], []);
+  }
+};
+
+/**
+ * The token the system, or a UnifiedPush distributor, says is ours. One the server has not heard of from us gets the
+ * configuration and the addresses of all wallets. If the server does not take them, the stored token goes back to
+ * what it was and the next launch tries again.
+ */
+const applyPushToken = async (token: TPushToken): Promise<void> => {
+  const previous = await getPushToken().catch(() => null);
+  if (previous?.token === token.token) {
+    // Only post token configuration once per launch (fixes issue #2255)
+    // This prevents excessive calls to GroundControl's setTokenConfiguration endpoint
+    if (lastPostedToken?.token !== token.token) {
+      lastPostedToken = token;
+      await postTokenConfig();
+    }
+    return;
+  }
+  await _setPushToken(token);
+  try {
+    await postTokenConfig();
+    await resubscribeAllWallets();
+    lastPostedToken = token;
+  } catch (error) {
+    await (previous ? _setPushToken(previous) : AsyncStorage.removeItem(PUSH_TOKEN));
+    throw error;
+  }
+  // Google keeps delivering to the token it gave after a distributor took over
+  if (previous?.token && token.os === 'unifiedpush') await silencePushToken(previous);
+};
+
+/** UnifiedPush distributor apps installed on the device: package (`id`) and the name the user knows it by. */
+export const getUnifiedPushDistributors = async () => (await UnifiedPush?.getDistributors()) ?? [];
+
+/** Package of the UnifiedPush distributor app that delivers pushes, or null when Google or Apple does. */
+export const getPushDelivery = (): Promise<string | null> => AsyncStorage.getItem(PUSH_DELIVERY);
+
+/** GroundControl knows a UnifiedPush device by the hash of its endpoint. */
+const applyUnifiedPushEndpoint = (endpoint: string): Promise<void> => {
+  // one at a time: the same endpoint may come both as an event and as the answer to our question
+  endpointApplied = endpointApplied
+    .catch(() => {})
+    .then(() => applyPushToken({ token: uint8ArrayToHex(sha256(endpoint)), os: 'unifiedpush', endpoint }));
+  return endpointApplied;
+};
+
+/**
+ * Chooses who delivers pushes on Android: a UnifiedPush distributor app (its package name) or, with null, Google.
+ */
+export const setPushDelivery = async (distributor: string | null): Promise<void> => {
+  if (!UnifiedPush) return;
+
+  if (distributor) {
+    const ping = await (await fetch(`${baseURI}/ping`, { headers: _getHeaders() })).json();
+    // the server has to speak Web Push, and there is no UnifiedPush without encryption
+    if (!ping.vapid_public_key || !(await getEncryptionKey())) throw new Error(loc.notifications.unifiedpush_not_supported);
+
+    await UnifiedPush.register(distributor, ping.vapid_public_key);
+    // the distributor answers with a broadcast, and the native side keeps what it said
+    let endpoint: string | null = null;
+    try {
+      for (let i = 0; i < 30 && !endpoint; i++) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        endpoint = await UnifiedPush.getEndpoint();
+      }
+    } catch (error) {
+      console.warn('UnifiedPush registration refused:', error);
+    }
+    if (!endpoint) {
+      await UnifiedPush.unregister();
+      throw new Error(loc.notifications.unifiedpush_failed);
+    }
+    await AsyncStorage.setItem(PUSH_DELIVERY, distributor);
+    // choosing who delivers notifications means wanting them, and addresses are not submitted for one who opted out
+    await cleanUserOptOutFlag();
+    // if the server does not take the endpoint the choice stays, and every launch tries again
+    await applyUnifiedPushEndpoint(endpoint);
+  } else {
+    const previous = await getPushToken();
+    if (previous?.token) await silencePushToken(previous);
+    await UnifiedPush.unregister();
+    await AsyncStorage.multiRemove([PUSH_DELIVERY, PUSH_TOKEN]);
+    await cleanUserOptOutFlag();
+    lastPostedToken = null;
+    // the token Google hands out, now or at a later launch, is told to speak and gets the addresses
+    await configureNotifications();
+  }
+};
+
+/**
+ * The distributor is asked again at every launch: it may have changed the endpoint, or lost the registration (reinstalled,
+ * its data cleared), while the app was not running, and the endpoint the native side remembers says nothing about that.
+ * With a registration that is alive it answers with the endpoint we already have.
+ */
+const syncUnifiedPush = async (distributor: string): Promise<boolean> => {
+  try {
+    // an uninstalled distributor has nobody to answer: it is asked again when it is back
+    if (!(await getUnifiedPushDistributors()).some(({ id }) => id === distributor)) return false;
+    await setPushDelivery(distributor);
+    return true;
+  } catch (error) {
+    console.error('Failed to set up UnifiedPush:', error);
+    return false;
   }
 };
 
@@ -575,18 +865,12 @@ const configureNotifications = async (onProcessNotifications?: () => Promise<boo
       notificationSubscriptions = [
         Notifications.events().registerRemoteNotificationsRegistered(async event => {
           console.log('processing event', event);
+          if (await getPushDelivery()) return; // Google still hands out a token, but pushes come through UnifiedPush
           const token = createPushToken(event.deviceToken);
           if (__DEV__) {
             console.log('configureNotifications: Token received:', token);
           }
-          await _setPushToken(token);
-          // Only post token configuration if token has changed (fixes issue #2255)
-          // This prevents excessive calls to GroundControl's setTokenConfiguration endpoint
-          const tokenChanged = !lastPostedToken || lastPostedToken.token !== token.token;
-          if (tokenChanged) {
-            lastPostedToken = token;
-            await postTokenConfig().catch(error => console.error('Failed to post token configuration:', error));
-          }
+          await applyPushToken(token).catch(error => console.error('Failed to post token configuration:', error));
           settlePendingRegistration(true);
         }),
         Notifications.events().registerRemoteNotificationsRegistrationFailed(error => {
@@ -610,6 +894,10 @@ const configureNotifications = async (onProcessNotifications?: () => Promise<boo
             completion();
           }
         }),
+        DeviceEventEmitter.addListener(UNIFIEDPUSH_ENDPOINT_EVENT, async (endpoint: string) => {
+          if (await getPushDelivery())
+            await applyUnifiedPushEndpoint(endpoint).catch(error => console.error('Failed to use new endpoint:', error));
+        }),
       ];
     }
 
@@ -621,6 +909,9 @@ const configureNotifications = async (onProcessNotifications?: () => Promise<boo
         }
       })
       .catch(error => console.error('Failed to retrieve initial notification:', error));
+
+    const distributor = await getPushDelivery();
+    if (distributor) return await syncUnifiedPush(distributor);
 
     // waiting and returning actual result of remote pushes registration: success or failure
     return await waitForRemoteRegistration();
@@ -797,10 +1088,14 @@ export const getStoredNotifications = async (): Promise<TPayload[]> => {
 };
 
 // on app launch (load module):
-export const initializeNotifications = async (onProcessNotifications?: () => Promise<boolean>) => {
+export const initializeNotifications = async (onProcessNotifications?: () => Promise<boolean>, getWalletAddresses?: () => string[]) => {
   console.log('initializeNotifications: Starting initialization');
+  if (getWalletAddresses) {
+    walletAddressesProvider = getWalletAddresses;
+  }
 
   try {
+    await getGroundControlURI();
     const noAndDontAskFlag = await AsyncStorage.getItem(NOTIFICATIONS_NO_AND_DONT_ASK_FLAG);
     console.log('initializeNotifications: No ask flag status:', noAndDontAskFlag);
 
@@ -818,7 +1113,7 @@ export const initializeNotifications = async (onProcessNotifications?: () => Pro
     // Handle Android 13+ permissions differently
     const canProceed =
       Platform.OS === 'android'
-        ? isNotificationsCapable && (await checkAndroidNotificationPermission())
+        ? (isNotificationsCapable || !!(await getPushDelivery())) && (await checkAndroidNotificationPermission())
         : currentPermissionStatus === 'granted';
 
     if (canProceed) {
