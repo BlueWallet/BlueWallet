@@ -159,7 +159,7 @@ const SendDetailsStack = () => {
               headerRight: () => (
                 <HeaderRightButton testID="TransactionDetailsButton" disabled={!headerReady} title={loc.send.create_details} onPress={onPress} />
               ),
-              ...(Platform.OS === 'ios' && isHandset
+              ...(isHandset
                 ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.send.create_details, identifier: 'TransactionDetailsButton', disabled: !headerReady, onPress }] }
                 : {}),
             };
@@ -190,7 +190,7 @@ const SendDetailsStack = () => {
                   <Icon size={22} name="share-alternative" type="entypo" color={theme.colors.foregroundColor} />
                 </Pressable>
               ),
-              ...(Platform.OS === 'ios' && isHandset
+              ...(isHandset
                 ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.transactions.details_share, icon: { type: 'sfSymbol', name: 'square.and.arrow.up' }, onPress: exportTransaction }] }
                 : {}),
             };

@@ -401,7 +401,7 @@ const AddWalletStack = () => {
                   <Text style={[styles.helpButtonText, { color: theme.colors.foregroundColor }]}>{loc.multisig.ms_help}</Text>
                 </Pressable>
               ),
-              ...(Platform.OS === 'ios' && isHandset
+              ...(isHandset
                 ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.multisig.ms_help, icon: { type: 'sfSymbol', name: 'questionmark.circle' }, onPress }] }
                 : {}),
             };
