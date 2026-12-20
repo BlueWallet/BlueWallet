@@ -162,6 +162,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'space-between',
+    paddingTop: 16,
   },
   descriptionContainer: {
     alignContent: 'center',
@@ -186,11 +187,13 @@ const styles = StyleSheet.create({
   },
   lottie: {
     width: 233,
-    height: 176,
+    maxWidth: '100%',
+    aspectRatio: 233 / 176,
   },
   imageWrapper: {
     borderWidth: 0,
     alignItems: 'center',
+    width: '100%',
   },
 });
 
