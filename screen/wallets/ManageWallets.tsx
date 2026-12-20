@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useReducer, useCallback, useMemo, useRef, useState, startTransition } from 'react';
+import React, { useEffect, useReducer, useCallback, useMemo, useRef, useState, startTransition } from 'react';
 import {
   StyleSheet,
   Animated,
@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useLocale } from '@react-navigation/native';
+import { useNavigation, useLocale, useRoute, RouteProp } from '@react-navigation/native';
 import { useTheme } from '../../components/themes';
 import loc from '../../loc';
 import { useStorage } from '../../hooks/context/useStorage';
@@ -26,7 +26,7 @@ import ManageWalletsListItem, { WalletGroupComponent } from '../../components/Ma
 import HighlightedText from '../../components/HighlightedText';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import DragIcon from '../../img/Search/drag';
-import { useScreenHeader } from '../../navigation/ScreenHeaderContext';
+import type { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
 
 interface WalletGroupItem {
   type: ItemType.WalletGroupSection;
@@ -112,7 +112,7 @@ const ManageWallets: React.FC = () => {
   const { wallets: persistedWallets, setWalletsWithNewOrder, txMetadata } = useStorage();
   const initialWalletsRef = useRef<TWallet[]>(deepCopyWallets(persistedWallets));
   const { navigate, goBack } = useNavigation();
-  const { setWalletSearch } = useScreenHeader();
+  const { params } = useRoute<RouteProp<DetailViewStackParamList, 'ManageWallets'>>();
   const { direction } = useLocale();
   const [state, dispatch] = useReducer(reducer, initialState);
   const bounceAnim = useBounceAnimation(state.searchQuery);
@@ -384,10 +384,13 @@ const ManageWallets: React.FC = () => {
     }
   }, [listData.length, state.searchQuery, noResultsOpacity]);
 
-  useLayoutEffect(() => {
-    setWalletSearch({ onChange: debouncedSearch, onFocusChange: focused => dispatch({ type: SET_IS_SEARCH_FOCUSED, payload: focused }) });
-    return () => setWalletSearch(undefined);
-  }, [setWalletSearch, debouncedSearch]);
+  useEffect(() => {
+    if (params?.headerSearchText !== undefined) debouncedSearch(params.headerSearchText);
+  }, [params?.headerSearchText, debouncedSearch]);
+
+  useEffect(() => {
+    if (params?.headerSearchFocused !== undefined) dispatch({ type: SET_IS_SEARCH_FOCUSED, payload: params.headerSearchFocused });
+  }, [params?.headerSearchFocused]);
 
   const renderHighlightedText = useCallback(
     (text: string, query: string) => {

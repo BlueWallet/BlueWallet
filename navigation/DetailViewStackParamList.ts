@@ -11,6 +11,7 @@ import type { ExportMultisigCoordinationSetupStackRootParamList } from './Export
 import type { LNDCreateInvoiceStackParamList, ScanLNDInvoiceStackParamList } from './LNDStackParamsList';
 import type { SignVerifyStackParamList } from './SignVerifyStack';
 import { ClipboardPaymentKind } from '../blue_modules/clipboardPayment';
+import type { Action } from '../components/types';
 
 export type ScanQRCodeParamList = {
   launchedBy?: string;
@@ -88,7 +89,7 @@ export type DetailViewStackParamList = {
   About: undefined;
   // DefaultView: undefined; // Commented out - not accessible from UI
   // server: "host:port:t|s" as the setelectrumserver deeplink sends it
-  ElectrumSettings: { server?: string; onBarScanned?: string } | undefined;
+  ElectrumSettings: { server?: string; onBarScanned?: string; headerActions?: Action[]; headerSelection?: string } | undefined;
   SettingsBlockExplorer: undefined;
   PlausibleDeniability: undefined;
   EncryptStorage: undefined;
@@ -133,7 +134,7 @@ export type DetailViewStackParamList = {
   ScanQRCode: ScanQRCodeParamList;
   PaymentCodeList: { walletID: string };
   PromptPasswordConfirmationSheet: PromptPasswordConfirmationParams | undefined;
-  ManageWallets: undefined;
+  ManageWallets: { headerSearchText?: string; headerSearchFocused?: boolean } | undefined;
   ClipboardDetected: {
     payload: string;
     kind: ClipboardPaymentKind;

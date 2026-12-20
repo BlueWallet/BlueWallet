@@ -3,7 +3,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Platform, Pressable, StyleSheet } from 'react-native';
 import Icon from '../components/Icon';
 import { writeFileAndExport } from '../blue_modules/fs';
-import { ScreenHeaderProvider, useScreenHeader } from './ScreenHeaderContext';
+import { unlockWithBiometrics, useBiometrics } from '../hooks/useBiometrics';
+import BigNumber from 'bignumber.js';
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 import navigationStyle, { CloseButtonPosition, nestedScannerPresentation } from '../components/navigationStyle';
 import { isHandset, isIOS26OrHigher } from '../blue_modules/environment';
@@ -49,7 +50,7 @@ const ScanQRCodeComponent = withLazySuspense(ScanQRCode);
 
 const SendDetailsStack = () => {
   const theme = useTheme();
-  const { confirmAction } = useScreenHeader();
+  const { isBiometricUseCapableAndEnabled } = useBiometrics();
 
   const coinControlOptions = navigationStyle<SendDetailsStackParamList, 'CoinControl'>(
     {
@@ -140,15 +141,30 @@ const SendDetailsStack = () => {
       <Stack.Screen
         name="Confirm"
         component={ConfirmComponent}
-        options={navigationStyle({
-          title: loc.send.confirm_header,
-          headerRight: () => (
-            <HeaderRightButton testID="TransactionDetailsButton" disabled={!confirmAction} title={loc.send.create_details} onPress={confirmAction} />
-          ),
-          ...(Platform.OS === 'ios' && isHandset
-            ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.send.create_details, identifier: 'TransactionDetailsButton', disabled: !confirmAction, onPress: () => confirmAction?.() }] }
-            : {}),
-        })(theme)}
+        options={navigationStyle<SendDetailsStackParamList, 'Confirm'>(
+          { title: loc.send.confirm_header },
+          (options, { navigation, route }) => {
+            const { fee, recipients, memo, tx, satoshiPerByte, headerReady } = route.params;
+            const onPress = async () => {
+              if (await isBiometricUseCapableAndEnabled()) {
+                if (!(await unlockWithBiometrics())) return;
+              }
+              navigation.navigate('CreateTransaction', {
+                fee, recipients, memo, tx, satoshiPerByte,
+                feeSatoshi: new BigNumber(fee).multipliedBy(100000000).toNumber(),
+              });
+            };
+            return {
+              ...options,
+              headerRight: () => (
+                <HeaderRightButton testID="TransactionDetailsButton" disabled={!headerReady} title={loc.send.create_details} onPress={onPress} />
+              ),
+              ...(Platform.OS === 'ios' && isHandset
+                ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.send.create_details, identifier: 'TransactionDetailsButton', disabled: !headerReady, onPress }] }
+                : {}),
+            };
+          },
+        )(theme)}
       />
       <Stack.Screen
         name="PsbtWithHardwareWallet"
@@ -251,10 +267,4 @@ const SendDetailsStack = () => {
   );
 };
 
-export default function SendDetailsStackWithHeader() {
-  return (
-    <ScreenHeaderProvider>
-      <SendDetailsStack />
-    </ScreenHeaderProvider>
-  );
-}
+export default SendDetailsStack;

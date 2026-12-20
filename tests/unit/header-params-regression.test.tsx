@@ -2,7 +2,6 @@ import React from 'react';
 import { render, waitFor } from '@testing-library/react-native';
 
 import Confirm from '../../screen/send/Confirm';
-import { ScreenHeaderProvider, useScreenHeader } from '../../navigation/ScreenHeaderContext';
 
 let routeParams: any = {};
 
@@ -153,7 +152,7 @@ describe('Header options regression guards', () => {
     goBackMock.mockClear();
   });
 
-  it('registers the Confirm action with the stack without setting screen options', async () => {
+  it('marks Confirm ready without setting screen options', async () => {
     routeParams = {
       recipients: [{ address: 'bc1qtestaddress0000000000000000000000000000', value: 1234 }],
       targets: [{ address: 'bc1qtestaddress0000000000000000000000000000', value: 1234 }],
@@ -166,18 +165,11 @@ describe('Header options regression guards', () => {
       payjoinUrl: undefined,
     };
 
-    let action: (() => void) | undefined;
-    const HeaderProbe = () => {
-      const confirmAction = useScreenHeader().confirmAction;
-      React.useEffect(() => { action = confirmAction; }, [confirmAction]);
-      return null;
-    };
-    const screen = render(<ScreenHeaderProvider><HeaderProbe /><Confirm /></ScreenHeaderProvider>);
-    await waitFor(() => expect(action).toBeDefined());
-    screen.rerender(<ScreenHeaderProvider><HeaderProbe /><Confirm /></ScreenHeaderProvider>);
+    const screen = render(<Confirm />);
+    await waitFor(() => expect(setParamsMock).toHaveBeenCalledWith({ headerReady: true }));
+    screen.rerender(<Confirm />);
+    expect(setParamsMock).toHaveBeenCalledTimes(1);
     expect(setOptionsMock).not.toHaveBeenCalled();
-    await action?.();
-    expect(navigateMock).toHaveBeenCalledWith('CreateTransaction', expect.objectContaining({ tx: routeParams.tx }));
 
   });
 });

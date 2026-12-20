@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import React, { useEffect, useMemo, useReducer } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Switch, Text, View } from 'react-native';
 import BigNumber from 'bignumber.js';
 import * as bitcoin from 'bitcoinjs-lib';
@@ -26,7 +26,6 @@ import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-walle
 import { useSettings } from '../../hooks/context/useSettings';
 import { majorTomToGroundControl } from '../../blue_modules/notifications';
 import { errorMessage } from '../../helpers/errorMessage';
-import { useScreenHeader } from '../../navigation/ScreenHeaderContext';
 
 enum ActionType {
   SET_LOADING = 'SET_LOADING',
@@ -78,7 +77,6 @@ const Confirm: React.FC = () => {
     targets,
     walletID,
     fee,
-    memo,
     tx,
     satoshiPerByte,
     psbt,
@@ -90,8 +88,10 @@ const Confirm: React.FC = () => {
   const paymentScript = useMemo(() => PayjoinTransaction.paymentScriptFor(recipients, payjoinAddress), [recipients, payjoinAddress]);
 
   const [state, dispatch] = useReducer(reducer, initialState);
-  const { navigate, goBack } = navigation;
-  const { setConfirmAction } = useScreenHeader();
+  const { navigate, goBack, setParams } = navigation;
+  useEffect(() => {
+    setParams({ headerReady: true });
+  }, [setParams]);
   const wallet = wallets.find((w: TWallet) => w.getID() === walletID) as TWallet;
   const feeSatoshi = new BigNumber(fee).multipliedBy(100000000).toNumber();
   const { colors } = useTheme();
@@ -134,33 +134,6 @@ const Confirm: React.FC = () => {
       colors.buttonDisabledBackgroundColor,
     ],
   );
-
-  const biometricCapabilityRef = useRef(isBiometricUseCapableAndEnabled);
-
-  useEffect(() => {
-    biometricCapabilityRef.current = isBiometricUseCapableAndEnabled;
-  }, [isBiometricUseCapableAndEnabled]);
-
-  const handleOpenCreateTransaction = useCallback(async () => {
-    if (await biometricCapabilityRef.current()) {
-      if (!(await unlockWithBiometrics())) {
-        return;
-      }
-    }
-    navigate('CreateTransaction', {
-      fee,
-      recipients,
-      memo,
-      tx,
-      satoshiPerByte,
-      feeSatoshi,
-    });
-  }, [navigate, fee, recipients, memo, tx, satoshiPerByte, feeSatoshi]);
-
-  useEffect(() => {
-    setConfirmAction(() => handleOpenCreateTransaction);
-    return () => setConfirmAction(undefined);
-  }, [handleOpenCreateTransaction, setConfirmAction]);
 
   const handleSendTransaction = async () => {
     dispatch({ type: ActionType.SET_BUTTON_DISABLED, payload: true });

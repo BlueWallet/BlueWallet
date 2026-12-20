@@ -16,7 +16,6 @@ import {
   DoneAndDismissKeyboardInputAccessory,
   DoneAndDismissKeyboardInputAccessoryViewID,
 } from '../../components/DoneAndDismissKeyboardInputAccessory';
-import { useScreenHeader } from '../../navigation/ScreenHeaderContext';
 import {
   SettingsSection,
   SettingsListItem,
@@ -47,7 +46,6 @@ const ElectrumSettings: React.FC = () => {
   const params = useRoute<RouteProps>().params;
   const server = params?.server;
   const navigation = useNavigation();
-  const { setElectrumHeader } = useScreenHeader();
   const [isLoading, setIsLoading] = useState(true);
   const [serverHistory, setServerHistory] = useState<Set<ElectrumServerItem>>(new Set());
   const [config, setConfig] = useState<{ connected?: number; host?: string; port?: number }>({});
@@ -453,12 +451,18 @@ const ElectrumSettings: React.FC = () => {
     return actions;
   }, [config.connected, config.host, config.port, createServerAction, host, isPreferred, serverHistory]);
 
-  const headerData = useMemo(() => ({ actions: generateToolTipActions(), onPressMenuItem }), [generateToolTipActions, onPressMenuItem]);
+  const headerActions = useMemo(() => generateToolTipActions(), [generateToolTipActions]);
+  useEffect(() => {
+    navigation.setParams({ headerActions });
+  }, [headerActions, navigation]);
 
   useEffect(() => {
-    setElectrumHeader(headerData);
-    return () => setElectrumHeader(undefined);
-  }, [headerData, setElectrumHeader]);
+    const selection = params?.headerSelection;
+    if (selection) {
+      navigation.setParams({ headerSelection: undefined });
+      onPressMenuItem(selection);
+    }
+  }, [params?.headerSelection, navigation, onPressMenuItem]);
 
   const checkServer = async () => {
     setIsLoading(true);

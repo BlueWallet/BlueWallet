@@ -65,7 +65,6 @@ import ReceiveCustomAmountSheet from '../screen/receive/ReceiveCustomAmountSheet
 import ReceiveMoreOptionsSheet from '../screen/receive/ReceiveMoreOptionsSheet';
 import ReceiveAddressLabelSheet from '../screen/receive/ReceiveAddressLabelSheet';
 import type { DetailViewStackParamList } from './DetailViewStackParamList';
-import { ScreenHeaderProvider, useScreenHeader } from './ScreenHeaderContext';
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 
 type HeaderRightItem = ReturnType<NonNullable<NativeStackNavigationOptions['unstable_headerRightItems']>>[number];
@@ -168,7 +167,6 @@ const UpdatingPill: React.FC<UpdatingPillProps> = ({ backgroundColor, textColor 
 
 const DetailViewStackScreensStack = () => {
   const theme = useTheme();
-  const { electrumHeader, walletSearch } = useScreenHeader();
   const navigation = useNavigation();
   const { walletTransactionUpdateStatus } = useStorage();
   const { isElectrumDisabled } = useSettings();
@@ -271,10 +269,10 @@ const DetailViewStackScreensStack = () => {
       ...options,
       headerSearchBarOptions: {
         hideWhenScrolling: false,
-        onChangeText: (event: { nativeEvent: { text: string } }) => walletSearch?.onChange(event.nativeEvent.text),
-        onClear: () => walletSearch?.onChange(''),
-        onFocus: () => walletSearch?.onFocusChange(true),
-        onBlur: () => walletSearch?.onFocusChange(false),
+        onChangeText: (event: { nativeEvent: { text: string } }) => screenNavigation.setParams({ headerSearchText: event.nativeEvent.text }),
+        onClear: () => screenNavigation.setParams({ headerSearchText: '' }),
+        onFocus: () => screenNavigation.setParams({ headerSearchFocused: true }),
+        onBlur: () => screenNavigation.setParams({ headerSearchFocused: false }),
         placeholder: loc.wallets.manage_wallets_search_placeholder,
       },
       ...(Platform.OS === 'android'
@@ -286,7 +284,7 @@ const DetailViewStackScreensStack = () => {
           }
         : {}),
     }),
-    [theme.closeImage, walletSearch],
+    [theme.closeImage],
   );
 
   const walletListScreenOptions = useMemo<NativeStackNavigationOptions>(() => {
@@ -548,14 +546,20 @@ const DetailViewStackScreensStack = () => {
         <DetailViewStack.Screen
           name="ElectrumSettings"
           component={ElectrumSettings}
-          options={navigationStyle(getSettingsHeaderOptions(loc.settings.electrum_settings_server, theme), options => {
-            const menu = electrumHeader && !isElectrumDisabled ? createEllipsisHeaderMenuOptions(electrumHeader) : undefined;
-            return {
-              ...options,
-              headerRight: menu?.headerRight ?? (() => null),
-              ...(Platform.OS === 'ios' && isHandset ? { unstable_headerRightItems: menu?.unstable_headerRightItems } : {}),
-            };
-          })(theme)}
+          options={navigationStyle<DetailViewStackParamList, 'ElectrumSettings'>(
+            getSettingsHeaderOptions(loc.settings.electrum_settings_server, theme),
+            (options, { navigation: screenNavigation, route }) => {
+              const actions = route.params?.headerActions;
+              const menu = actions && !isElectrumDisabled
+                ? createEllipsisHeaderMenuOptions({ actions, onPressMenuItem: id => screenNavigation.setParams({ headerSelection: id }) })
+                : undefined;
+              return {
+                ...options,
+                headerRight: menu?.headerRight ?? (() => null),
+                ...(Platform.OS === 'ios' && isHandset ? { unstable_headerRightItems: menu?.unstable_headerRightItems } : {}),
+              };
+            },
+          )(theme)}
           initialParams={{ server: undefined }}
         />
         <DetailViewStack.Screen
@@ -635,13 +639,7 @@ const DetailViewStackScreensStack = () => {
   );
 };
 
-export default function DetailViewStackScreensStackWithHeader() {
-  return (
-    <ScreenHeaderProvider>
-      <DetailViewStackScreensStack />
-    </ScreenHeaderProvider>
-  );
-}
+export default DetailViewStackScreensStack;
 
 const styles = StyleSheet.create({
   headerIconButton: {
