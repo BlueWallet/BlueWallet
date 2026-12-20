@@ -1,52 +1,3 @@
-diff --git a/node_modules/react-native-prompt-android/android/.classpath b/node_modules/react-native-prompt-android/android/.classpath
-new file mode 100644
-index 0000000..d9b92d6
---- /dev/null
-+++ b/node_modules/react-native-prompt-android/android/.classpath
-@@ -0,0 +1,6 @@
-+<?xml version="1.0" encoding="UTF-8"?>
-+<classpath>
-+	<classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER/org.eclipse.jdt.internal.debug.ui.launcher.StandardVMType/JavaSE-25/"/>
-+	<classpathentry kind="con" path="org.eclipse.buildship.core.gradleclasspathcontainer"/>
-+	<classpathentry kind="output" path="bin/default"/>
-+</classpath>
-diff --git a/node_modules/react-native-prompt-android/android/.project b/node_modules/react-native-prompt-android/android/.project
-new file mode 100644
-index 0000000..9b74278
---- /dev/null
-+++ b/node_modules/react-native-prompt-android/android/.project
-@@ -0,0 +1,23 @@
-+<?xml version="1.0" encoding="UTF-8"?>
-+<projectDescription>
-+	<name>react-native-prompt-android</name>
-+	<comment>Project react-native-prompt-android created by Buildship.</comment>
-+	<projects>
-+	</projects>
-+	<buildSpec>
-+		<buildCommand>
-+			<name>org.eclipse.jdt.core.javabuilder</name>
-+			<arguments>
-+			</arguments>
-+		</buildCommand>
-+		<buildCommand>
-+			<name>org.eclipse.buildship.core.gradleprojectbuilder</name>
-+			<arguments>
-+			</arguments>
-+		</buildCommand>
-+	</buildSpec>
-+	<natures>
-+		<nature>org.eclipse.jdt.core.javanature</nature>
-+		<nature>org.eclipse.buildship.core.gradleprojectnature</nature>
-+	</natures>
-+</projectDescription>
-diff --git a/node_modules/react-native-prompt-android/android/.settings/org.eclipse.buildship.core.prefs b/node_modules/react-native-prompt-android/android/.settings/org.eclipse.buildship.core.prefs
-new file mode 100644
-index 0000000..1675490
---- /dev/null
-+++ b/node_modules/react-native-prompt-android/android/.settings/org.eclipse.buildship.core.prefs
-@@ -0,0 +1,2 @@
-+connection.project.dir=../../../android
-+eclipse.preferences.version=1
 diff --git a/node_modules/react-native-prompt-android/index.js b/node_modules/react-native-prompt-android/index.js
 index c35c997..3182291 100644
 --- a/node_modules/react-native-prompt-android/index.js
@@ -79,19 +30,20 @@ index c35c997..3182291 100644
  }
 diff --git a/node_modules/react-native-prompt-android/ios/PromptNative.mm b/node_modules/react-native-prompt-android/ios/PromptNative.mm
 new file mode 100644
-index 0000000..5da8bd2
+index 0000000..f8cba7d
 --- /dev/null
 +++ b/node_modules/react-native-prompt-android/ios/PromptNative.mm
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,199 @@
 +#import <React/RCTBridgeModule.h>
 +#import <React/RCTConvert.h>
 +#import <React/RCTUtils.h>
 +#import <UIKit/UIKit.h>
 +
 +// A standard container lets us observe ancestor dismissal without subclassing UIAlertController.
-+@interface PromptPresentationHost : UIViewController <UIAdaptivePresentationControllerDelegate>
++@interface PromptPresentationHost : UIViewController
 +@property (nonatomic, copy) void (^onDisappear)(void);
 +@property (nonatomic) BOOL presentationStarted;
++@property (nonatomic) BOOL cleanupStarted;
 +@end
 +
 +@implementation PromptPresentationHost
@@ -110,20 +62,41 @@ index 0000000..5da8bd2
 +    dispatch_async(dispatch_get_main_queue(), self.onDisappear);
 +  }
 +}
-+- (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController
-+{
-+  if (self.onDisappear != nil) self.onDisappear();
-+  [self.presentingViewController dismissViewControllerAnimated:NO completion:nil];
-+}
++
 +@end
 +
 +@interface PromptNative : NSObject <RCTBridgeModule>
++@property (nonatomic, strong) NSMutableArray *pendingPrompts;
++@property (nonatomic) BOOL promptInProgress;
 +@end
 +
 +@implementation PromptNative
 +RCT_EXPORT_MODULE()
 +
 ++ (BOOL)requiresMainQueueSetup { return NO; }
++
++- (void)startNextPrompt
++{
++  if (self.promptInProgress || self.pendingPrompts.count == 0) return;
++  self.promptInProgress = YES;
++  void (^next)(void) = self.pendingPrompts.firstObject;
++  [self.pendingPrompts removeObjectAtIndex:0];
++  next();
++}
++
++- (void)failHost:(PromptPresentationHost *)host
++          finish:(void (^)(NSString *, NSNumber *, NSString *))finish
++{
++  if (host.cleanupStarted) return;
++  if (host.isBeingDismissed) return; // viewDidDisappear settles the request.
++  host.cleanupStarted = YES;
++  UIViewController *presenter = host.presentingViewController;
++  if (presenter == nil) {
++    finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
++  } else {
++    [presenter dismissViewControllerAnimated:NO completion:^{ finish(@"PROMPT_PRESENTATION_FAILED", nil, nil); }];
++  }
++}
 +
 +- (void)presentPrompt:(PromptPresentationHost *)host
 +               alert:(UIAlertController *)alert
@@ -172,21 +145,28 @@ index 0000000..5da8bd2
 +  [presenter presentViewController:host animated:NO completion:^{
 +    if (isFinished()) return;
 +    if (host.viewIfLoaded.window == nil || host.isBeingDismissed) {
-+      finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
-+      [host.presentingViewController dismissViewControllerAnimated:NO completion:nil];
++      [self failHost:host finish:finish];
 +      return;
 +    }
-+    [host presentViewController:alert animated:YES completion:^{
-+      if (alert.presentingViewController == nil || alert.viewIfLoaded.window == nil) {
-+        finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
-+        [host.presentingViewController dismissViewControllerAnimated:NO completion:nil];
++    // UIKit may not be ready to present another controller inside a presentation completion.
++    dispatch_async(dispatch_get_main_queue(), ^{
++      if (isFinished()) return;
++      if (host.isBeingDismissed || host.viewIfLoaded.window == nil) {
++        [self failHost:host finish:finish];
++        return;
 +      }
-+    }];
-+    alert.presentationController.delegate = host;
-+    if (alert.presentingViewController == nil) {
-+      finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
-+      [host.presentingViewController dismissViewControllerAnimated:NO completion:nil];
-+    }
++      [host presentViewController:alert animated:YES completion:^{
++        if (alert.presentingViewController == nil || alert.viewIfLoaded.window == nil) {
++          [self failHost:host finish:finish];
++        }
++      }];
++      // UIKit can establish this relationship asynchronously for nested presentations.
++      dispatch_async(dispatch_get_main_queue(), ^{
++        if (!isFinished() && alert.presentingViewController == nil) {
++          [self failHost:host finish:finish];
++        }
++      });
++    });
 +  }];
 +  if (host.presentingViewController == nil) finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
 +}
@@ -198,37 +178,58 @@ index 0000000..5da8bd2
 +                  callback:(RCTResponseSenderBlock)callback)
 +{
 +  dispatch_async(dispatch_get_main_queue(), ^{
-+    __block BOOL completed = NO;
-+    BOOL (^isFinished)(void) = ^BOOL { return completed; };
-+    void (^finish)(NSString *, NSNumber *, NSString *) = ^(NSString *error, NSNumber *index, NSString *value) {
-+      if (completed) return;
-+      completed = YES;
-+      callback(@[error ?: (id)[NSNull null], index ?: (id)[NSNull null], value ?: (id)[NSNull null]]);
-+    };
-+    PromptPresentationHost *host = [PromptPresentationHost new];
-+    host.modalPresentationStyle = UIModalPresentationOverFullScreen;
-+    host.onDisappear = ^{ finish(@"PROMPT_PRESENTATION_FAILED", nil, nil); };
-+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
-+    NSString *type = options[@"type"];
-+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
-+      field.text = options[@"defaultValue"];
-+      field.secureTextEntry = [type isEqualToString:@"secure-text"];
-+      if (field.secureTextEntry) field.placeholder = RCTUIKitLocalizedString(@"Password");
-+      field.keyboardType = [RCTConvert UIKeyboardType:options[@"keyboardType"]];
++    if (self.pendingPrompts == nil) self.pendingPrompts = [NSMutableArray new];
++    [self.pendingPrompts addObject:^{
++      __block BOOL completed = NO;
++      __block BOOL actionSelected = NO;
++      __block NSNumber *selectedIndex = nil;
++      __block NSString *selectedValue = nil;
++      BOOL (^isFinished)(void) = ^BOOL { return completed; };
++      void (^finish)(NSString *, NSNumber *, NSString *) = ^(NSString *error, NSNumber *index, NSString *value) {
++        if (completed) return;
++        completed = YES;
++        callback(@[error ?: (id)[NSNull null], index ?: (id)[NSNull null], value ?: (id)[NSNull null]]);
++        self.promptInProgress = NO;
++        [self startNextPrompt];
++      };
++      PromptPresentationHost *host = [PromptPresentationHost new];
++      host.modalPresentationStyle = UIModalPresentationOverFullScreen;
++      host.onDisappear = ^{
++        if (actionSelected) finish(nil, selectedIndex, selectedValue);
++        else finish(@"PROMPT_PRESENTATION_FAILED", nil, nil);
++      };
++      UIAlertController *alert = [UIAlertController alertControllerWithTitle:title message:message preferredStyle:UIAlertControllerStyleAlert];
++      NSString *type = options[@"type"];
++      [alert addTextFieldWithConfigurationHandler:^(UITextField *field) {
++        field.text = options[@"defaultValue"];
++        field.secureTextEntry = [type isEqualToString:@"secure-text"];
++        if (field.secureTextEntry) field.placeholder = RCTUIKitLocalizedString(@"Password");
++        field.keyboardType = [RCTConvert UIKeyboardType:options[@"keyboardType"]];
++      }];
++      __weak UIAlertController *weakAlert = alert;
++      __weak PromptPresentationHost *weakHost = host;
++      [buttons enumerateObjectsUsingBlock:^(NSDictionary *button, NSUInteger index, BOOL *stop) {
++        NSString *style = button[@"style"];
++        UIAlertActionStyle actionStyle = [style isEqualToString:@"cancel"] ? UIAlertActionStyleCancel :
++          ([style isEqualToString:@"destructive"] ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault);
++        NSString *buttonTitle = button[@"text"] ?: RCTUIKitLocalizedString(actionStyle == UIAlertActionStyleCancel ? @"Cancel" : @"OK");
++        [alert addAction:[UIAlertAction actionWithTitle:buttonTitle style:actionStyle handler:^(__unused UIAlertAction *action) {
++          actionSelected = YES;
++          selectedIndex = @(index);
++          selectedValue = [weakAlert.textFields.firstObject.text copy] ?: @"";
++          dispatch_async(dispatch_get_main_queue(), ^{
++            UIViewController *presentingController = weakHost.presentingViewController;
++            if (presentingController == nil) {
++              finish(nil, selectedIndex, selectedValue);
++              return;
++            }
++            [presentingController dismissViewControllerAnimated:NO completion:^{ finish(nil, selectedIndex, selectedValue); }];
++          });
++        }]];
++      }];
++      [self presentPrompt:host alert:alert retrying:NO isFinished:isFinished finish:finish];
 +    }];
-+    __weak UIAlertController *weakAlert = alert;
-+    __weak PromptPresentationHost *weakHost = host;
-+    [buttons enumerateObjectsUsingBlock:^(NSDictionary *button, NSUInteger index, BOOL *stop) {
-+      NSString *style = button[@"style"];
-+      UIAlertActionStyle actionStyle = [style isEqualToString:@"cancel"] ? UIAlertActionStyleCancel :
-+        ([style isEqualToString:@"destructive"] ? UIAlertActionStyleDestructive : UIAlertActionStyleDefault);
-+      NSString *buttonTitle = button[@"text"] ?: RCTUIKitLocalizedString(actionStyle == UIAlertActionStyleCancel ? @"Cancel" : @"OK");
-+      [alert addAction:[UIAlertAction actionWithTitle:buttonTitle style:actionStyle handler:^(__unused UIAlertAction *action) {
-+        finish(nil, @(index), weakAlert.textFields.firstObject.text ?: @"");
-+        dispatch_async(dispatch_get_main_queue(), ^{ [weakHost.presentingViewController dismissViewControllerAnimated:NO completion:nil]; });
-+      }]];
-+    }];
-+    [self presentPrompt:host alert:alert retrying:NO isFinished:isFinished finish:finish];
++    [self startNextPrompt];
 +  });
 +}
 +@end

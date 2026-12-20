@@ -185,7 +185,7 @@ Adds an iOS and Mac Catalyst native module that presents a UIKit prompt from
 the active view controller instead of React Native's separate alert window,
 so prompts can appear over native-stack modals. It uses UIKit transition-coordinator callbacks before presenting, observes
 dismissal through a standard view-controller container, and reports presentation
-failures to the prompt helper. Android retains the package's
+failures to the prompt helper. Concurrent prompt requests are presented in order. Android retains the package's
 existing path. The module is autolinked through its podspec; run `pod install`
 after applying the patch. Recheck iOS and Catalyst modal presentation, secure
 input and cancellation when upgrading React Native or the prompt package.
