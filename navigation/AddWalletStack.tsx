@@ -262,7 +262,7 @@ const createAddWalletOptions = (theme: ReturnType<typeof useTheme>) =>
   )(theme);
 
 export const createImportWalletOptions = (theme: ReturnType<typeof useTheme>) =>
-  navigationStyle<AddWalletStackParamList, 'ImportWallet'>({ title: loc.wallets.import_title }, (options, { navigation, route }) => {
+  navigationStyle<AddWalletStackParamList, 'ImportWallet'>({ title: loc.wallets.import_title, closeButtonIfFirstInStack: CloseButtonPosition.Left }, (options, { navigation, route }) => {
     const askPassphraseMenuState = route.params?.askPassphraseMenuState ?? false;
     const searchAccountsMenuState = route.params?.searchAccountsMenuState ?? false;
     const clearClipboardMenuState = route.params?.clearClipboardMenuState ?? true;
@@ -290,22 +290,8 @@ export const createImportWalletOptions = (theme: ReturnType<typeof useTheme>) =>
       ...options,
       headerRight: headerMenuOptions.headerRight,
       ...(isIOS26OrHigher ? { unstable_headerRightItems: headerMenuOptions.unstable_headerRightItems } : {}),
-      ...(isIOS26OrHigher && isHandset && navigation.getState().index === 0
-        ? {
-            unstable_headerLeftItems: () => [
-              {
-                type: 'button' as const,
-                label: loc._.close,
-                icon: { type: 'sfSymbol' as const, name: 'xmark' as const },
-                identifier: 'NavigationCloseButton',
-                accessibilityLabel: loc._.close,
-                onPress: () => navigation.goBack(),
-              },
-            ],
-          }
-        : {}),
       headerLeft:
-        navigation.getState().index === 0
+        Platform.OS === 'android' && navigation.getState().index === 0
           ? () =>
               React.createElement(
                 TouchableOpacity,

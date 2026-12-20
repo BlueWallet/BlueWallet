@@ -277,25 +277,12 @@ const DetailViewStackScreensStack = () => {
         onBlur: () => walletSearch?.onFocusChange(false),
         placeholder: loc.wallets.manage_wallets_search_placeholder,
       },
-      headerLeft: makeManageWalletsHeaderLeft(() => {
-        if (screenNavigation.canGoBack()) screenNavigation.goBack();
-        else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
-      }, theme.closeImage),
-      ...(isIOS26OrHigher && isHandset
+      ...(Platform.OS === 'android'
         ? {
-            unstable_headerLeftItems: () => [
-              {
-                type: 'button' as const,
-                label: loc._.close,
-                icon: { type: 'sfSymbol' as const, name: 'xmark' as const },
-                identifier: 'NavigationCloseButton',
-                accessibilityLabel: loc._.close,
-                onPress: () => {
-                  if (screenNavigation.canGoBack()) screenNavigation.goBack();
-                  else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
-                },
-              },
-            ],
+            headerLeft: makeManageWalletsHeaderLeft(() => {
+              if (screenNavigation.canGoBack()) screenNavigation.goBack();
+              else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
+            }, theme.closeImage),
           }
         : {}),
     }),
@@ -612,6 +599,11 @@ const DetailViewStackScreensStack = () => {
           options={navigationStyle(
             {
               presentation: 'fullScreenModal',
+              closeButtonPosition: CloseButtonPosition.Left,
+              onCloseButtonPressed: ({ navigation: screenNavigation }) => {
+                if (screenNavigation.canGoBack()) screenNavigation.goBack();
+                else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
+              },
               title: loc.wallets.manage_title,
               headerShown: true,
               headerRight: undefined,
