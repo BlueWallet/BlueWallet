@@ -1,10 +1,8 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigation, RouteProp, useFocusEffect, useRoute } from '@react-navigation/native';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import AnimatedCollapsible from '../../components/AnimatedCollapsible';
-import Icon from '../../components/Icon';
-import { isHandset, isIOS26OrHigher } from '../../blue_modules/environment';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import { encodeUR } from '../../blue_modules/ur';
 import { MultisigCosigner } from '../../class/multisig-cosigner';
@@ -76,61 +74,21 @@ const WalletsAddMultisigStep2 = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentSharedCosigner]);
 
-  const handleOnHelpPress = useCallback(() => {
-    navigation.navigate('WalletsAddMultisigHelp');
-  }, [navigation]);
-
-  const renderHeaderRight = useCallback(
-    () => (
-      <Pressable
-        accessibilityRole="button"
-        style={({ pressed }) => [
-          styles.helpButton,
-          !isIOS26OrHigher && { backgroundColor: colors.buttonDisabledBackgroundColor },
-          pressed && styles.helpButtonPressed,
-        ]}
-        onPress={handleOnHelpPress}
-      >
-        <Icon size={18} name="help-outline" type="material" color={colors.foregroundColor} />
-        <Text style={[styles.helpButtonText, { color: colors.foregroundColor }]}>{loc.multisig.ms_help}</Text>
-      </Pressable>
-    ),
-    [colors.buttonDisabledBackgroundColor, colors.foregroundColor, handleOnHelpPress],
-  );
-
   const stylesHook = StyleSheet.create({
     root: {
       backgroundColor: colors.elevated,
     },
   });
 
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: renderHeaderRight,
-      ...(isIOS26OrHigher && isHandset
-        ? {
-            unstable_headerRightItems: () => [
-              {
-                type: 'button',
-                label: loc.multisig.ms_help,
-                icon: { type: 'sfSymbol', name: 'questionmark.circle' },
-                onPress: handleOnHelpPress,
-              },
-            ],
-          }
-        : {}),
-    });
-  }, [handleOnHelpPress, navigation, renderHeaderRight]);
-
   const onCreate = async () => {
     setIsLoading(true);
-    navigation.setOptions({ headerBackVisible: false });
+    navigation.setParams({ isCreating: true });
     await sleep(100);
     try {
       await _onCreate(); // this can fail with "Duplicate fingerprint" error or other
     } catch (e) {
       setIsLoading(false);
-      navigation.setOptions({ headerBackVisible: true });
+      navigation.setParams({ isCreating: false });
       const message = e instanceof Error ? e.message : String(e);
       presentAlert({ message });
       console.log('create MS wallet error', e);
@@ -646,22 +604,6 @@ const styles = StyleSheet.create({
     flex: 0.12,
     marginBottom: 40,
     justifyContent: 'flex-end',
-  },
-  helpButton: {
-    height: 34,
-    paddingHorizontal: 12,
-    borderRadius: 17,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  helpButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
-    marginLeft: 6,
-  },
-  helpButtonPressed: {
-    opacity: 0.75,
   },
 });
 

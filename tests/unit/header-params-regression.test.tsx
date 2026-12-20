@@ -2,6 +2,7 @@ import React from 'react';
 import { render, waitFor } from '@testing-library/react-native';
 
 import Confirm from '../../screen/send/Confirm';
+import { ScreenHeaderProvider, useScreenHeader } from '../../navigation/ScreenHeaderContext';
 
 let routeParams: any = {};
 
@@ -152,7 +153,7 @@ describe('Header options regression guards', () => {
     goBackMock.mockClear();
   });
 
-  it('sets Confirm headerRight only once across same-props rerenders', async () => {
+  it('registers the Confirm action with the stack without setting screen options', async () => {
     routeParams = {
       recipients: [{ address: 'bc1qtestaddress0000000000000000000000000000', value: 1234 }],
       targets: [{ address: 'bc1qtestaddress0000000000000000000000000000', value: 1234 }],
@@ -165,16 +166,18 @@ describe('Header options regression guards', () => {
       payjoinUrl: undefined,
     };
 
-    const screen = render(<Confirm />);
+    let action: (() => void) | undefined;
+    const HeaderProbe = () => {
+      const confirmAction = useScreenHeader().confirmAction;
+      React.useEffect(() => { action = confirmAction; }, [confirmAction]);
+      return null;
+    };
+    const screen = render(<ScreenHeaderProvider><HeaderProbe /><Confirm /></ScreenHeaderProvider>);
+    await waitFor(() => expect(action).toBeDefined());
+    screen.rerender(<ScreenHeaderProvider><HeaderProbe /><Confirm /></ScreenHeaderProvider>);
+    expect(setOptionsMock).not.toHaveBeenCalled();
+    await action?.();
+    expect(navigateMock).toHaveBeenCalledWith('CreateTransaction', expect.objectContaining({ tx: routeParams.tx }));
 
-    await waitFor(() => {
-      expect(setOptionsMock).toHaveBeenCalledTimes(1);
-    });
-
-    screen.rerender(<Confirm />);
-
-    await waitFor(() => {
-      expect(setOptionsMock).toHaveBeenCalledTimes(1);
-    });
   });
 });

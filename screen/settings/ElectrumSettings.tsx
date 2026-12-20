@@ -16,8 +16,7 @@ import {
   DoneAndDismissKeyboardInputAccessory,
   DoneAndDismissKeyboardInputAccessoryViewID,
 } from '../../components/DoneAndDismissKeyboardInputAccessory';
-import { createEllipsisHeaderMenuOptions } from '../../components/headerMenuOptions';
-import { isHandset, isIOS26OrHigher } from '../../blue_modules/environment';
+import { useScreenHeader } from '../../navigation/ScreenHeaderContext';
 import {
   SettingsSection,
   SettingsListItem,
@@ -48,6 +47,7 @@ const ElectrumSettings: React.FC = () => {
   const params = useRoute<RouteProps>().params;
   const server = params?.server;
   const navigation = useNavigation();
+  const { setElectrumHeader } = useScreenHeader();
   const [isLoading, setIsLoading] = useState(true);
   const [serverHistory, setServerHistory] = useState<Set<ElectrumServerItem>>(new Set());
   const [config, setConfig] = useState<{ connected?: number; host?: string; port?: number }>({});
@@ -453,25 +453,12 @@ const ElectrumSettings: React.FC = () => {
     return actions;
   }, [config.connected, config.host, config.port, createServerAction, host, isPreferred, serverHistory]);
 
-  const headerMenuOptions = useMemo(
-    () =>
-      createEllipsisHeaderMenuOptions({
-        actions: generateToolTipActions(),
-        onPressMenuItem,
-      }),
-    [onPressMenuItem, generateToolTipActions],
-  );
+  const headerData = useMemo(() => ({ actions: generateToolTipActions(), onPressMenuItem }), [generateToolTipActions, onPressMenuItem]);
 
   useEffect(() => {
-    navigation.setOptions({
-      headerRight: isElectrumDisabled ? null : headerMenuOptions.headerRight,
-      ...(isIOS26OrHigher && isHandset
-        ? {
-            unstable_headerRightItems: isElectrumDisabled ? undefined : headerMenuOptions.unstable_headerRightItems,
-          }
-        : {}),
-    });
-  }, [isElectrumDisabled, navigation, headerMenuOptions]);
+    setElectrumHeader(headerData);
+    return () => setElectrumHeader(undefined);
+  }, [headerData, setElectrumHeader]);
 
   const checkServer = async () => {
     setIsLoading(true);

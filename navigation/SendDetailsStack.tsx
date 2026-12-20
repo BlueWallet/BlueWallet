@@ -1,6 +1,9 @@
-import React, { lazy, useMemo } from 'react';
+import React, { lazy } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { Platform } from 'react-native';
+import { Platform, Pressable, StyleSheet } from 'react-native';
+import Icon from '../components/Icon';
+import { writeFileAndExport } from '../blue_modules/fs';
+import { ScreenHeaderProvider, useScreenHeader } from './ScreenHeaderContext';
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 import navigationStyle, { CloseButtonPosition, nestedScannerPresentation } from '../components/navigationStyle';
 import { isHandset, isIOS26OrHigher } from '../blue_modules/environment';
@@ -18,6 +21,7 @@ import { CommonToolTipActions } from '../typings/CommonToolTipActions';
 import { navigationGuardRouter } from './navigationGuard';
 
 const Stack = createNativeStackNavigator<SendDetailsStackParamList>();
+const styles = StyleSheet.create({ pressed: { opacity: 0.6 } });
 
 const SendDetails = lazy(() => import('../screen/send/SendDetails'));
 const Confirm = lazy(() => import('../screen/send/Confirm'));
@@ -45,10 +49,7 @@ const ScanQRCodeComponent = withLazySuspense(ScanQRCode);
 
 const SendDetailsStack = () => {
   const theme = useTheme();
-  const DetailsButton = useMemo(
-    () => <HeaderRightButton testID="TransactionDetailsButton" disabled={true} title={loc.send.create_details} />,
-    [],
-  );
+  const { confirmAction } = useScreenHeader();
 
   const coinControlOptions = navigationStyle<SendDetailsStackParamList, 'CoinControl'>(
     {
@@ -141,19 +142,11 @@ const SendDetailsStack = () => {
         component={ConfirmComponent}
         options={navigationStyle({
           title: loc.send.confirm_header,
-          headerRight: () => DetailsButton,
+          headerRight: () => (
+            <HeaderRightButton testID="TransactionDetailsButton" disabled={!confirmAction} title={loc.send.create_details} onPress={confirmAction} />
+          ),
           ...(isIOS26OrHigher && isHandset
-            ? {
-                unstable_headerRightItems: () => [
-                  {
-                    type: 'button',
-                    label: loc.send.create_details,
-                    identifier: 'TransactionDetailsButton',
-                    disabled: true,
-                    onPress: () => {},
-                  },
-                ],
-              }
+            ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.send.create_details, identifier: 'TransactionDetailsButton', disabled: !confirmAction, onPress: () => confirmAction?.() }] }
             : {}),
         })(theme)}
       />
@@ -170,7 +163,23 @@ const SendDetailsStack = () => {
       <Stack.Screen
         name="CreateTransaction"
         component={CreateTransactionComponent}
-        options={navigationStyle({ title: loc.send.create_details })(theme)}
+        options={navigationStyle<SendDetailsStackParamList, 'CreateTransaction'>(
+          { title: loc.send.create_details },
+          (options, { route }) => {
+            const exportTransaction = () => writeFileAndExport(`${Date.now()}.txn`, route.params.tx, false);
+            return {
+              ...options,
+              headerRight: () => (
+                <Pressable accessibilityRole="button" onPress={exportTransaction} style={({ pressed }) => pressed && styles.pressed}>
+                  <Icon size={22} name="share-alternative" type="entypo" color={theme.colors.foregroundColor} />
+                </Pressable>
+              ),
+              ...(isIOS26OrHigher && isHandset
+                ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.transactions.details_share, icon: { type: 'sfSymbol', name: 'square.and.arrow.up' }, onPress: exportTransaction }] }
+                : {}),
+            };
+          },
+        )(theme)}
       />
       <Stack.Screen
         name="PsbtMultisig"
@@ -242,4 +251,10 @@ const SendDetailsStack = () => {
   );
 };
 
-export default SendDetailsStack;
+export default function SendDetailsStackWithHeader() {
+  return (
+    <ScreenHeaderProvider>
+      <SendDetailsStack />
+    </ScreenHeaderProvider>
+  );
+}

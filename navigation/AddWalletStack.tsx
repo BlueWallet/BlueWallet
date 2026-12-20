@@ -1,7 +1,8 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { lazy } from 'react';
-import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-native';
+import { Image, Keyboard, Platform, Pressable, StyleSheet, Text, TouchableOpacity } from 'react-native';
 
+import Icon from '../components/Icon';
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 import { Action } from '../components/types';
 import navigationStyle, { CloseButtonPosition, nestedScannerPresentation } from '../components/navigationStyle';
@@ -72,6 +73,7 @@ export type AddWalletStackParamList = {
     sheetAction?: 'importMnemonic';
     sheetImportText?: string;
     sheetAskPassphrase?: boolean;
+    isCreating?: boolean;
   };
   WalletsAddMultisigVaultKeySheet: {
     keyIndex: number;
@@ -127,6 +129,22 @@ const WalletsAddMultisigCosignerXpubSheetComponent = withLazySuspense(WalletsAdd
 const ScanQRCodeComponent = withLazySuspense(ScanQRCode);
 
 const styles = StyleSheet.create({
+  helpButton: {
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 17,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  helpButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginLeft: 6,
+  },
+  helpButtonPressed: {
+    opacity: 0.75,
+  },
   closeButton: {
     padding: 10,
   },
@@ -378,7 +396,33 @@ const AddWalletStack = () => {
       <Stack.Screen
         name="WalletsAddMultisigStep2"
         component={WalletsAddMultisigStep2Component}
-        options={navigationStyle({ title: '', gestureEnabled: false })(theme)}
+        options={navigationStyle<AddWalletStackParamList, 'WalletsAddMultisigStep2'>(
+          { title: '', gestureEnabled: false },
+          (options, { navigation, route }) => {
+            const onPress = () => navigation.navigate('WalletsAddMultisigHelp');
+            return {
+              ...options,
+              headerBackVisible: !route.params?.isCreating,
+              headerRight: () => (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onPress}
+                  style={({ pressed }) => [
+                    styles.helpButton,
+                    !isIOS26OrHigher && { backgroundColor: theme.colors.buttonDisabledBackgroundColor },
+                    pressed && styles.helpButtonPressed,
+                  ]}
+                >
+                  <Icon size={18} name="help-outline" type="material" color={theme.colors.foregroundColor} />
+                  <Text style={[styles.helpButtonText, { color: theme.colors.foregroundColor }]}>{loc.multisig.ms_help}</Text>
+                </Pressable>
+              ),
+              ...(isIOS26OrHigher && isHandset
+                ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.multisig.ms_help, icon: { type: 'sfSymbol', name: 'questionmark.circle' }, onPress }] }
+                : {}),
+            };
+          },
+        )(theme)}
       />
       <Stack.Screen
         name="WalletsAddMultisigVaultKeySheet"

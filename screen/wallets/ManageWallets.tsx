@@ -26,6 +26,7 @@ import ManageWalletsListItem, { WalletGroupComponent } from '../../components/Ma
 import HighlightedText from '../../components/HighlightedText';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import DragIcon from '../../img/Search/drag';
+import { useScreenHeader } from '../../navigation/ScreenHeaderContext';
 
 interface WalletGroupItem {
   type: ItemType.WalletGroupSection;
@@ -110,7 +111,8 @@ const ManageWallets: React.FC = () => {
   const { colors, dark } = useTheme();
   const { wallets: persistedWallets, setWalletsWithNewOrder, txMetadata } = useStorage();
   const initialWalletsRef = useRef<TWallet[]>(deepCopyWallets(persistedWallets));
-  const { navigate, setOptions, goBack } = useNavigation();
+  const { navigate, goBack } = useNavigation();
+  const { setWalletSearch } = useScreenHeader();
   const { direction } = useLocale();
   const [state, dispatch] = useReducer(reducer, initialState);
   const bounceAnim = useBounceAnimation(state.searchQuery);
@@ -383,18 +385,9 @@ const ManageWallets: React.FC = () => {
   }, [listData.length, state.searchQuery, noResultsOpacity]);
 
   useLayoutEffect(() => {
-    const searchBarOptions = {
-      hideWhenScrolling: false,
-      onChangeText: (event: { nativeEvent: { text: string } }) => debouncedSearch(event.nativeEvent.text),
-      onClear: () => debouncedSearch(''),
-      onFocus: () => dispatch({ type: SET_IS_SEARCH_FOCUSED, payload: true }),
-      onBlur: () => dispatch({ type: SET_IS_SEARCH_FOCUSED, payload: false }),
-      placeholder: loc.wallets.manage_wallets_search_placeholder,
-    };
-    setOptions({
-      headerSearchBarOptions: searchBarOptions,
-    });
-  }, [setOptions, debouncedSearch]);
+    setWalletSearch({ onChange: debouncedSearch, onFocusChange: focused => dispatch({ type: SET_IS_SEARCH_FOCUSED, payload: focused }) });
+    return () => setWalletSearch(undefined);
+  }, [setWalletSearch, debouncedSearch]);
 
   const renderHighlightedText = useCallback(
     (text: string, query: string) => {

@@ -65,6 +65,8 @@ import ReceiveCustomAmountSheet from '../screen/receive/ReceiveCustomAmountSheet
 import ReceiveMoreOptionsSheet from '../screen/receive/ReceiveMoreOptionsSheet';
 import ReceiveAddressLabelSheet from '../screen/receive/ReceiveAddressLabelSheet';
 import type { DetailViewStackParamList } from './DetailViewStackParamList';
+import { ScreenHeaderProvider, useScreenHeader } from './ScreenHeaderContext';
+import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 
 type HeaderRightItem = ReturnType<NonNullable<NativeStackNavigationOptions['unstable_headerRightItems']>>[number];
 
@@ -166,6 +168,7 @@ const UpdatingPill: React.FC<UpdatingPillProps> = ({ backgroundColor, textColor 
 
 const DetailViewStackScreensStack = () => {
   const theme = useTheme();
+  const { electrumHeader, walletSearch } = useScreenHeader();
   const navigation = useNavigation();
   const { walletTransactionUpdateStatus } = useStorage();
   const { isElectrumDisabled } = useSettings();
@@ -266,6 +269,14 @@ const DetailViewStackScreensStack = () => {
   const renderManageWalletsHeaderLeft = useCallback(
     (options: NativeStackNavigationOptions, { navigation: screenNavigation }: ScreenDeps) => ({
       ...options,
+      headerSearchBarOptions: {
+        hideWhenScrolling: false,
+        onChangeText: (event: { nativeEvent: { text: string } }) => walletSearch?.onChange(event.nativeEvent.text),
+        onClear: () => walletSearch?.onChange(''),
+        onFocus: () => walletSearch?.onFocusChange(true),
+        onBlur: () => walletSearch?.onFocusChange(false),
+        placeholder: loc.wallets.manage_wallets_search_placeholder,
+      },
       headerLeft: makeManageWalletsHeaderLeft(() => {
         if (screenNavigation.canGoBack()) screenNavigation.goBack();
         else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
@@ -288,7 +299,7 @@ const DetailViewStackScreensStack = () => {
           }
         : {}),
     }),
-    [theme.closeImage],
+    [theme.closeImage, walletSearch],
   );
 
   const walletListScreenOptions = useMemo<NativeStackNavigationOptions>(() => {
@@ -550,7 +561,14 @@ const DetailViewStackScreensStack = () => {
         <DetailViewStack.Screen
           name="ElectrumSettings"
           component={ElectrumSettings}
-          options={navigationStyle(getSettingsHeaderOptions(loc.settings.electrum_settings_server, theme))(theme)}
+          options={navigationStyle(getSettingsHeaderOptions(loc.settings.electrum_settings_server, theme), options => {
+            const menu = electrumHeader && !isElectrumDisabled ? createEllipsisHeaderMenuOptions(electrumHeader) : undefined;
+            return {
+              ...options,
+              headerRight: menu?.headerRight ?? (() => null),
+              ...(isIOS26OrHigher && isHandset ? { unstable_headerRightItems: menu?.unstable_headerRightItems } : {}),
+            };
+          })(theme)}
           initialParams={{ server: undefined }}
         />
         <DetailViewStack.Screen
@@ -625,7 +643,13 @@ const DetailViewStackScreensStack = () => {
   );
 };
 
-export default DetailViewStackScreensStack;
+export default function DetailViewStackScreensStackWithHeader() {
+  return (
+    <ScreenHeaderProvider>
+      <DetailViewStackScreensStack />
+    </ScreenHeaderProvider>
+  );
+}
 
 const styles = StyleSheet.create({
   headerIconButton: {

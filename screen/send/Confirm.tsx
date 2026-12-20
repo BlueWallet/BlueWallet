@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet, Switch, Text, View } from 'react-native';
 import BigNumber from 'bignumber.js';
 import * as bitcoin from 'bitcoinjs-lib';
 import BlueCard from '../../components/BlueCard';
@@ -26,7 +26,7 @@ import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-walle
 import { useSettings } from '../../hooks/context/useSettings';
 import { majorTomToGroundControl } from '../../blue_modules/notifications';
 import { errorMessage } from '../../helpers/errorMessage';
-import { isHandset, isIOS26OrHigher } from '../../blue_modules/environment';
+import { useScreenHeader } from '../../navigation/ScreenHeaderContext';
 
 enum ActionType {
   SET_LOADING = 'SET_LOADING',
@@ -90,7 +90,8 @@ const Confirm: React.FC = () => {
   const paymentScript = useMemo(() => PayjoinTransaction.paymentScriptFor(recipients, payjoinAddress), [recipients, payjoinAddress]);
 
   const [state, dispatch] = useReducer(reducer, initialState);
-  const { navigate, setOptions, goBack } = navigation;
+  const { navigate, goBack } = navigation;
+  const { setConfirmAction } = useScreenHeader();
   const wallet = wallets.find((w: TWallet) => w.getID() === walletID) as TWallet;
   const feeSatoshi = new BigNumber(fee).multipliedBy(100000000).toNumber();
   const { colors } = useTheme();
@@ -112,14 +113,8 @@ const Confirm: React.FC = () => {
       transactionAmountFiat: {
         color: colors.feeText,
       },
-      txDetails: {
-        backgroundColor: colors.lightButton,
-      },
       valueValue: {
         color: colors.alternativeTextColor2,
-      },
-      valueUnit: {
-        color: colors.buttonTextColor,
       },
       root: {
         backgroundColor: colors.elevated,
@@ -134,9 +129,7 @@ const Confirm: React.FC = () => {
     [
       colors.foregroundColor,
       colors.feeText,
-      colors.lightButton,
       colors.alternativeTextColor2,
-      colors.buttonTextColor,
       colors.elevated,
       colors.buttonDisabledBackgroundColor,
     ],
@@ -164,44 +157,10 @@ const Confirm: React.FC = () => {
     });
   }, [navigate, fee, recipients, memo, tx, satoshiPerByte, feeSatoshi]);
 
-  const HeaderRightButton = useMemo(
-    () => (
-      <Pressable
-        accessibilityRole="button"
-        testID="TransactionDetailsButton"
-        style={({ pressed }) => [styles.txDetails, stylesHook.txDetails, pressed && styles.txDetailsPressed]}
-        onPress={handleOpenCreateTransaction}
-      >
-        <Text style={[styles.txText, stylesHook.valueUnit]}>{loc.send.create_details}</Text>
-      </Pressable>
-    ),
-    [stylesHook.txDetails, stylesHook.valueUnit, handleOpenCreateTransaction],
-  );
-
-  const renderHeaderRight = useCallback(() => HeaderRightButton, [HeaderRightButton]);
-
   useEffect(() => {
-    console.log('send/confirm - useEffect');
-    console.log('address = ', recipients);
-  }, [recipients]);
-
-  useEffect(() => {
-    setOptions({
-      headerRight: renderHeaderRight,
-      ...(isIOS26OrHigher && isHandset
-        ? {
-            unstable_headerRightItems: () => [
-              {
-                type: 'button',
-                label: loc.send.create_details,
-                identifier: 'TransactionDetailsButton',
-                onPress: handleOpenCreateTransaction,
-              },
-            ],
-          }
-        : {}),
-    });
-  }, [handleOpenCreateTransaction, renderHeaderRight, setOptions]);
+    setConfirmAction(() => handleOpenCreateTransaction);
+    return () => setConfirmAction(undefined);
+  }, [handleOpenCreateTransaction, setConfirmAction]);
 
   const handleSendTransaction = async () => {
     dispatch({ type: ActionType.SET_BUTTON_DISABLED, payload: true });
@@ -478,20 +437,6 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     fontWeight: '500',
     alignSelf: 'center',
-  },
-  txDetails: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 80,
-    borderRadius: 8,
-    height: 38,
-  },
-  txDetailsPressed: {
-    opacity: 0.7,
-  },
-  txText: {
-    fontSize: 15,
-    fontWeight: '600',
   },
   payjoinWrapper: {
     flexDirection: 'row',
