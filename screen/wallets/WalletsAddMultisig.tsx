@@ -1,7 +1,7 @@
 import React, { useReducer, useCallback } from 'react';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import LottieView from 'lottie-react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MultisigHDWallet } from '../../class/wallets/multisig-hd-wallet';
 import Button from '../../components/Button';
 import PressableScale from '../../components/PressableScale';
@@ -98,70 +98,75 @@ const WalletsAddMultisig: React.FC = () => {
 
   return (
     <SafeArea style={[styles.root, stylesHook.root]} ignoreTopInset>
-      <View style={styles.descriptionContainer}>
-        <View style={styles.imageWrapper}>
-          <LottieView source={require('../../img/msvault.json')} style={styles.lottie} autoPlay loop={false} />
-        </View>
-        <BlueSpacing20 />
-        <Text style={[styles.textdesc, stylesHook.textdesc]}>
-          {loc.multisig.what_is_vault}
-          <Text style={[styles.textdescBold, stylesHook.textdesc]}>
-            {loc.formatString(loc.multisig.what_is_vault_numberOfWallets, { m: state.m, n: state.n })}
-          </Text>
-          <Text style={[styles.textdesc, stylesHook.textdesc]}>{loc.multisig.what_is_vault_wallet}</Text>
-        </Text>
-
-        <BlueSpacing20 />
-
-        <Text style={[styles.textdesc, stylesHook.textdesc]}>
-          {loc.multisig.needs}
-          <Text style={[styles.textdescBold, stylesHook.textdesc]}>
-            {loc.formatString(loc.multisig.what_is_vault_description_number_of_vault_keys, { m: state.m })}
-          </Text>
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        <View style={styles.descriptionContainer}>
+          <View style={styles.imageWrapper}>
+            <LottieView source={require('../../img/msvault.json')} style={styles.lottie} autoPlay loop={false} />
+          </View>
+          <BlueSpacing20 />
           <Text style={[styles.textdesc, stylesHook.textdesc]}>
-            {state.m === 2 && state.n === 3
-              ? loc.multisig.what_is_vault_description_to_spend
-              : loc.multisig.what_is_vault_description_to_spend_other}
+            {loc.multisig.what_is_vault}
+            <Text style={[styles.textdescBold, stylesHook.textdesc]}>
+              {loc.formatString(loc.multisig.what_is_vault_numberOfWallets, { m: state.m, n: state.n })}
+            </Text>
+            <Text style={[styles.textdesc, stylesHook.textdesc]}>{loc.multisig.what_is_vault_wallet}</Text>
           </Text>
-        </Text>
-      </View>
 
-      <PressableScale
-        testID="VaultAdvancedCustomize"
-        onPress={showAdvancedOptionsModal}
-        accessibilityLabel={loc.multisig.vault_advanced_customize}
-      >
-        <SettingsSection containerStyle={styles.settingsSection}>
-          <SettingsListItem
-            title={loc.multisig.vault_advanced_customize}
-            subtitle={`${getCurrentlySelectedFormat('format')}, ${getCurrentlySelectedFormat('quorum')}`}
-            chevron
-            bottomDivider={false}
+          <BlueSpacing20 />
+
+          <Text style={[styles.textdesc, stylesHook.textdesc]}>
+            {loc.multisig.needs}
+            <Text style={[styles.textdescBold, stylesHook.textdesc]}>
+              {loc.formatString(loc.multisig.what_is_vault_description_number_of_vault_keys, { m: state.m })}
+            </Text>
+            <Text style={[styles.textdesc, stylesHook.textdesc]}>
+              {state.m === 2 && state.n === 3
+                ? loc.multisig.what_is_vault_description_to_spend
+                : loc.multisig.what_is_vault_description_to_spend_other}
+            </Text>
+          </Text>
+        </View>
+
+        <PressableScale
+          testID="VaultAdvancedCustomize"
+          onPress={showAdvancedOptionsModal}
+          accessibilityLabel={loc.multisig.vault_advanced_customize}
+        >
+          <SettingsSection containerStyle={styles.settingsSection}>
+            <SettingsListItem
+              title={loc.multisig.vault_advanced_customize}
+              subtitle={`${getCurrentlySelectedFormat('format')}, ${getCurrentlySelectedFormat('quorum')}`}
+              chevron
+              bottomDivider={false}
+            />
+          </SettingsSection>
+        </PressableScale>
+
+        <View style={styles.buttonContainer}>
+          <Button
+            testID="LetsStart"
+            buttonTextColor={colors.buttonAlternativeTextColor}
+            title={loc.multisig.lets_start}
+            onPress={onLetsStartPress}
           />
-        </SettingsSection>
-      </PressableScale>
-
-      <View style={styles.buttonContainer}>
-        <Button
-          testID="LetsStart"
-          buttonTextColor={colors.buttonAlternativeTextColor}
-          title={loc.multisig.lets_start}
-          onPress={onLetsStartPress}
-        />
-      </View>
+        </View>
+      </ScrollView>
     </SafeArea>
   );
 };
 
 const styles = StyleSheet.create({
   root: {
-    justifyContent: 'space-between',
     flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    justifyContent: 'space-between',
   },
   descriptionContainer: {
     alignContent: 'center',
     justifyContent: 'center',
-    flex: 0.8,
+    flexGrow: 1,
   },
   settingsSection: {
     marginBottom: 0,
