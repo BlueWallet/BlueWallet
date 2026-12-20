@@ -3133,3 +3133,33 @@ describe('multisig-wallet (script type flags)', () => {
     assert.deepStrictEqual(flags(w), [true, false, false]);
   });
 });
+
+it('exports xprv cosigner from electrum json with its real fingerprint and xpub', () => {
+  // 'abandon ... about' (master fingerprint 73C5DA0A) at m/48'/0'/0'/2'
+  const node = bip32
+    .fromSeed(bip39.mnemonicToSeedSync('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'))
+    .derivePath("m/48'/0'/0'/2'");
+  const expectedZpub = 'Zpub74Jru6aftwwHxCUCWEvP6DgrfFsdA4U6ZRtQ5i8qJpMcC39yZGv3egBhQfV3MS9pZtH5z8iV5qWkJsK6ESs6mSzt4qvGhzJxPeeVS2e1zUG';
+  const json = {
+    wallet_type: '3of3',
+    x1: { type: 'bip32', xpub: expectedZpub, xprv: node.toBase58(), root_fingerprint: '73c5da0a', derivation: 'm/48h/0h/0h/2h' },
+    x2: { type: 'bip32', xpub: Zpub1, root_fingerprint: fp1cobo.toLowerCase(), derivation: 'm/48h/0h/0h/2h' },
+    x3: {
+      type: 'bip32',
+      xpub: Zpub2,
+      seed: 'during pride layer jelly admit army want melody check witness favorite prosper',
+      derivation: 'm/48h/0h/0h/2h',
+    },
+  };
+  const w = new MultisigHDWallet();
+  w.setSecret(JSON.stringify(json));
+  const exported = w.getXpub();
+  assert.ok(exported.includes('73C5DA0A: ' + expectedZpub));
+  assert.ok(exported.includes(fp1cobo + ': ' + Zpub1));
+  assert.ok(!exported.includes('xprv'));
+
+  const restored = new MultisigHDWallet();
+  restored.setSecret(exported);
+  assert.strictEqual(restored.getN(), 3);
+  assert.strictEqual(restored._getExternalAddressByIndex(0), w._getExternalAddressByIndex(0));
+});

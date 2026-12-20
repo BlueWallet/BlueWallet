@@ -523,6 +523,9 @@ export class MultisigHDWallet extends AbstractHDElectrumWallet {
       }
       if (MultisigHDWallet.isXpubString(this._cosigners[index])) {
         ret += this._cosignersFingerprints[index] + ': ' + this._cosigners[index] + '\n';
+      } else if (coordinationSetup && MultisigHDWallet.isXprvString(this._cosigners[index])) {
+        const xpub = this.convertXpubToMultisignatureXpub(MultisigHDWallet.convertXprvToXpub(this._cosigners[index]));
+        ret += this._cosignersFingerprints[index] + ': ' + xpub + '\n';
       } else {
         if (coordinationSetup) {
           const xpub = this.convertXpubToMultisignatureXpub(
