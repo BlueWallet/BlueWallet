@@ -68,7 +68,7 @@ const ImportCustomDerivationPath: React.FC = () => {
   const { isElectrumDisabled } = useSettings();
 
   const debouncedSavePath = useRef(
-    debounce(async newPath => {
+    debounce(async (newPath: string) => {
       if (!validateBip32(newPath)) {
         setWallets(ws => ({ ...ws, [newPath]: WRONG_PATH }));
         return;
