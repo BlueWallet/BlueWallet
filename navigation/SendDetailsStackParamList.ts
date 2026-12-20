@@ -94,7 +94,6 @@ export type SendDetailsStackParamList = {
     customFee?: string | null;
   };
   Confirm: {
-    headerReady?: boolean;
     fee: number;
     memo?: string;
     walletID: string;

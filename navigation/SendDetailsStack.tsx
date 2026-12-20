@@ -144,7 +144,7 @@ const SendDetailsStack = () => {
         options={navigationStyle<SendDetailsStackParamList, 'Confirm'>(
           { title: loc.send.confirm_header },
           (options, { navigation, route }) => {
-            const { fee, recipients, memo, tx, satoshiPerByte, headerReady } = route.params;
+            const { fee, recipients, memo, tx, satoshiPerByte } = route.params;
             const onPress = async () => {
               if (await isBiometricUseCapableAndEnabled()) {
                 if (!(await unlockWithBiometrics())) return;
@@ -157,10 +157,10 @@ const SendDetailsStack = () => {
             return {
               ...options,
               headerRight: () => (
-                <HeaderRightButton testID="TransactionDetailsButton" disabled={!headerReady} title={loc.send.create_details} onPress={onPress} />
+                <HeaderRightButton testID="TransactionDetailsButton" disabled={false} title={loc.send.create_details} onPress={onPress} />
               ),
               ...(isHandset
-                ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.send.create_details, identifier: 'TransactionDetailsButton', disabled: !headerReady, onPress }] }
+                ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.send.create_details, identifier: 'TransactionDetailsButton', onPress }] }
                 : {}),
             };
           },

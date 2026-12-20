@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, waitFor } from '@testing-library/react-native';
+import { render } from '@testing-library/react-native';
 
 import Confirm from '../../screen/send/Confirm';
 
@@ -152,7 +152,7 @@ describe('Header options regression guards', () => {
     goBackMock.mockClear();
   });
 
-  it('marks Confirm ready without setting screen options', async () => {
+  it('does not change navigation options or params when Confirm renders', () => {
     routeParams = {
       recipients: [{ address: 'bc1qtestaddress0000000000000000000000000000', value: 1234 }],
       targets: [{ address: 'bc1qtestaddress0000000000000000000000000000', value: 1234 }],
@@ -166,9 +166,8 @@ describe('Header options regression guards', () => {
     };
 
     const screen = render(<Confirm />);
-    await waitFor(() => expect(setParamsMock).toHaveBeenCalledWith({ headerReady: true }));
     screen.rerender(<Confirm />);
-    expect(setParamsMock).toHaveBeenCalledTimes(1);
+    expect(setParamsMock).not.toHaveBeenCalled();
     expect(setOptionsMock).not.toHaveBeenCalled();
 
   });

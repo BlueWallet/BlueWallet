@@ -88,10 +88,7 @@ const Confirm: React.FC = () => {
   const paymentScript = useMemo(() => PayjoinTransaction.paymentScriptFor(recipients, payjoinAddress), [recipients, payjoinAddress]);
 
   const [state, dispatch] = useReducer(reducer, initialState);
-  const { navigate, goBack, setParams } = navigation;
-  useEffect(() => {
-    setParams({ headerReady: true });
-  }, [setParams]);
+  const { navigate, goBack } = navigation;
   const wallet = wallets.find((w: TWallet) => w.getID() === walletID) as TWallet;
   const feeSatoshi = new BigNumber(fee).multipliedBy(100000000).toNumber();
   const { colors } = useTheme();
