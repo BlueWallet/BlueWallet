@@ -244,9 +244,9 @@ export class AbstractHDWallet extends LegacyWallet {
    * corresponding WIF
    *
    * @param address {String} In our HD hierarchy
-   * @return {String} WIF if found
+   * @return {String} WIF if found, false when the wallet has no keys for it
    */
-  _getWifForAddress(address: string): string {
+  _getWifForAddress(address: string): string | false {
     if (this._address_to_wif_cache[address]) return this._address_to_wif_cache[address]; // cache hit
 
     // fast approach, first lets iterate over all addressess we have in cache
