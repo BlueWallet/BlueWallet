@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
@@ -63,12 +64,18 @@ const WalletExport: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<DetailViewStackParamList, 'WalletExport'>>();
   const { isPrivacyBlurEnabled } = useSettings();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const wallet = wallets.find(w => w.getID() === walletID)!;
   const [qrCodeSize, setQRCodeSize] = useState(90);
   const { enableScreenProtect, disableScreenProtect } = useScreenProtect();
   const { currentAppState, previousAppState } = useAppState();
   const stylesHook = StyleSheet.create({
     root: { backgroundColor: colors.elevated },
+    safeArea: {
+      paddingLeft: HORIZONTAL_PADDING + insets.left,
+      paddingRight: HORIZONTAL_PADDING + insets.right,
+      paddingBottom: 20 + insets.bottom,
+    },
   });
 
   const secrets: string[] = useMemo(() => {
@@ -135,14 +142,14 @@ const WalletExport: React.FC = () => {
         automaticallyAdjustContentInsets
         contentInsetAdjustmentBehavior="automatic"
         style={stylesHook.root}
-        contentContainerStyle={styles.scrollViewContent}
+        contentContainerStyle={[styles.scrollViewContent, stylesHook.safeArea]}
         onLayout={onLayout}
         testID="WalletExportScroll"
       >
         {children}
       </ScrollView>
     ),
-    [onLayout, stylesHook.root],
+    [onLayout, stylesHook.root, stylesHook.safeArea],
   );
 
   // for SLIP39
@@ -158,12 +165,20 @@ const WalletExport: React.FC = () => {
 
         {secrets.map((secret, index) => (
           <React.Fragment key={secret}>
-            <BlueText style={styles.scanText}>{loc.formatString(loc.wallets.share_number, { number: index + 1 })}</BlueText>
+            <BlueText style={styles.scanText}>
+              {loc.formatString(loc.wallets.share_number, {
+                number: index + 1,
+              })}
+            </BlueText>
             <SeedWords seed={secret} />
           </React.Fragment>
         ))}
 
-        <BlueText style={styles.typeText}>{loc.formatString(loc.wallets.wallet_type_this, { type: wallet.typeReadable })}</BlueText>
+        <BlueText style={styles.typeText}>
+          {loc.formatString(loc.wallets.wallet_type_this, {
+            type: wallet.typeReadable,
+          })}
+        </BlueText>
       </Scroll>
     );
   }
@@ -175,7 +190,7 @@ const WalletExport: React.FC = () => {
       automaticallyAdjustContentInsets
       contentInsetAdjustmentBehavior="automatic"
       style={stylesHook.root}
-      contentContainerStyle={styles.scrollViewContent}
+      contentContainerStyle={[styles.scrollViewContent, stylesHook.safeArea]}
       onLayout={onLayout}
       testID="WalletExportScroll"
     >
@@ -209,7 +224,11 @@ const WalletExport: React.FC = () => {
         <HandOffComponent title={loc.wallets.xpub_title} type={HandOffActivityType.Xpub} userInfo={{ xpub: secret }} />
       )}
 
-      <BlueText style={styles.typeText}>{loc.formatString(loc.wallets.wallet_type_this, { type: wallet.typeReadable })}</BlueText>
+      <BlueText style={styles.typeText}>
+        {loc.formatString(loc.wallets.wallet_type_this, {
+          type: wallet.typeReadable,
+        })}
+      </BlueText>
     </ScrollView>
   );
 };

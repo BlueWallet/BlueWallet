@@ -27,6 +27,7 @@ const SafeAreaScrollView = forwardRef<ScrollView, SafeAreaScrollViewProps>((prop
   }, [colors.background, style]);
 
   const contentStyle = useMemo(() => {
+    const contentPadding = StyleSheet.flatten(contentContainerStyle);
     // Calculate base inset paddings with proper typing
     const basePadding: {
       paddingBottom: number;
@@ -48,17 +49,17 @@ const SafeAreaScrollView = forwardRef<ScrollView, SafeAreaScrollViewProps>((prop
       })(),
     };
 
-    // Only add horizontal paddings if they aren't explicitly defined in contentContainerStyle
-    if (!StyleSheet.flatten(contentContainerStyle)?.paddingHorizontal && !StyleSheet.flatten(contentContainerStyle)?.paddingLeft) {
-      basePadding.paddingLeft = insets.left;
-    }
+    // Explicit content padding must still keep the content clear of the safe area.
+    const paddingValue = (value: unknown) => (typeof value === 'number' ? value : 0);
+    const horizontal = paddingValue(contentPadding?.paddingHorizontal ?? contentPadding?.padding);
+    const vertical = paddingValue(contentPadding?.paddingVertical ?? contentPadding?.padding);
+    const safePadding = {
+      paddingLeft: Math.max(insets.left, paddingValue(contentPadding?.paddingLeft ?? horizontal)),
+      paddingRight: Math.max(insets.right, paddingValue(contentPadding?.paddingRight ?? horizontal)),
+      paddingBottom: Math.max(basePadding.paddingBottom, paddingValue(contentPadding?.paddingBottom ?? vertical)),
+    };
 
-    if (!StyleSheet.flatten(contentContainerStyle)?.paddingHorizontal && !StyleSheet.flatten(contentContainerStyle)?.paddingRight) {
-      basePadding.paddingRight = insets.right;
-    }
-
-    // Now compose with contentContainerStyle to ensure passed styles override defaults
-    return StyleSheet.compose(basePadding, contentContainerStyle);
+    return [basePadding, contentContainerStyle, safePadding];
   }, [insets, contentContainerStyle, floatingButtonHeight, headerHeight, disableDefaultTopPadding]);
 
   return (

@@ -118,6 +118,10 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
     contentBottomInset: {
       paddingBottom: insets.bottom + getFloatingButtonReservedHeight(fontScale, insets.bottom),
     },
+    contentHorizontalInsets: {
+      paddingLeft: insets.left,
+      paddingRight: insets.right,
+    },
     activityIndicatorStyle: {
       backgroundColor: colors.background,
     },
@@ -367,7 +371,13 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
       // back to `txid` prevents multiple Ark rows from sharing
       // `key={undefined}`, which made React reuse stale memoized renders
       // across rows.
-      <TransactionListItem key={item.hash ?? item.txid} item={item} itemPriceUnit={displayUnit} walletID={walletID} />
+      <TransactionListItem
+        key={item.hash ?? item.txid}
+        item={item}
+        itemPriceUnit={displayUnit}
+        walletID={walletID}
+        applyHorizontalSafeAreaInsets
+      />
     ),
     [displayUnit, walletID],
   );
@@ -619,16 +629,16 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
         }}
       />
       {buyBitcoinVariant === 'list' ? (
-        <View style={[styles.transactionsSection, stylesHook.backgroundContainer]}>
+        <View style={[styles.transactionsSection, stylesHook.backgroundContainer, stylesHook.contentHorizontalInsets]}>
           <BitcoinRampButtons variant="list" showSell={showSellBitcoin} getReceiveAddress={getRampReceiveAddress} />
         </View>
       ) : null}
       <View style={[styles.flex, buyBitcoinVariant === 'list' ? null : styles.transactionsSection, stylesHook.backgroundContainer]}>
-        <View style={styles.listHeaderTextRow}>
+        <View style={[styles.listHeaderTextRow, stylesHook.contentHorizontalInsets]}>
           <Text style={[styles.listHeaderText, stylesHook.listHeaderText]}>{loc.transactions.list_title}</Text>
         </View>
       </View>
-      <View style={stylesHook.backgroundContainer}>
+      <View style={[stylesHook.backgroundContainer, stylesHook.contentHorizontalInsets]}>
         {wallet.type === WatchOnlyWallet.type && isWatchOnlyWarningVisible && (
           <WatchOnlyWarning
             handleDismiss={() => {

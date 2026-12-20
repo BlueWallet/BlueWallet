@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { useNavigation, RouteProp, StackActions, useIsFocused, useRoute } from '@react-navigation/native';
 import * as bitcoin from 'bitcoinjs-lib';
@@ -35,6 +36,7 @@ const PsbtWithHardwareWallet = () => {
   const routeParamsPSBT = useRef(route.params.psbt);
   const routeParamsTXHex = route.params.txhex;
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [isLoading, setIsLoading] = useState(false);
   const [txHex, setTxHex] = useState<string | undefined>(route.params.txhex);
   const openScannerButton = useRef<View | null>(null);
@@ -44,6 +46,11 @@ const PsbtWithHardwareWallet = () => {
   const stylesHook = StyleSheet.create({
     scrollViewContent: {
       backgroundColor: colors.elevated,
+    },
+    safeArea: {
+      paddingLeft: insets.left,
+      paddingRight: insets.right,
+      paddingBottom: insets.bottom,
     },
     rootPadding: {
       backgroundColor: colors.elevated,
@@ -78,7 +85,9 @@ const PsbtWithHardwareWallet = () => {
     (ret: string | { data: string }) => {
       const data = typeof ret === 'string' ? ret : ret.data;
       if (data.toUpperCase().startsWith('UR')) {
-        presentAlert({ message: 'BC-UR not decoded. This should never happen' });
+        presentAlert({
+          message: 'BC-UR not decoded. This should never happen',
+        });
       }
       if (data.indexOf('+') === -1 && data.indexOf('=') === -1 && data.indexOf('=') === -1) {
         // this looks like NOT base64, so maybe its transaction's hex
@@ -339,7 +348,7 @@ const PsbtWithHardwareWallet = () => {
       style={stylesHook.scrollViewContent}
       automaticallyAdjustContentInsets
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={[styles.scrollViewContent, stylesHook.scrollViewContent]}
+      contentContainerStyle={[styles.scrollViewContent, stylesHook.scrollViewContent, stylesHook.safeArea]}
       testID="PsbtWithHardwareScrollView"
     >
       {renderView}

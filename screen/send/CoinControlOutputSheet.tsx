@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigation, RouteProp, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -27,6 +28,7 @@ const CoinControlOutputSheet: React.FC = () => {
   const { wallets, txMetadata, saveToDisk } = useStorage();
   const wallet = useMemo(() => wallets.find(w => w.getID() === walletID), [walletID, wallets]);
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { isVisible } = useKeyboard();
 
   const [memo, setMemo] = useState<string>('');
@@ -101,7 +103,17 @@ const CoinControlOutputSheet: React.FC = () => {
   }
 
   return (
-    <View style={[styles.root, { backgroundColor: colors.elevated }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          backgroundColor: colors.elevated,
+          paddingLeft: 24 + insets.left,
+          paddingRight: 24 + insets.right,
+          paddingBottom: insets.bottom,
+        },
+      ]}
+    >
       <View style={styles.flex}>
         <View style={styles.headerContainer}>
           <View style={styles.rowContent}>

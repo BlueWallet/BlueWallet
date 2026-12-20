@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -6,10 +7,16 @@ import loc from '../../loc';
 
 const WalletsAddMultisigHelp: React.FC = () => {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
 
   const stylesHook = StyleSheet.create({
     root: {
       backgroundColor: colors.elevated,
+    },
+    safeArea: {
+      paddingLeft: insets.left,
+      paddingRight: insets.right,
+      paddingBottom: insets.bottom,
     },
     intro: {
       backgroundColor: colors.newBlue,
@@ -31,7 +38,7 @@ const WalletsAddMultisigHelp: React.FC = () => {
 
   return (
     <ScrollView
-      contentContainerStyle={stylesHook.root}
+      contentContainerStyle={[stylesHook.root, stylesHook.safeArea]}
       style={stylesHook.root}
       contentInsetAdjustmentBehavior="automatic"
       automaticallyAdjustContentInsets

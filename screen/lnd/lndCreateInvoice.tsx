@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigation, CommonActions, RouteProp, useFocusEffect, useLocale, useRoute } from '@react-navigation/native';
 import { navigationRef, pop } from '../../NavigationService';
@@ -41,6 +42,7 @@ const LNDCreateInvoice = () => {
   const { uri, walletID } = useRoute<RouteProp<LNDStackParamsList, 'LNDCreateInvoice'>>().params;
   const wallet = useRef(wallets.find(item => item.getID() === walletID));
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { navigate, goBack, setParams } = useNavigation();
   const [unit, setUnit] = useState(wallet.current?.getPreferredBalanceUnit() || BitcoinUnit.BTC);
   const [amount, setAmount] = useState<string>();
@@ -48,7 +50,13 @@ const LNDCreateInvoice = () => {
   const [renderWalletSelectionButtonHidden, setRenderWalletSelectionButtonHidden] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [description, setDescription] = useState('');
-  const [lnurlParams, setLNURLParams] = useState<{ k1: string; callback: string; fixed: boolean; min: number; max: number }>();
+  const [lnurlParams, setLNURLParams] = useState<{
+    k1: string;
+    callback: string;
+    fixed: boolean;
+    min: number;
+    max: number;
+  }>();
 
   const styleHooks = StyleSheet.create({
     scanRoot: {
@@ -68,6 +76,9 @@ const LNDCreateInvoice = () => {
     },
     root: {
       backgroundColor: colors.elevated,
+      paddingLeft: insets.left,
+      paddingRight: insets.right,
+      paddingBottom: insets.bottom,
     },
     amount: {
       backgroundColor: colors.elevated,
@@ -258,12 +269,18 @@ const LNDCreateInvoice = () => {
             text =
               unit === BitcoinUnit.SATS
                 ? loc.formatString(loc.receive.minSats, { min })
-                : loc.formatString(loc.receive.minSatsFull, { min, currency: formatBalance(min, unit) });
+                : loc.formatString(loc.receive.minSatsFull, {
+                    min,
+                    currency: formatBalance(min, unit),
+                  });
           } else {
             text =
               unit === BitcoinUnit.SATS
                 ? loc.formatString(loc.receive.maxSats, { max })
-                : loc.formatString(loc.receive.maxSatsFull, { max, currency: formatBalance(max, unit) });
+                : loc.formatString(loc.receive.maxSatsFull, {
+                    max,
+                    currency: formatBalance(max, unit),
+                  });
           }
           triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
           presentAlert({ message: text });

@@ -19,6 +19,7 @@ import { useScreenProtect } from '../../hooks/useScreenProtect';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
 import { SendDetailsStackParamList } from '../../navigation/SendDetailsStackParamList';
 import { CreateTransactionTarget } from '../../class/wallets/types';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const SendCreate = () => {
   const {
@@ -34,6 +35,7 @@ const SendCreate = () => {
   const size = transaction.virtualSize();
   const { isPrivacyBlurEnabled } = useSettings();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
 
   const styleHooks = StyleSheet.create({
@@ -48,6 +50,9 @@ const SendCreate = () => {
     },
     root: {
       backgroundColor: colors.elevated,
+      paddingLeft: 20 + insets.left,
+      paddingRight: 20 + insets.right,
+      paddingBottom: insets.bottom,
     },
     cardText: {
       color: colors.foregroundColor,

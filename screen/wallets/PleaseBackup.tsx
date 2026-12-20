@@ -1,3 +1,4 @@
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useFocusEffect, useLocale, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect } from 'react';
@@ -21,12 +22,18 @@ const PleaseBackup: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
   const { isPrivacyBlurEnabled } = useSettings();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { direction } = useLocale();
   const { enableScreenProtect, disableScreenProtect } = useScreenProtect();
 
   const stylesHook = StyleSheet.create({
     flex: {
       backgroundColor: colors.elevated,
+    },
+    safeArea: {
+      paddingLeft: insets.left,
+      paddingRight: insets.right,
+      paddingBottom: insets.bottom,
     },
     pleaseText: {
       color: colors.foregroundColor,
@@ -59,7 +66,7 @@ const PleaseBackup: React.FC = () => {
   return (
     <ScrollView
       style={styles.root}
-      contentContainerStyle={[styles.flex, stylesHook.flex]}
+      contentContainerStyle={[styles.flex, stylesHook.flex, stylesHook.safeArea]}
       testID="PleaseBackupScrollView"
       automaticallyAdjustContentInsets
       contentInsetAdjustmentBehavior="automatic"

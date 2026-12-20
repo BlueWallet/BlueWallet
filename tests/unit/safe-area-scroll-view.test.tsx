@@ -1,0 +1,32 @@
+import React from 'react';
+import { ScrollView, StyleSheet } from 'react-native';
+import { render } from '@testing-library/react-native';
+import SafeAreaScrollView from '../../components/SafeAreaScrollView';
+
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 24, left: 30, right: 12, bottom: 34 }),
+}));
+jest.mock('../../components/themes', () => ({ useTheme: () => ({ colors: { background: '#fff' } }) }));
+
+const styles = StyleSheet.create({
+  smallPadding: { paddingHorizontal: 16, paddingBottom: 20 },
+  largePadding: { paddingLeft: 50, paddingBottom: 100 },
+});
+
+describe('SafeAreaScrollView', () => {
+  it('keeps custom content padding outside the safe area', () => {
+    const { UNSAFE_getByType } = render(<SafeAreaScrollView contentContainerStyle={styles.smallPadding} />);
+    const style = StyleSheet.flatten(UNSAFE_getByType(ScrollView).props.contentContainerStyle);
+    expect(style.paddingLeft).toBe(30);
+    expect(style.paddingRight).toBe(16);
+    expect(style.paddingBottom).toBe(34);
+  });
+
+  it('preserves larger custom padding and space for floating buttons', () => {
+    const { UNSAFE_getByType } = render(<SafeAreaScrollView floatingButtonHeight={40} contentContainerStyle={styles.largePadding} />);
+    const style = StyleSheet.flatten(UNSAFE_getByType(ScrollView).props.contentContainerStyle);
+    expect(style.paddingLeft).toBe(50);
+    expect(style.paddingRight).toBe(12);
+    expect(style.paddingBottom).toBe(100);
+  });
+});
