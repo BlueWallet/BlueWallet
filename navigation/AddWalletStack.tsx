@@ -73,7 +73,6 @@ export type AddWalletStackParamList = {
     sheetAction?: 'importMnemonic';
     sheetImportText?: string;
     sheetAskPassphrase?: boolean;
-    isCreating?: boolean;
   };
   WalletsAddMultisigVaultKeySheet: {
     keyIndex: number;
@@ -384,11 +383,10 @@ const AddWalletStack = () => {
         component={WalletsAddMultisigStep2Component}
         options={navigationStyle<AddWalletStackParamList, 'WalletsAddMultisigStep2'>(
           { title: '', gestureEnabled: false },
-          (options, { navigation, route }) => {
+          (options, { navigation }) => {
             const onPress = () => navigation.navigate('WalletsAddMultisigHelp');
             return {
               ...options,
-              headerBackVisible: !route.params?.isCreating,
               headerRight: () => (
                 <Pressable
                   accessibilityRole="button"

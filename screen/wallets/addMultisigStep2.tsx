@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigation, RouteProp, useFocusEffect, useRoute } from '@react-navigation/native';
+import { useNavigation, RouteProp, useFocusEffect, useRoute, usePreventRemove } from '@react-navigation/native';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import AnimatedCollapsible from '../../components/AnimatedCollapsible';
@@ -40,6 +40,12 @@ const WalletsAddMultisigStep2 = () => {
   const { m, n, format, walletLabel } = params;
   const [cosigners, setCosigners] = useState<CosignerTuple[]>([]); // array of cosigners user provided. if format [cosigner, fp, path]
   const [isLoading, setIsLoading] = useState(false);
+  const [isCreated, setIsCreated] = useState(false);
+  usePreventRemove(isLoading && !isCreated, () => {});
+
+  useEffect(() => {
+    if (isCreated) navigation.getParent()?.goBack();
+  }, [isCreated, navigation]);
   const [vaultKeyData, setVaultKeyData] = useState({ keyIndex: 1, seed: '', isLoading: false }); // string rendered in modal
   const [importText, setImportText] = useState('');
   const [askPassphrase, setAskPassphrase] = useState(false);
@@ -82,13 +88,11 @@ const WalletsAddMultisigStep2 = () => {
 
   const onCreate = async () => {
     setIsLoading(true);
-    navigation.setParams({ isCreating: true });
     await sleep(100);
     try {
       await _onCreate(); // this can fail with "Duplicate fingerprint" error or other
     } catch (e) {
       setIsLoading(false);
-      navigation.setParams({ isCreating: false });
       const message = e instanceof Error ? e.message : String(e);
       presentAlert({ message });
       console.log('create MS wallet error', e);
@@ -129,7 +133,7 @@ const WalletsAddMultisigStep2 = () => {
     addAndSaveWallet(w);
 
     triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
-    navigation.getParent()?.goBack();
+    setIsCreated(true);
   };
 
   const getPath = useCallback(() => {
