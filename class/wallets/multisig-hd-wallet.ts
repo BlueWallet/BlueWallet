@@ -105,14 +105,20 @@ export class MultisigHDWallet extends AbstractHDElectrumWallet {
 
   setWrappedSegwit() {
     this._isWrappedSegwit = true;
+    this._isNativeSegwit = false;
+    this._isLegacy = false;
   }
 
   setNativeSegwit() {
     this._isNativeSegwit = true;
+    this._isWrappedSegwit = false;
+    this._isLegacy = false;
   }
 
   setLegacy() {
     this._isLegacy = true;
+    this._isNativeSegwit = false;
+    this._isWrappedSegwit = false;
   }
 
   setM(m: number) {
@@ -158,16 +164,14 @@ export class MultisigHDWallet extends AbstractHDElectrumWallet {
     this._derivationPath = path;
     switch (this._derivationPath) {
       case "m/48'/0'/0'/2'":
-        this._isNativeSegwit = true;
+        this.setNativeSegwit();
         break;
       case "m/48'/0'/0'/1'":
-        this._isWrappedSegwit = true;
+        this.setWrappedSegwit();
         break;
       case "m/45'":
-        this._isLegacy = true;
-        break;
       case "m/44'":
-        this._isLegacy = true;
+        this.setLegacy();
         break;
     }
   }
@@ -600,6 +604,7 @@ export class MultisigHDWallet extends AbstractHDElectrumWallet {
 
     // coldcard & cobo txt format:
     let customPathForCurrentCosigner: string | undefined;
+    let format: string | undefined;
     for (const line of secret.split('\n')) {
       const [key, ...valueParts] = line.split(':');
       const value = valueParts.join(':');
@@ -617,18 +622,7 @@ export class MultisigHDWallet extends AbstractHDElectrumWallet {
           break;
 
         case 'Format':
-          switch (value.trim()) {
-            case MultisigHDWallet.FORMAT_P2WSH.toUpperCase():
-              this.setNativeSegwit();
-              break;
-            case MultisigHDWallet.FORMAT_P2SH_P2WSH.toUpperCase():
-            case MultisigHDWallet.FORMAT_P2SH_P2WSH_ALT.toUpperCase():
-              this.setWrappedSegwit();
-              break;
-            case MultisigHDWallet.FORMAT_P2SH.toUpperCase():
-              this.setLegacy();
-              break;
-          }
+          format = value.trim();
           break;
 
         default:
@@ -650,6 +644,20 @@ export class MultisigHDWallet extends AbstractHDElectrumWallet {
           }
           break;
       }
+    }
+
+    // Format is explicit, so it wins over Derivation regardless of line order
+    switch (format) {
+      case MultisigHDWallet.FORMAT_P2WSH.toUpperCase():
+        this.setNativeSegwit();
+        break;
+      case MultisigHDWallet.FORMAT_P2SH_P2WSH.toUpperCase():
+      case MultisigHDWallet.FORMAT_P2SH_P2WSH_ALT.toUpperCase():
+        this.setWrappedSegwit();
+        break;
+      case MultisigHDWallet.FORMAT_P2SH.toUpperCase():
+        this.setLegacy();
+        break;
     }
 
     // is it wallet descriptor?
