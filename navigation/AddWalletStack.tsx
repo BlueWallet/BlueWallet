@@ -5,7 +5,7 @@ import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-n
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 import { Action } from '../components/types';
 import navigationStyle, { CloseButtonPosition, nestedScannerPresentation } from '../components/navigationStyle';
-import { isIOS26OrHigher } from '../blue_modules/environment';
+import { isHandset, isIOS26OrHigher } from '../blue_modules/environment';
 import { useTheme } from '../components/themes';
 import { HDLegacyP2PKHWallet } from '../class/wallets/hd-legacy-p2pkh-wallet';
 import { HDSegwitBech32Wallet } from '../class/wallets/hd-segwit-bech32-wallet';
@@ -272,6 +272,20 @@ export const createImportWalletOptions = (theme: ReturnType<typeof useTheme>) =>
       ...options,
       headerRight: headerMenuOptions.headerRight,
       ...(isIOS26OrHigher ? { unstable_headerRightItems: headerMenuOptions.unstable_headerRightItems } : {}),
+      ...(isIOS26OrHigher && isHandset && navigation.getState().index === 0
+        ? {
+            unstable_headerLeftItems: () => [
+              {
+                type: 'button' as const,
+                label: loc._.close,
+                icon: { type: 'sfSymbol' as const, name: 'xmark' as const },
+                identifier: 'NavigationCloseButton',
+                accessibilityLabel: loc._.close,
+                onPress: () => navigation.goBack(),
+              },
+            ],
+          }
+        : {}),
       headerLeft:
         navigation.getState().index === 0
           ? () =>

@@ -3,7 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Platform } from 'react-native';
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 import navigationStyle, { CloseButtonPosition, nestedScannerPresentation } from '../components/navigationStyle';
-import { isIOS26OrHigher } from '../blue_modules/environment';
+import { isHandset, isIOS26OrHigher } from '../blue_modules/environment';
 import { useTheme } from '../components/themes';
 import { Action } from '../components/types';
 import loc from '../loc';
@@ -139,7 +139,23 @@ const SendDetailsStack = () => {
       <Stack.Screen
         name="Confirm"
         component={ConfirmComponent}
-        options={navigationStyle({ title: loc.send.confirm_header, headerRight: () => DetailsButton })(theme)}
+        options={navigationStyle({
+          title: loc.send.confirm_header,
+          headerRight: () => DetailsButton,
+          ...(isIOS26OrHigher && isHandset
+            ? {
+                unstable_headerRightItems: () => [
+                  {
+                    type: 'button',
+                    label: loc.send.create_details,
+                    identifier: 'TransactionDetailsButton',
+                    disabled: true,
+                    onPress: () => {},
+                  },
+                ],
+              }
+            : {}),
+        })(theme)}
       />
       <Stack.Screen
         name="PsbtWithHardwareWallet"

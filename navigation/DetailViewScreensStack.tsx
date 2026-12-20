@@ -55,7 +55,7 @@ import SettingsTools from '../screen/settings/SettingsTools';
 import PromptPasswordConfirmationSheet from '../screen/PromptPasswordConfirmationSheet';
 import getWalletTransactionsOptions from './helpers/getWalletTransactionsOptions';
 import { createSettingsScreenOptions, getSettingsHeaderOptions } from './helpers/getSettingsHeaderOptions';
-import { isDesktop, isIOS26OrHigher } from '../blue_modules/environment';
+import { isDesktop, isHandset, isIOS26OrHigher } from '../blue_modules/environment';
 import { shouldUseWideLayout } from '../blue_modules/layout';
 import * as BlueElectrum from '../blue_modules/BlueElectrum';
 import { ConnectionPollContext } from './ConnectionPollContext';
@@ -270,6 +270,23 @@ const DetailViewStackScreensStack = () => {
         if (screenNavigation.canGoBack()) screenNavigation.goBack();
         else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
       }, theme.closeImage),
+      ...(isIOS26OrHigher && isHandset
+        ? {
+            unstable_headerLeftItems: () => [
+              {
+                type: 'button' as const,
+                label: loc._.close,
+                icon: { type: 'sfSymbol' as const, name: 'xmark' as const },
+                identifier: 'NavigationCloseButton',
+                accessibilityLabel: loc._.close,
+                onPress: () => {
+                  if (screenNavigation.canGoBack()) screenNavigation.goBack();
+                  else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
+                },
+              },
+            ],
+          }
+        : {}),
     }),
     [theme.closeImage],
   );

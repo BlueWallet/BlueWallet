@@ -6,6 +6,8 @@ import type { ScreenDeps } from '../../components/navigationStyle';
 
 type ImportWalletDeps = ScreenDeps<AddWalletStackParamList, 'ImportWallet'>;
 
+jest.mock('../../blue_modules/environment', () => ({ isIOS26OrHigher: true, isHandset: true, isDesktop: false }));
+
 jest.mock('../../typings/CommonToolTipActions', () => ({
   CommonToolTipActions: {
     Passphrase: { id: 'passphrase', text: 'Passphrase' },
@@ -54,4 +56,20 @@ describe('createImportWalletOptions', () => {
     expect(dismissSpy).toHaveBeenCalledTimes(1);
     expect(setParams).toHaveBeenCalledWith({ askPassphraseMenuState: true });
   });
+
+  it('uses a native close button only when import is the first screen', () => {
+    const goBack = jest.fn();
+    const theme = { barStyle: 'dark-content', closeImage: 1, colors: { foregroundColor: '#000' } } as any;
+    const optionsForIndex = (index: number) => createImportWalletOptions(theme)({
+      navigation: { getState: () => ({ index }), goBack, setParams: jest.fn() } as unknown as ImportWalletDeps['navigation'],
+      route: { params: {} } as ImportWalletDeps['route'],
+    });
+
+    const item = optionsForIndex(0).unstable_headerLeftItems?.({} as any)[0];
+    expect(item?.type).toBe('button');
+    if (item?.type === 'button') item.onPress();
+    expect(goBack).toHaveBeenCalledTimes(1);
+    expect(optionsForIndex(1).unstable_headerLeftItems).toBeUndefined();
+  });
+
 });

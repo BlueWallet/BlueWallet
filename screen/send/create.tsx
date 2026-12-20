@@ -6,6 +6,7 @@ import React, { useCallback, useEffect } from 'react';
 import { FlatList, Linking, Pressable, StyleSheet, Text, TextInput, View, ListRenderItemInfo } from 'react-native';
 import Icon from '../../components/Icon';
 import { satoshiToBTC } from '../../blue_modules/currency';
+import { isHandset, isIOS26OrHigher } from '../../blue_modules/environment';
 import { formatTransactionOutput } from '../../helpers/formatTransactionOutput';
 import BlueText from '../../components/BlueText';
 import { writeFileAndExport } from '../../blue_modules/fs';
@@ -83,8 +84,20 @@ const SendCreate = () => {
   useEffect(() => {
     navigation.setOptions({
       headerRight: renderHeaderRight,
+      ...(isIOS26OrHigher && isHandset
+        ? {
+            unstable_headerRightItems: () => [
+              {
+                type: 'button',
+                label: loc.transactions.details_share,
+                icon: { type: 'sfSymbol', name: 'square.and.arrow.up' },
+                onPress: exportTXN,
+              },
+            ],
+          }
+        : {}),
     });
-  }, [navigation, renderHeaderRight]);
+  }, [exportTXN, navigation, renderHeaderRight]);
 
   const _renderItem = ({ index, item }: ListRenderItemInfo<CreateTransactionTarget>) => {
     return (

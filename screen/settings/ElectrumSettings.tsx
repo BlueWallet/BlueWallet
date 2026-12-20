@@ -16,7 +16,8 @@ import {
   DoneAndDismissKeyboardInputAccessory,
   DoneAndDismissKeyboardInputAccessoryViewID,
 } from '../../components/DoneAndDismissKeyboardInputAccessory';
-import HeaderMenuButton from '../../components/HeaderMenuButton';
+import { createEllipsisHeaderMenuOptions } from '../../components/headerMenuOptions';
+import { isHandset, isIOS26OrHigher } from '../../blue_modules/environment';
 import {
   SettingsSection,
   SettingsListItem,
@@ -452,19 +453,25 @@ const ElectrumSettings: React.FC = () => {
     return actions;
   }, [config.connected, config.host, config.port, createServerAction, host, isPreferred, serverHistory]);
 
-  const HeaderRight = useMemo(
-    () => <HeaderMenuButton actions={generateToolTipActions()} onPressMenuItem={onPressMenuItem} />,
+  const headerMenuOptions = useMemo(
+    () =>
+      createEllipsisHeaderMenuOptions({
+        actions: generateToolTipActions(),
+        onPressMenuItem,
+      }),
     [onPressMenuItem, generateToolTipActions],
   );
 
-  const renderHeaderRight = useCallback(() => HeaderRight, [HeaderRight]);
-
   useEffect(() => {
-    const nextHeaderRight = isElectrumDisabled ? null : renderHeaderRight;
     navigation.setOptions({
-      headerRight: nextHeaderRight,
+      headerRight: isElectrumDisabled ? null : headerMenuOptions.headerRight,
+      ...(isIOS26OrHigher && isHandset
+        ? {
+            unstable_headerRightItems: isElectrumDisabled ? undefined : headerMenuOptions.unstable_headerRightItems,
+          }
+        : {}),
     });
-  }, [isElectrumDisabled, navigation, renderHeaderRight]);
+  }, [isElectrumDisabled, navigation, headerMenuOptions]);
 
   const checkServer = async () => {
     setIsLoading(true);

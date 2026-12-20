@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import Animated from 'react-native-reanimated';
 import AnimatedCollapsible from '../../components/AnimatedCollapsible';
 import Icon from '../../components/Icon';
-import { isIOS26OrHigher } from '../../blue_modules/environment';
+import { isHandset, isIOS26OrHigher } from '../../blue_modules/environment';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import { encodeUR } from '../../blue_modules/ur';
 import { MultisigCosigner } from '../../class/multisig-cosigner';
@@ -107,8 +107,20 @@ const WalletsAddMultisigStep2 = () => {
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: renderHeaderRight,
+      ...(isIOS26OrHigher && isHandset
+        ? {
+            unstable_headerRightItems: () => [
+              {
+                type: 'button',
+                label: loc.multisig.ms_help,
+                icon: { type: 'sfSymbol', name: 'questionmark.circle' },
+                onPress: handleOnHelpPress,
+              },
+            ],
+          }
+        : {}),
     });
-  }, [navigation, renderHeaderRight]);
+  }, [handleOnHelpPress, navigation, renderHeaderRight]);
 
   const onCreate = async () => {
     setIsLoading(true);
@@ -306,9 +318,15 @@ const WalletsAddMultisigStep2 = () => {
         //  do nothing, it's already set
       } else {
         try {
-          path = await prompt(loc.multisig.input_path, loc.formatString(loc.multisig.input_path_explain, { default: getPath() }), {
-            type: 'plain-text',
-          });
+          path = await prompt(
+            loc.multisig.input_path,
+            loc.formatString(loc.multisig.input_path_explain, {
+              default: getPath(),
+            }),
+            {
+              type: 'plain-text',
+            },
+          );
           if (!MultisigHDWallet.isPathValid(path)) path = getPath();
         } catch {
           return setIsLoading(false);

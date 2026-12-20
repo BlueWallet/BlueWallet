@@ -26,6 +26,7 @@ import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-walle
 import { useSettings } from '../../hooks/context/useSettings';
 import { majorTomToGroundControl } from '../../blue_modules/notifications';
 import { errorMessage } from '../../helpers/errorMessage';
+import { isHandset, isIOS26OrHigher } from '../../blue_modules/environment';
 
 enum ActionType {
   SET_LOADING = 'SET_LOADING',
@@ -187,8 +188,20 @@ const Confirm: React.FC = () => {
   useEffect(() => {
     setOptions({
       headerRight: renderHeaderRight,
+      ...(isIOS26OrHigher && isHandset
+        ? {
+            unstable_headerRightItems: () => [
+              {
+                type: 'button',
+                label: loc.send.create_details,
+                identifier: 'TransactionDetailsButton',
+                onPress: handleOpenCreateTransaction,
+              },
+            ],
+          }
+        : {}),
     });
-  }, [renderHeaderRight, setOptions]);
+  }, [handleOpenCreateTransaction, renderHeaderRight, setOptions]);
 
   const handleSendTransaction = async () => {
     dispatch({ type: ActionType.SET_BUTTON_DISABLED, payload: true });
