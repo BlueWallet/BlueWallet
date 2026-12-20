@@ -19,4 +19,14 @@ describe('SafeAreaFlatList', () => {
     expect(StyleSheet.flatten(list.props.style)).toMatchObject({ paddingLeft: 30, paddingRight: 12, paddingBottom: 34 });
     expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom).toBe(0);
   });
+
+  it('keeps both side insets when iOS automatically adjusts scroll insets', () => {
+    const { UNSAFE_getByType } = render(
+      <SafeAreaFlatList data={[]} renderItem={() => null} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.card} />,
+    );
+    const list = UNSAFE_getByType(FlatList);
+    expect(StyleSheet.flatten(list.props.style)).toMatchObject({ paddingLeft: 30, paddingRight: 12 });
+    expect(StyleSheet.flatten(list.props.style).paddingBottom).toBeUndefined();
+    expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom).toBe(0);
+  });
 });

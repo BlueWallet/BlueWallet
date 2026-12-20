@@ -19,7 +19,8 @@ const SafeAreaFlatList = <ItemT,>(props: SafeAreaFlatListProps<ItemT>) => {
     return [
       { flex: 1, backgroundColor: colors.background },
       style,
-      useNativeInsets ? undefined : { paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom },
+      { paddingLeft: insets.left, paddingRight: insets.right },
+      useNativeInsets ? undefined : { paddingBottom: insets.bottom },
     ];
   }, [colors.background, style, insets.left, insets.right, insets.bottom, contentInsetAdjustmentBehavior]);
 
