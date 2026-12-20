@@ -3133,3 +3133,33 @@ describe('multisig-wallet (script type flags)', () => {
     assert.deepStrictEqual(flags(w), [true, false, false]);
   });
 });
+
+describe('multisig-wallet passphrase with " - " delimiter', () => {
+  const mnemonic = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+  const mnemonic2 = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
+
+  const makeVault = passphrase => {
+    const w = new MultisigHDWallet();
+    w.addCosigner(mnemonic, undefined, undefined, passphrase);
+    w.addCosigner(mnemonic2);
+    w.setDerivationPath("m/48'/0'/0'/2'");
+    w.setM(2);
+    w.setNativeSegwit();
+    return w;
+  };
+
+  it.each(['my - secret', 'a - b - c', 'plain', undefined])('round-trips passphrase %p', passphrase => {
+    const original = makeVault(passphrase);
+    const restored = new MultisigHDWallet();
+    restored.setSecret(original.getSecret());
+
+    assert.strictEqual(restored._cosignersPassphrases[0], passphrase);
+    assert.strictEqual(restored._getExternalAddressByIndex(0), original._getExternalAddressByIndex(0));
+  });
+
+  it('restored address differs from truncated passphrase', () => {
+    const restored = new MultisigHDWallet();
+    restored.setSecret(makeVault('my - secret').getSecret());
+    assert.notStrictEqual(restored._getExternalAddressByIndex(0), makeVault('my')._getExternalAddressByIndex(0));
+  });
+});
