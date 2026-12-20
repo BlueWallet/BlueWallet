@@ -26,6 +26,9 @@ export const startAndDecrypt = async (retry?: boolean, passwordPrompt?: Password
         password = await prompt((retry && loc._.bad_password) || loc._.enter_password, loc._.storage_is_encrypted, { cancelable: false });
       } while (!password);
     }
+    // An encrypted store must never be opened without a password. In particular,
+    // an empty prompt response is not evidence that the store is empty.
+    if (!password) return false;
   }
   let success = false;
   let wasException = false;

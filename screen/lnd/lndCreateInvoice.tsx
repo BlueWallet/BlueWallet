@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigation, CommonActions, RouteProp, useFocusEffect, useLocale, useRoute } from '@react-navigation/native';
-import { navigationRef, pop } from '../../NavigationService';
+import { useNavigation, RouteProp, useFocusEffect, useLocale, useRoute } from '@react-navigation/native';
+import { navigateToLnurlAuth, pop } from '../../NavigationService';
 import {
   ActivityIndicator,
   Image,
@@ -85,19 +85,7 @@ const LNDCreateInvoice = () => {
 
       // lnurl-auth works with any wallet that can sign, so it is checked before the lightning wallet requirement
       if (Lnurl.isLnurlAuth(data)) {
-        // Close the modal first, then navigate to LnurlAuth in the drawer
-        goBack();
-        setTimeout(() => {
-          navigationRef.dispatch(
-            CommonActions.navigate({
-              name: 'LnurlAuth',
-              params: {
-                lnurl: data,
-                walletID,
-              },
-            }),
-          );
-        }, 100);
+        navigateToLnurlAuth(data, walletID);
         return;
       }
 

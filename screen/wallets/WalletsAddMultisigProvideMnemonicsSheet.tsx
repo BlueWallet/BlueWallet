@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, Switch, View } from 'react-native';
 import { RouteProp, StackActions, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -31,11 +31,14 @@ const WalletsAddMultisigProvideMnemonicsSheet = () => {
 
   const [importText, setImportText] = useState(initialImportText);
   const [askPassphrase, setAskPassphrase] = useState(initialAskPassphrase);
-  const scanTimeoutRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const pendingScan = useRef<string | null>(null);
+  const waitingForScanner = useRef(false);
+  const scannerOpened = useRef(false);
 
   const handleImport = useCallback(
     (text?: string) => {
-      clearTimeout(scanTimeoutRef.current);
+      pendingScan.current = null;
+      waitingForScanner.current = false;
       const textToUse = (text ?? importText).trim();
       if (!textToUse) return;
       navigation.dispatch(
@@ -53,24 +56,43 @@ const WalletsAddMultisigProvideMnemonicsSheet = () => {
     [askPassphrase, importText, navigation],
   );
 
-  const handleScanResult = useCallback(
+  const returnScanToStep = useCallback(
     (text: string) => {
-      // Delay navigation to let the ScanQRCode → Sheet transition animation finish.
-      // On Android, two rapid popTo actions cause react-native-screens to get stuck
-      // when the first Fragment transition hasn't completed.
-      scanTimeoutRef.current = setTimeout(() => {
-        navigation.dispatch(
-          StackActions.popTo(
-            'WalletsAddMultisigStep2',
-            {
-              onBarScanned: { data: text },
-            },
-            { merge: true },
-          ),
-        );
-      }, 500);
+      navigation.dispatch(StackActions.popTo('WalletsAddMultisigStep2', { onBarScanned: { data: text } }, { merge: true }));
     },
     [navigation],
+  );
+
+  useEffect(() => {
+    const unsubscribeBlur = navigation.addListener('blur', () => {
+      if (waitingForScanner.current) scannerOpened.current = true;
+    });
+    const unsubscribeTransition = navigation.addListener('transitionEnd', event => {
+      if (event.data.closing || !waitingForScanner.current || !scannerOpened.current) return;
+      waitingForScanner.current = false;
+      scannerOpened.current = false;
+      const text = pendingScan.current;
+      pendingScan.current = null;
+      if (text !== null) returnScanToStep(text);
+    });
+    return () => {
+      unsubscribeBlur();
+      unsubscribeTransition();
+    };
+  }, [navigation, returnScanToStep]);
+
+  const handleScanResult = useCallback(
+    (text: string) => {
+      // The scanner is pushed in this stack. Wait for this sheet to reappear
+      // before popping it; Android cannot run both transitions at once.
+      if (waitingForScanner.current && scannerOpened.current) {
+        pendingScan.current = text;
+      } else {
+        waitingForScanner.current = false;
+        returnScanToStep(text);
+      }
+    },
+    [returnScanToStep],
   );
 
   const stylesHook = StyleSheet.create({
@@ -116,6 +138,10 @@ const WalletsAddMultisigProvideMnemonicsSheet = () => {
         <AddressInputScanButton
           type="link"
           testID="ScanOrOpenFile"
+          beforePress={() => {
+            waitingForScanner.current = true;
+            scannerOpened.current = false;
+          }}
           onChangeText={text => {
             setImportText(text);
             handleScanResult(text);
