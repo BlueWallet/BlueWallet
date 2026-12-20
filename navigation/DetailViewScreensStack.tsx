@@ -553,7 +553,7 @@ const DetailViewStackScreensStack = () => {
             return {
               ...options,
               headerRight: menu?.headerRight ?? (() => null),
-              ...(isIOS26OrHigher && isHandset ? { unstable_headerRightItems: menu?.unstable_headerRightItems } : {}),
+              ...(Platform.OS === 'ios' && isHandset ? { unstable_headerRightItems: menu?.unstable_headerRightItems } : {}),
             };
           })(theme)}
           initialParams={{ server: undefined }}

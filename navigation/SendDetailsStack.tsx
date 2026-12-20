@@ -145,7 +145,7 @@ const SendDetailsStack = () => {
           headerRight: () => (
             <HeaderRightButton testID="TransactionDetailsButton" disabled={!confirmAction} title={loc.send.create_details} onPress={confirmAction} />
           ),
-          ...(isIOS26OrHigher && isHandset
+          ...(Platform.OS === 'ios' && isHandset
             ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.send.create_details, identifier: 'TransactionDetailsButton', disabled: !confirmAction, onPress: () => confirmAction?.() }] }
             : {}),
         })(theme)}
@@ -174,7 +174,7 @@ const SendDetailsStack = () => {
                   <Icon size={22} name="share-alternative" type="entypo" color={theme.colors.foregroundColor} />
                 </Pressable>
               ),
-              ...(isIOS26OrHigher && isHandset
+              ...(Platform.OS === 'ios' && isHandset
                 ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.transactions.details_share, icon: { type: 'sfSymbol', name: 'square.and.arrow.up' }, onPress: exportTransaction }] }
                 : {}),
             };

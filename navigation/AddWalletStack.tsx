@@ -393,7 +393,7 @@ const AddWalletStack = () => {
                   onPress={onPress}
                   style={({ pressed }) => [
                     styles.helpButton,
-                    !isIOS26OrHigher && { backgroundColor: theme.colors.buttonDisabledBackgroundColor },
+                    { backgroundColor: theme.colors.buttonDisabledBackgroundColor },
                     pressed && styles.helpButtonPressed,
                   ]}
                 >
@@ -401,7 +401,7 @@ const AddWalletStack = () => {
                   <Text style={[styles.helpButtonText, { color: theme.colors.foregroundColor }]}>{loc.multisig.ms_help}</Text>
                 </Pressable>
               ),
-              ...(isIOS26OrHigher && isHandset
+              ...(Platform.OS === 'ios' && isHandset
                 ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.multisig.ms_help, icon: { type: 'sfSymbol', name: 'questionmark.circle' }, onPress }] }
                 : {}),
             };
