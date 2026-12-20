@@ -6,41 +6,30 @@ import { useTheme } from './themes';
 
 interface SafeAreaProps extends ViewProps {
   floatingButtonHeight?: number;
-  orientation?: 'portrait' | 'landscape';
   ignoreTopInset?: boolean;
 }
 
 const SafeArea = (props: SafeAreaProps) => {
-  const { style, floatingButtonHeight, ignoreTopInset = false, ...otherProps } = props;
+  const { style, floatingButtonHeight = 0, ignoreTopInset = false, ...otherProps } = props;
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
-  const padding = useMemo(
-    () =>
-      props.orientation === 'portrait'
-        ? {
-            paddingTop: ignoreTopInset ? 0 : insets.top,
-            paddingBottom: insets.bottom,
-          }
-        : {
-            paddingTop: ignoreTopInset ? 0 : insets.top,
-            paddingBottom: insets.bottom + (floatingButtonHeight ?? 0),
-            paddingLeft: insets.left,
-            paddingRight: insets.right,
-          },
-    [insets, props.orientation, floatingButtonHeight, ignoreTopInset],
-  );
-
   const componentStyle = useMemo(() => {
-    return StyleSheet.compose(
-      {
-        flex: 1,
-        backgroundColor: colors.background,
-        ...padding,
-      },
+    const supplied = StyleSheet.flatten(style);
+    const numeric = (value: unknown) => (typeof value === 'number' ? value : 0);
+    const horizontal = numeric(supplied?.paddingHorizontal ?? supplied?.padding);
+    const vertical = numeric(supplied?.paddingVertical ?? supplied?.padding);
+    return [
+      { flex: 1, backgroundColor: colors.background },
       style,
-    );
-  }, [colors.background, padding, style]);
+      {
+        paddingTop: Math.max(ignoreTopInset ? 0 : insets.top, numeric(supplied?.paddingTop ?? vertical)),
+        paddingBottom: Math.max(insets.bottom + floatingButtonHeight, numeric(supplied?.paddingBottom ?? vertical)),
+        paddingLeft: Math.max(insets.left, numeric(supplied?.paddingLeft ?? horizontal)),
+        paddingRight: Math.max(insets.right, numeric(supplied?.paddingRight ?? horizontal)),
+      },
+    ];
+  }, [colors.background, insets, style, floatingButtonHeight, ignoreTopInset]);
 
   return <View style={componentStyle} {...otherProps} />;
 };

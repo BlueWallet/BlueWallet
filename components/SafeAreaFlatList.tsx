@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, FlatList, FlatListProps } from 'react-native';
+import { StyleSheet, FlatList, FlatListProps, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from './themes';
@@ -10,13 +10,18 @@ interface SafeAreaFlatListProps<ItemT> extends FlatListProps<ItemT> {
 }
 
 const SafeAreaFlatList = <ItemT,>(props: SafeAreaFlatListProps<ItemT>) => {
-  const { style, contentContainerStyle, headerHeight = 0, floatingButtonHeight = 0, ...otherProps } = props;
+  const { style, contentContainerStyle, headerHeight = 0, floatingButtonHeight = 0, contentInsetAdjustmentBehavior, ...otherProps } = props;
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
   const componentStyle = useMemo(() => {
-    return StyleSheet.compose({ flex: 1, backgroundColor: colors.background }, style);
-  }, [colors.background, style]);
+    const useNativeInsets = Platform.OS === 'ios' && contentInsetAdjustmentBehavior && contentInsetAdjustmentBehavior !== 'never';
+    return [
+      { flex: 1, backgroundColor: colors.background },
+      style,
+      useNativeInsets ? undefined : { paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: insets.bottom },
+    ];
+  }, [colors.background, style, insets.left, insets.right, insets.bottom, contentInsetAdjustmentBehavior]);
 
   const contentStyle = useMemo(() => {
     // Calculate top padding
@@ -32,14 +37,12 @@ const SafeAreaFlatList = <ItemT,>(props: SafeAreaFlatListProps<ItemT>) => {
 
     return StyleSheet.compose(
       {
-        paddingBottom: insets.bottom + floatingButtonHeight,
-        paddingLeft: insets.left,
-        paddingRight: insets.right,
+        paddingBottom: floatingButtonHeight,
         paddingTop: topPadding,
       },
       contentContainerStyle,
     );
-  }, [insets, contentContainerStyle, headerHeight, floatingButtonHeight]);
+  }, [contentContainerStyle, headerHeight, floatingButtonHeight]);
 
   return (
     <FlatList
@@ -48,6 +51,7 @@ const SafeAreaFlatList = <ItemT,>(props: SafeAreaFlatListProps<ItemT>) => {
       // which clamps to the raw `contentInset` instead of `adjustedContentInset`, so content under a large-title header
       // jumps up by the header height when the keyboard opens. Upstream fix: https://github.com/react/react-native/pull/56189
       scrollToOverflowEnabled
+      contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
       contentContainerStyle={contentStyle}
       {...otherProps}
     />

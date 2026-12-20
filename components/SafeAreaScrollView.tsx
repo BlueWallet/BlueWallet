@@ -44,6 +44,7 @@ const SafeAreaScrollView = forwardRef<ScrollView, SafeAreaScrollViewProps>((prop
     const horizontal = paddingValue(contentPadding?.paddingHorizontal ?? contentPadding?.padding);
     const vertical = paddingValue(contentPadding?.paddingVertical ?? contentPadding?.padding);
     const safePadding = {
+      paddingTop: Math.max(headerHeight, paddingValue(contentPadding?.paddingTop ?? vertical)),
       paddingLeft: Math.max(useNativeInsets ? 0 : insets.left, paddingValue(contentPadding?.paddingLeft ?? horizontal)),
       paddingRight: Math.max(useNativeInsets ? 0 : insets.right, paddingValue(contentPadding?.paddingRight ?? horizontal)),
       paddingBottom: Math.max(basePadding.paddingBottom, paddingValue(contentPadding?.paddingBottom ?? vertical)),

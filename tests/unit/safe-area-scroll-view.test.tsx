@@ -11,6 +11,7 @@ jest.mock('../../components/themes', () => ({ useTheme: () => ({ colors: { backg
 const styles = StyleSheet.create({
   smallPadding: { paddingHorizontal: 16, paddingBottom: 20 },
   largePadding: { paddingLeft: 50, paddingBottom: 100 },
+  topPadding: { paddingTop: 10 },
 });
 
 describe('SafeAreaScrollView', () => {
@@ -43,5 +44,11 @@ describe('SafeAreaScrollView', () => {
     expect(style.paddingLeft).toBe(16);
     expect(style.paddingRight).toBe(16);
     expect(style.paddingBottom).toBe(20);
+  });
+
+  it('keeps an explicit header height when content specifies smaller top padding', () => {
+    const { UNSAFE_getByType } = render(<SafeAreaScrollView headerHeight={96} contentContainerStyle={styles.topPadding} />);
+    const style = StyleSheet.flatten(UNSAFE_getByType(ScrollView).props.contentContainerStyle);
+    expect(style.paddingTop).toBe(96);
   });
 });
