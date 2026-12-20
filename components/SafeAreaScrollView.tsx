@@ -1,5 +1,5 @@
 import React, { useMemo, forwardRef } from 'react';
-import { StyleSheet, ScrollView, ScrollViewProps } from 'react-native';
+import { StyleSheet, ScrollView, ScrollViewProps, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from './themes';
@@ -7,7 +7,6 @@ import { useTheme } from './themes';
 interface SafeAreaScrollViewProps extends ScrollViewProps {
   floatingButtonHeight?: number;
   headerHeight?: number; // Additional header height to account for (e.g., when headerTransparent is true)
-  disableDefaultTopPadding?: boolean;
 }
 
 const SafeAreaScrollView = forwardRef<ScrollView, SafeAreaScrollViewProps>((props, ref) => {
@@ -16,7 +15,7 @@ const SafeAreaScrollView = forwardRef<ScrollView, SafeAreaScrollViewProps>((prop
     contentContainerStyle,
     floatingButtonHeight = 0,
     headerHeight = 0,
-    disableDefaultTopPadding = false,
+    contentInsetAdjustmentBehavior = 'automatic',
     ...otherProps
   } = props;
   const { colors } = useTheme();
@@ -28,25 +27,16 @@ const SafeAreaScrollView = forwardRef<ScrollView, SafeAreaScrollViewProps>((prop
 
   const contentStyle = useMemo(() => {
     const contentPadding = StyleSheet.flatten(contentContainerStyle);
-    // Calculate base inset paddings with proper typing
+    // iOS can adjust scroll content for the safe area and navigation bars itself.
+    const useNativeInsets = Platform.OS === 'ios' && contentInsetAdjustmentBehavior !== 'never';
     const basePadding: {
       paddingBottom: number;
       paddingTop: number;
       paddingLeft?: number;
       paddingRight?: number;
     } = {
-      paddingBottom: insets.bottom + floatingButtonHeight, // Add extra padding for the floating button
-      paddingTop: (() => {
-        // If explicit headerHeight is provided, use it
-        if (headerHeight > 0) {
-          return headerHeight;
-        }
-        if (disableDefaultTopPadding) {
-          return 0;
-        }
-        // Preserve legacy behavior for existing screens
-        return insets.top > 0 ? 5 : 0;
-      })(),
+      paddingBottom: (useNativeInsets && floatingButtonHeight === 0 ? 0 : insets.bottom) + floatingButtonHeight,
+      paddingTop: headerHeight,
     };
 
     // Explicit content padding must still keep the content clear of the safe area.
@@ -54,13 +44,13 @@ const SafeAreaScrollView = forwardRef<ScrollView, SafeAreaScrollViewProps>((prop
     const horizontal = paddingValue(contentPadding?.paddingHorizontal ?? contentPadding?.padding);
     const vertical = paddingValue(contentPadding?.paddingVertical ?? contentPadding?.padding);
     const safePadding = {
-      paddingLeft: Math.max(insets.left, paddingValue(contentPadding?.paddingLeft ?? horizontal)),
-      paddingRight: Math.max(insets.right, paddingValue(contentPadding?.paddingRight ?? horizontal)),
+      paddingLeft: Math.max(useNativeInsets ? 0 : insets.left, paddingValue(contentPadding?.paddingLeft ?? horizontal)),
+      paddingRight: Math.max(useNativeInsets ? 0 : insets.right, paddingValue(contentPadding?.paddingRight ?? horizontal)),
       paddingBottom: Math.max(basePadding.paddingBottom, paddingValue(contentPadding?.paddingBottom ?? vertical)),
     };
 
     return [basePadding, contentContainerStyle, safePadding];
-  }, [insets, contentContainerStyle, floatingButtonHeight, headerHeight, disableDefaultTopPadding]);
+  }, [insets, contentContainerStyle, floatingButtonHeight, headerHeight, contentInsetAdjustmentBehavior]);
 
   return (
     <ScrollView
@@ -73,7 +63,7 @@ const SafeAreaScrollView = forwardRef<ScrollView, SafeAreaScrollViewProps>((prop
       // offset via `scrollTo:`, which clamps to the raw `contentInset` instead of `adjustedContentInset`, so content under
       // a large-title header jumps up by the header height when the keyboard opens.
       // Upstream fix: https://github.com/react/react-native/pull/56189
-      contentInsetAdjustmentBehavior="automatic"
+      contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
       scrollToOverflowEnabled
       automaticallyAdjustsScrollIndicatorInsets
       contentContainerStyle={contentStyle}

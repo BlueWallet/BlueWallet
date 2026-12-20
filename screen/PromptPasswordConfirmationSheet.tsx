@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RouteProp, StackActions, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Animated, Easing, Keyboard, StyleSheet, Text, TextInput, View, TextStyle, ViewStyle } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SecondButton } from '../components/SecondButton';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../blue_modules/hapticFeedback';
@@ -21,6 +21,8 @@ type DynamicStyles = {
 };
 
 const PromptPasswordConfirmationSheet = () => {
+  const insets = useSafeAreaInsets();
+  const safeAreaInsets = { paddingBottom: 22 + insets.bottom, paddingLeft: 22 + insets.left, paddingRight: 22 + insets.right };
   const navigation = useNavigation<NativeStackNavigationProp<DetailViewStackParamList>>();
   const route = useRoute<RouteProp<DetailViewStackParamList, 'PromptPasswordConfirmationSheet'>>();
   const { modalType = MODAL_TYPES.ENTER_PASSWORD, returnTo } = route.params ?? {};
@@ -192,7 +194,7 @@ const PromptPasswordConfirmationSheet = () => {
   };
 
   return (
-    <SafeAreaView style={[styles.modalContent, stylesHook.modalContent]} edges={['bottom', 'left', 'right']}>
+    <View style={[styles.modalContent, stylesHook.modalContent, safeAreaInsets]}>
       <View style={styles.flex}>
         <View style={styles.padding} />
         <Animated.View style={[animatedViewStyle, styles.minHeight]}>
@@ -282,7 +284,7 @@ const PromptPasswordConfirmationSheet = () => {
           )}
         </View>
       </View>
-    </SafeAreaView>
+    </View>
   );
 };
 

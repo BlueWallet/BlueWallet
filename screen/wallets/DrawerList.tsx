@@ -2,7 +2,7 @@ import { DrawerContentScrollView, DrawerContentComponentProps } from '@react-nav
 import { useNavigation, useIsFocused, useNavigationState } from '@react-navigation/native';
 import React, { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { StyleSheet, View, ViewStyle, Animated, ScrollView, useWindowDimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { shouldUseWideLayout } from '../../blue_modules/layout';
 import { TWallet } from '../../class/wallets/types';
 import { Header } from '../../components/Header';
@@ -78,6 +78,8 @@ const walletReducer = (state: WalletState, action: WalletAction): WalletState =>
 };
 
 const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerContentComponentProps) => {
+  const insets = useSafeAreaInsets();
+  const safeAreaInsets = { paddingTop: insets.top };
   const initialState: WalletState = {
     wallets: [],
     isFocused: false,
@@ -245,10 +247,10 @@ const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerCon
 
   if (sidebarMode === 'settings') {
     return (
-      <SafeAreaView style={[stylesHook.root, styles.settingsRoot]} edges={['top']}>
+      <View style={[stylesHook.root, styles.settingsRoot, safeAreaInsets]}>
         <Header leftText={loc.settings.header} onBackPress={onWalletsPress} isDrawerList />
         <SettingsContent onNavigate={onSettingsNavigate} style={stylesHook.root} />
-      </SafeAreaView>
+      </View>
     );
   }
 

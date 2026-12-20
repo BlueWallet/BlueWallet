@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 
@@ -13,6 +13,8 @@ import loc from '../../loc';
 import { ReceiveDetailsStackParamList } from '../../navigation/ReceiveDetailsStackParamList';
 
 const ReceiveAddressLabelSheet = () => {
+  const insets = useSafeAreaInsets();
+  const safeAreaInsets = { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right };
   const navigation = useNavigation<NativeStackNavigationProp<ReceiveDetailsStackParamList, 'ReceiveAddressLabel'>>();
   const route = useRoute<RouteProp<ReceiveDetailsStackParamList, 'ReceiveAddressLabel'>>();
   const { addressMetadata, saveToDisk } = useStorage();
@@ -50,7 +52,7 @@ const ReceiveAddressLabelSheet = () => {
   }, [label, address, addressMetadata, saveToDisk, navigation]);
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['bottom', 'left', 'right']}>
+    <View style={[styles.safeArea, safeAreaInsets]}>
       <View style={[styles.input, stylesHook.input]}>
         <TextInput
           onChangeText={setLabel}
@@ -70,7 +72,7 @@ const ReceiveAddressLabelSheet = () => {
       <View style={styles.buttonContainer}>
         <Button testID="AddressLabelSaveButton" title={loc.receive.details_save} onPress={handleSave} />
       </View>
-    </SafeAreaView>
+    </View>
   );
 };
 
