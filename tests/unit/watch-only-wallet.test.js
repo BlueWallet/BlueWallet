@@ -465,6 +465,25 @@ describe('Watch only wallet', () => {
     }
   });
 
+  it('rejects tr() descriptors with a script tree instead of importing them as key-only', () => {
+    // vectors from issue #9233: key-only bc1p5cyx... is not the script-tree address bc1pdyzl...
+    const internal =
+      '[73c5da0a/86h/0h/0h]xpub6BgBgsespWvERF3LHQu6CnqdvfEvtMcQjYrcRzx53QJjSxarj2afYWcLteoGVky7D3UKDP9QyrLprQ3VCECoY49yfdDEHGCtMMj92pReUsQ/0/*';
+    const leaf =
+      'pk([73c5da0a/86h/0h/1h]xpub6BgBgsespWvEUBtu8NPpew4suu4JeuYz1ryQBqRKYk6BCN4p6nugJwXyBFjwPS93FTP4Rvkgqzhoy4ZysXh6f6jPWrjwbtG5PBzqPJghDkT/0/*)';
+    for (const descriptor of [`tr(${internal},${leaf})`, `tr(${internal},{${leaf},${leaf}})`]) {
+      const w = new WatchOnlyWallet();
+      w.setSecret(descriptor);
+      assert.ok(!w.valid(), descriptor);
+    }
+
+    const w = new WatchOnlyWallet();
+    w.setSecret(`tr(${internal})`);
+    w.init();
+    assert.ok(w.valid());
+    assert.strictEqual(w._getExternalAddressByIndex(0), 'bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr');
+  });
+
   it('can import BIP86 (taproot) wallet descriptor but with zpub instead of xpub', async () => {
     const w = new WatchOnlyWallet();
     w.setSecret(
