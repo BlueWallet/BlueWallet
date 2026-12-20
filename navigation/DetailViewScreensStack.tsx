@@ -275,14 +275,10 @@ const DetailViewStackScreensStack = () => {
         onBlur: () => screenNavigation.setParams({ headerSearchFocused: false }),
         placeholder: loc.wallets.manage_wallets_search_placeholder,
       },
-      ...(Platform.OS === 'android'
-        ? {
-            headerLeft: makeManageWalletsHeaderLeft(() => {
-              if (screenNavigation.canGoBack()) screenNavigation.goBack();
-              else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
-            }, theme.closeImage),
-          }
-        : {}),
+      headerLeft: options.headerLeft ?? makeManageWalletsHeaderLeft(() => {
+        if (screenNavigation.canGoBack()) screenNavigation.goBack();
+        else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
+      }, theme.closeImage),
     }),
     [theme.closeImage],
   );

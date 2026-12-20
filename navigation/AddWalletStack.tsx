@@ -290,8 +290,8 @@ export const createImportWalletOptions = (theme: ReturnType<typeof useTheme>) =>
       headerRight: headerMenuOptions.headerRight,
       ...(isIOS26OrHigher ? { unstable_headerRightItems: headerMenuOptions.unstable_headerRightItems } : {}),
       headerLeft:
-        Platform.OS === 'android' && navigation.getState().index === 0
-          ? () =>
+        navigation.getState().index === 0
+          ? options.headerLeft ?? (() =>
               React.createElement(
                 TouchableOpacity,
                 {
@@ -302,7 +302,7 @@ export const createImportWalletOptions = (theme: ReturnType<typeof useTheme>) =>
                   testID: 'NavigationCloseButton',
                 },
                 React.createElement(Image, { source: theme.closeImage }),
-              )
+              ))
           : options.headerLeft,
     };
   })(theme);
