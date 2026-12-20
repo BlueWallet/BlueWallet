@@ -118,3 +118,29 @@ describe('startImport: WIF with a script type prefix', () => {
     assert.strictEqual(byType[TaprootWallet.type], 'bc1pmfr3p9j00pfxjh0zmgp99y8zftmd3s5pmedqhyptwy6lm87hf5sspknck9');
   });
 });
+
+describe('startImport: taproot descriptors', () => {
+  const importOffline = async (text: string) => {
+    const wallets: TWallet[] = [];
+    const { promise } = startImport(
+      text,
+      false,
+      false,
+      true,
+      () => {},
+      w => wallets.push(w),
+      async () => {
+        throw new Error('no password expected');
+      },
+    );
+    await promise;
+    return wallets;
+  };
+
+  it('does not import a tr() descriptor with a script tree (#9233)', async () => {
+    const wallets = await importOffline(
+      'tr([73c5da0a/86h/0h/0h]xpub6BgBgsespWvERF3LHQu6CnqdvfEvtMcQjYrcRzx53QJjSxarj2afYWcLteoGVky7D3UKDP9QyrLprQ3VCECoY49yfdDEHGCtMMj92pReUsQ/0/*,pk([73c5da0a/86h/0h/1h]xpub6BgBgsespWvEUBtu8NPpew4suu4JeuYz1ryQBqRKYk6BCN4p6nugJwXyBFjwPS93FTP4Rvkgqzhoy4ZysXh6f6jPWrjwbtG5PBzqPJghDkT/0/*))',
+    );
+    assert.strictEqual(wallets.length, 0);
+  });
+});
