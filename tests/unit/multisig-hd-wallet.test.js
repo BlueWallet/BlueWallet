@@ -3133,3 +3133,16 @@ describe('multisig-wallet (script type flags)', () => {
     assert.deepStrictEqual(flags(w), [true, false, false]);
   });
 });
+
+describe('multisig descriptor derivation', () => {
+  it('rejects descriptor with unsupported derivation after xpub', () => {
+    // https://github.com/BlueWallet/BlueWallet/issues/9233
+    const descriptor =
+      'wsh(sortedmulti(2,[1104442d/48h/0h/0h/2h]xpub6ERaLLFZ3qu7X4cpiMAvSZ6UZVXJfxY5FoNvVJgai1V78DmeNHTcNVfu4cK2RmvTNXU4s1tFpGMPTwqoQ1RraE2o9iiNw2s2aHESpandSFY/0/*,[8cce63f8/48h/0h/0h/2h]xpub6FCSLcRY99737oUAnvXd1k2gSz9P4zi4gQJ8UChSPSCxCK7XS9kLzoLHKNBiR26d3ivT7w3oka9f4BepVLoQ875XzgejjbDo626R6NBUJDW/0/*,[bf27bd7b/48h/0h/0h/2h]xpub6FE9uTPh1RxPRAfFVaET75vdfdQzXKZrT7LxukkqY4KhwUm4haMSPCwERfPouG6da6uZTRCXettvYFDck7nbw6JdBztGr1VBLonWch7NpJo/0/*))#erxvm6x2';
+    for (const suffix of ['/7/*', '/<2;3>/*']) {
+      const w = new MultisigHDWallet();
+      w.setSecret(JSON.stringify({ descriptor: descriptor.replace('/0/*,', suffix + ',') }));
+      assert.strictEqual(w.getN(), 0, suffix);
+    }
+  });
+});
