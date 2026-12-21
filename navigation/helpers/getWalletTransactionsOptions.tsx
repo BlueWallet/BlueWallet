@@ -174,14 +174,16 @@ const getWalletTransactionsOptions = ({
   screenWidth,
   headerTintColor,
   dark,
+  headerState,
 }: {
   route: WalletTransactionsRouteProps;
   screenWidth: number;
   headerTintColor: string;
   dark: boolean;
+  headerState?: { isScrolled: boolean; walletLabel: string; balance: string };
 }): NativeStackNavigationOptions => {
   const { walletID } = route.params;
-  const isScrolled = route.params.headerIsScrolled ?? false;
+  const isScrolled = headerState?.isScrolled ?? false;
   const base = getWalletTransactionsBaseOptions();
   const { titleInsetRight } = getScrolledHeaderTitleLayout(screenWidth);
   const showScrolledTitle = isScrolled || usesIosAnimatedHeader;
@@ -189,8 +191,8 @@ const getWalletTransactionsOptions = ({
     ...base,
     headerTitle: showScrolledTitle
       ? createWalletTransactionsScrolledHeaderTitle({
-          walletLabel: route.params.headerWalletLabel ?? '',
-          balance: route.params.headerWalletBalance ?? '',
+          walletLabel: headerState?.walletLabel ?? '',
+          balance: headerState?.balance ?? '',
           isScrolled,
         })
       : '',

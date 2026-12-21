@@ -42,9 +42,6 @@ export type DetailViewStackParamList = {
     walletID: string;
     walletType?: string;
     onBarScanned?: string;
-    headerIsScrolled?: boolean;
-    headerWalletLabel?: string;
-    headerWalletBalance?: string;
   };
   WalletDetails: { walletID: string };
   TransactionStatus: { hash: string; walletID: string; tx?: Transaction };

@@ -1,15 +1,13 @@
 import { useNavigation, RouteProp, useFocusEffect, useRoute, useLocale } from '@react-navigation/native';
 import * as RNLocalize from 'react-native-localize';
+import { useHeaderHeight } from '@react-navigation/elements';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Dimensions,
   findNodeHandle,
   FlatList,
-  Platform,
   PixelRatio,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -35,7 +33,6 @@ import { canOfferSellBitcoin } from '../../components/SellBitcoinButton';
 import { FButton, FContainer, FloatButtonsBottomFade, getFloatingButtonReservedHeight } from '../../components/FloatButtons';
 import { useTheme } from '../../components/themes';
 import { TransactionListItem } from '../../components/TransactionListItem';
-import { TX_ROW_BASE_HEIGHT } from '../../components/ListItem';
 import TransactionsNavigationHeader, { actionKeys } from '../../components/TransactionsNavigationHeader';
 import { unlockWithBiometrics, useBiometrics } from '../../hooks/useBiometrics';
 import loc, { formatBalance } from '../../loc';
@@ -46,7 +43,7 @@ import WatchOnlyWarning from '../../components/WatchOnlyWarning';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
 import { Transaction, TWallet } from '../../class/wallets/types';
-import type { WalletTransactionsRouteProps } from '../../navigation/helpers/getWalletTransactionsOptions';
+import getWalletTransactionsOptions, { type WalletTransactionsRouteProps } from '../../navigation/helpers/getWalletTransactionsOptions';
 import { presentWalletExportReminder } from '../../helpers/presentWalletExportReminder';
 import selectWallet from '../../helpers/select-wallet';
 import assert from 'assert';
@@ -59,17 +56,9 @@ import { HandOffActivityType } from '../../components/types';
 import WalletGradient from '../../class/wallet-gradient';
 import { errorMessage } from '../../helpers/errorMessage';
 
-const buttonFontSize =
-  PixelRatio.roundToNearestPixel(Dimensions.get('window').width / 26) > 22
-    ? 22
-    : PixelRatio.roundToNearestPixel(Dimensions.get('window').width / 26);
-
 type RouteProps = RouteProp<DetailViewStackParamList, 'WalletTransactions'>;
 
 type WalletTransactionsProps = NativeStackScreenProps<DetailViewStackParamList, 'WalletTransactions'>;
-
-/** Scroll offset after which the compact wallet name + balance header is shown. */
-const SCROLLED_HEADER_SHOW_OFFSET = 180;
 
 const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { route: WalletTransactionsRouteProps }) => {
   const { wallets, saveToDisk, sleep } = useStorage();
@@ -83,13 +72,13 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   const [pageSize] = useState(20);
   const navigation = useNavigation();
   const { navigate } = navigation;
-  const { colors } = useTheme();
+  const { colors, dark } = useTheme();
   const { isElectrumDisabled } = useSettings();
   const insets = useSafeAreaInsets();
-  const { fontScale, height: windowHeight } = useWindowDimensions();
+  const { fontScale, height: windowHeight, width: windowWidth } = useWindowDimensions();
+  const buttonFontSize = Math.min(22, PixelRatio.roundToNearestPixel(windowWidth / 26));
   const [listHeaderHeight, setListHeaderHeight] = useState(0);
-  const navBarHeight = Platform.select({ ios: 44, android: 56, default: 44 }) ?? 44;
-  const headerOverlayHeight = insets.top + navBarHeight;
+  const headerOverlayHeight = useHeaderHeight();
   const walletActionButtonsRef = useRef<View>(null);
   const [lastFetchTimestamp, setLastFetchTimestamp] = useState(() => wallet._lastTxFetch || 0);
   const [fetchFailures, setFetchFailures] = useState(0);
@@ -102,7 +91,9 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   const MAX_FAILURES = 3;
   const flatListRef = useRef<FlatList<Transaction>>(null);
   const headerRef = useRef<View>(null);
-  const headerScrolledRef = useRef(false);
+  const scrollOffsetRef = useRef(0);
+  const [labelBottom, setLabelBottom] = useState<number | null>(null);
+  const [headerIsScrolled, setHeaderIsScrolled] = useState(false);
 
   const stylesHook = StyleSheet.create({
     listHeaderText: {
@@ -127,6 +118,11 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
     receiveIcon: {
       transform: [{ rotate: direction === 'rtl' ? '-45deg' : '45deg' }],
     },
+    emptyStatePadding: {
+      minHeight: Math.max(0, windowHeight - listHeaderHeight),
+      paddingBottom: getFloatingButtonReservedHeight(fontScale, insets.bottom),
+    },
+    iconContainer: { width: buttonFontSize * 1.5, height: buttonFontSize * 1.5 },
     emptyBuyState: {
       minHeight: Math.max(280, windowHeight - listHeaderHeight),
       justifyContent: 'center',
@@ -181,7 +177,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   }, [walletID]);
 
   const sortedTransactions = useMemo(() => {
-    const txs = wallet.getTransactions();
+    const txs = [...wallet.getTransactions()];
     txs.sort((a, b) => b.timestamp - a.timestamp);
     return txs;
   }, [wallet]);
@@ -345,17 +341,6 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
     [name, navigate, navigation, onWalletSelect, walletID, wallets],
   );
 
-  const txRowHeight = Math.round(TX_ROW_BASE_HEIGHT * fontScale);
-
-  const getItemLayout = useCallback(
-    (_: unknown, index: number) => ({
-      length: txRowHeight,
-      offset: txRowHeight * index,
-      index,
-    }),
-    [txRowHeight],
-  );
-
   const renderItem = useCallback(
     // react/no-unused-prop-types misfires on inline arrow renderers: it reads the
     // destructured `item: Transaction` annotation as a propTypes definition and
@@ -495,12 +480,10 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   useFocusEffect(
     useCallback(() => {
       // sync once on focus so balance is fresh after returning to screen
-      headerScrolledRef.current = false;
-      navigation.setParams({ headerIsScrolled: false });
       setBalance(wallet.getBalance());
       const interval = setInterval(() => setBalance(wallet.getBalance()), 1000);
       return () => clearInterval(interval);
-    }, [navigation, wallet]),
+    }, [wallet]),
   );
 
   const walletBalance = useMemo(() => {
@@ -512,26 +495,31 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   }, [wallet, wallet.hideBalance, displayUnit, balance]);
 
   const walletLabel = wallet.getLabel();
-  const headerValuesRef = useRef({ walletID: '', walletLabel: '', balance: '' });
   useEffect(() => {
-    const current = { walletID, walletLabel, balance: walletBalance };
-    const previous = headerValuesRef.current;
-    if (current.walletID === previous.walletID && current.walletLabel === previous.walletLabel && current.balance === previous.balance) {
-      return;
-    }
-    headerValuesRef.current = current;
-    navigation.setParams({ headerWalletLabel: walletLabel, headerWalletBalance: walletBalance });
-  }, [navigation, walletBalance, walletID, walletLabel]);
+    navigation.setOptions(
+      getWalletTransactionsOptions({
+        route,
+        screenWidth: windowWidth,
+        headerTintColor: colors.foregroundColor,
+        dark,
+        headerState: { isScrolled: headerIsScrolled, walletLabel, balance: walletBalance },
+      }),
+    );
+  }, [navigation, route, windowWidth, colors.foregroundColor, dark, headerIsScrolled, walletLabel, walletBalance]);
+
+  // The label's parent starts below the navigation header, so its bottom in
+  // that parent is also the scroll offset at which it disappears behind it.
+  useEffect(() => {
+    setHeaderIsScrolled(labelBottom !== null && scrollOffsetRef.current >= labelBottom);
+  }, [labelBottom]);
 
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const offsetY = event.nativeEvent.contentOffset.y;
-      const scrolled = offsetY >= SCROLLED_HEADER_SHOW_OFFSET;
-      if (scrolled === headerScrolledRef.current) return;
-      headerScrolledRef.current = scrolled;
-      navigation.setParams({ headerIsScrolled: scrolled });
+      scrollOffsetRef.current = offsetY;
+      setHeaderIsScrolled(labelBottom !== null && offsetY >= labelBottom);
     },
-    [navigation],
+    [labelBottom],
   );
 
   const buyBitcoinCountry = RNLocalize.getCountry();
@@ -564,19 +552,21 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
     >
       <TransactionsNavigationHeader
         headerOverlayHeight={headerOverlayHeight}
+        onWalletLabelBottomChange={setLabelBottom}
         wallet={wallet}
         onWalletUnitChange={async selectedUnit => {
           setIsUnitSwitching(true);
-          setDisplayUnit(selectedUnit);
-          if ('setPreferredBalanceUnit' in wallet) {
-            wallet.setPreferredBalanceUnit(selectedUnit);
-          } else {
-            (wallet as TWallet).preferredBalanceUnit = selectedUnit;
-          }
-          await saveToDisk();
-          setTimeout(() => {
+          try {
+            setDisplayUnit(selectedUnit);
+            if ('setPreferredBalanceUnit' in wallet) {
+              wallet.setPreferredBalanceUnit(selectedUnit);
+            } else {
+              (wallet as TWallet).preferredBalanceUnit = selectedUnit;
+            }
+            await saveToDisk();
+          } finally {
             setIsUnitSwitching(false);
-          }, 50);
+          }
         }}
         unit={displayUnit}
         unitSwitching={isUnitSwitching}
@@ -644,10 +634,10 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
 
   useEffect(() => {
     setLimit(15);
-    headerScrolledRef.current = false;
-    navigation.setParams({ headerIsScrolled: false });
+    scrollOffsetRef.current = 0;
+    setHeaderIsScrolled(false);
     if (flatListRef.current) {
-      flatListRef.current.scrollToOffset({ offset: 0, animated: true });
+      flatListRef.current.scrollToOffset({ offset: 0, animated: false });
     }
   }, [navigation, walletID]);
 
@@ -656,7 +646,6 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
       <FlatList<Transaction>
         ref={flatListRef}
         style={styles.flatList}
-        getItemLayout={getItemLayout}
         updateCellsBatchingPeriod={50}
         onEndReachedThreshold={0.3}
         onEndReached={loadMoreTransactions}
@@ -683,12 +672,12 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
               <BitcoinRampButtons variant="empty" showSell={showSellBitcoin} getReceiveAddress={getRampReceiveAddress} />
             </View>
           ) : (
-            <ScrollView style={[styles.emptyTxsContainer, stylesHook.backgroundContainer]} contentContainerStyle={styles.scrollViewContent}>
+            <View style={[styles.emptyTxsContainer, stylesHook.backgroundContainer, stylesHook.emptyStatePadding]}>
               <Text numberOfLines={0} style={styles.emptyTxs} testID="TransactionsListEmpty">
                 {(isLightning() && loc.wallets.list_empty_txs1_lightning) || loc.wallets.list_empty_txs1}
               </Text>
               {isLightning() && <Text style={styles.emptyTxsLightning}>{loc.wallets.list_empty_txs2_lightning}</Text>}
-            </ScrollView>
+            </View>
           )
         }
         refreshControl={
@@ -696,21 +685,12 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
             <RefreshControl
               refreshing={isLoading}
               onRefresh={() => refreshTransactions(true)}
-              tintColor={Platform.OS === 'ios' ? 'transparent' : colors.msSuccessCheck}
+              tintColor={colors.msSuccessCheck}
               progressViewOffset={headerOverlayHeight}
             />
           ) : undefined
         }
       />
-
-      {isLoading && Platform.OS === 'ios' && (
-        <ActivityIndicator
-          style={[styles.refreshSpinner, { top: headerOverlayHeight + 12, transform: [{ scale: 1.4 }] }]}
-          color="#ffffff"
-          size="small"
-          pointerEvents="none"
-        />
-      )}
 
       <FloatButtonsBottomFade />
       <FContainer ref={walletActionButtonsRef}>
@@ -720,7 +700,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
             text={loc.receive.header}
             onPress={receiveButtonPress}
             icon={
-              <View style={styles.iconContainer}>
+              <View style={[styles.iconContainer, stylesHook.iconContainer]}>
                 <Icon
                   name="arrow-down"
                   size={buttonFontSize}
@@ -739,7 +719,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
             text={loc.send.header}
             testID="SendButton"
             icon={
-              <View style={styles.iconContainer}>
+              <View style={[styles.iconContainer, stylesHook.iconContainer]}>
                 <Icon
                   name="arrow-down"
                   size={buttonFontSize}
@@ -769,12 +749,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   flatList: { flex: 1, backgroundColor: 'transparent' },
   transactionsSection: { marginTop: -1 },
-  scrollViewContent: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingBottom: 500,
-  },
   activityIndicator: { marginVertical: 20 },
   listHeaderTextRow: {
     flex: 1,
@@ -789,8 +763,7 @@ const styles = StyleSheet.create({
     fontSize: 24,
   },
   contentContainer: { flexGrow: 1 },
-  refreshSpinner: { position: 'absolute', alignSelf: 'center', zIndex: 10 },
-  emptyTxsContainer: { height: '10%', minHeight: '10%', flex: 1 },
+  emptyTxsContainer: { flex: 1, justifyContent: 'center', paddingHorizontal: 16 },
   emptyTxs: {
     fontSize: 18,
     color: '#9aa0aa',
@@ -806,8 +779,6 @@ const styles = StyleSheet.create({
   iconContainer: {
     justifyContent: 'center',
     alignItems: 'center',
-    width: buttonFontSize * 1.5,
-    height: buttonFontSize * 1.5,
     overflow: 'visible',
   },
 });
