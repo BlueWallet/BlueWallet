@@ -1,3 +1,4 @@
+import { takeScanResult } from '../../hooks/useScanQRCode';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigation, RouteProp, useFocusEffect, useRoute, usePreventRemove } from '@react-navigation/native';
 import { Alert, findNodeHandle, FlatList, GestureResponderEvent, ListRenderItemInfo, StyleSheet, Text, View } from 'react-native';
@@ -15,6 +16,7 @@ import MultipleStepsListItem, {
   MultipleStepsListItemDashType,
 } from '../../components/MultipleStepsListItem';
 import { useTheme } from '../../components/themes';
+import { viewEditMultisigCosignersOptions } from '../../components/navigationStyle';
 import prompt from '../../helpers/prompt';
 import { unlockWithBiometrics, useBiometrics } from '../../hooks/useBiometrics';
 import { useScreenProtect } from '../../hooks/useScreenProtect';
@@ -33,13 +35,15 @@ type NavigationProp = NativeStackNavigationProp<DetailViewStackParamList, 'ViewE
 
 const ViewEditMultisigCosigners: React.FC = () => {
   const hasLoaded = useRef(false);
-  const { colors } = useTheme();
+  const theme = useTheme();
+  const { colors } = theme;
   const insets = useSafeAreaInsets();
   const { wallets, setWalletsWithNewOrder } = useStorage();
   const { isBiometricUseCapableAndEnabled } = useBiometrics();
   const { isElectrumDisabled, isPrivacyBlurEnabled } = useSettings();
   const { enableScreenProtect, disableScreenProtect } = useScreenProtect();
-  const { dispatch, navigate, setParams, goBack } = useNavigation<NavigationProp>();
+  const navigation = useNavigation<NavigationProp>();
+  const { dispatch, navigate, setOptions, setParams, goBack } = navigation;
   const route = useRoute<RouteParams>();
   const { walletID } = route.params;
   const w = useRef(wallets.find(wallet => wallet.getID() === walletID));
@@ -120,7 +124,7 @@ const ViewEditMultisigCosigners: React.FC = () => {
       }
     }
 
-    setParams({ headerRight: null });
+    setOptions({ headerRight: () => null, unstable_headerRightItems: undefined });
 
     setTimeout(async () => {
       try {
@@ -139,7 +143,8 @@ const ViewEditMultisigCosigners: React.FC = () => {
         }, 500);
       } catch (error) {
         setIsLoading(false);
-        setParams({ headerRight: undefined });
+        const { headerRight, unstable_headerRightItems } = viewEditMultisigCosignersOptions(theme)({ navigation, route });
+        setOptions({ headerRight, unstable_headerRightItems });
         presentAlert({ message: errorMessage(error) });
       }
     }, 100);
@@ -478,19 +483,22 @@ const ViewEditMultisigCosigners: React.FC = () => {
   };
 
   useEffect(() => {
-    if (route.params.sheetAction === 'importMnemonic' && route.params.sheetImportText) {
+    if (route.params.sheetAction === 'importMnemonic' && route.params.sheetImportResultId) {
+      const mnemonic = takeScanResult(route.params.sheetImportResultId);
       const targetCosignerNum = route.params.sheetCurrentlyEditingCosignerNum;
       if (targetCosignerNum) setCurrentlyEditingCosignerNum(targetCosignerNum);
-      setImportText(route.params.sheetImportText);
-      setAskPassphrase(!!route.params.sheetAskPassphrase);
-      handleUseMnemonicPhrase({
-        mnemonicOverride: route.params.sheetImportText,
-        askPassphraseOverride: route.params.sheetAskPassphrase,
-        cosignerNumOverride: targetCosignerNum,
-      });
+      if (mnemonic !== undefined) {
+        setImportText(mnemonic);
+        setAskPassphrase(!!route.params.sheetAskPassphrase);
+        handleUseMnemonicPhrase({
+          mnemonicOverride: mnemonic,
+          askPassphraseOverride: route.params.sheetAskPassphrase,
+          cosignerNumOverride: targetCosignerNum,
+        });
+      }
       setParams({
         sheetAction: undefined,
-        sheetImportText: undefined,
+        sheetImportResultId: undefined,
         sheetAskPassphrase: undefined,
         sheetCurrentlyEditingCosignerNum: undefined,
       });
@@ -498,7 +506,7 @@ const ViewEditMultisigCosigners: React.FC = () => {
   }, [
     handleUseMnemonicPhrase,
     route.params.sheetAction,
-    route.params.sheetImportText,
+    route.params.sheetImportResultId,
     route.params.sheetAskPassphrase,
     route.params.sheetCurrentlyEditingCosignerNum,
     setParams,

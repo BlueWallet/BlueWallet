@@ -8,7 +8,7 @@ import type { AztecoVoucher } from '../class/azteco';
 import type { SelectWalletParams } from './SendDetailsStackParamList';
 
 export type AztecoRedeemStackParamList = {
-  AztecoRedeem: { aztecoVoucher: AztecoVoucher };
+  AztecoRedeem: { aztecoVoucher: AztecoVoucher; walletID?: string };
   SelectWallet: SelectWalletParams;
 };
 

@@ -27,7 +27,6 @@ import SafeAreaScrollView from '../../components/SafeAreaScrollView';
 import { BlueSpacing20, BlueSpacing40 } from '../../components/BlueSpacing';
 import { hexToUint8Array } from '../../blue_modules/uint8array-extras';
 import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet.ts';
-import { resetScanWasBBQR } from '../../helpers/scan-qr.ts';
 import { errorMessage } from '../../helpers/errorMessage';
 
 const ButtonSelected = {
@@ -215,10 +214,6 @@ const WalletsAdd: React.FC = () => {
   }, [confirmResetEntropy]);
 
   useEffect(() => {
-    // resetting format of last camera qr scan, in case user will use camera to
-    // scan his wallet backup to import wallet
-    resetScanWasBBQR();
-
     getLNDHub()
       .then(url => (url ? setWalletBaseURI(url) : setWalletBaseURI('')))
       .catch(() => setWalletBaseURI(''))

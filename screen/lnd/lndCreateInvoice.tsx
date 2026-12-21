@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigation, CommonActions, RouteProp, useFocusEffect, useLocale, useRoute } from '@react-navigation/native';
 import { navigationRef, pop } from '../../NavigationService';
 import {
@@ -31,18 +31,18 @@ import { BlueLoading } from '../../components/BlueLoading';
 import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet';
 import { LightningCustodianWallet } from '../../class/wallets/lightning-custodian-wallet';
 import assert from 'assert';
-import { scanQrHelper } from '../../helpers/scan-qr.ts';
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import { LNDStackParamsList } from '../../navigation/LNDStackParamsList';
-import type { TWallet } from '../../class/wallets/types';
 import { errorMessage } from '../../helpers/errorMessage';
 
 const LNDCreateInvoice = () => {
+  const scanQRCode = useScanQRCode();
   const { wallets, saveToDisk } = useStorage();
   const { uri, walletID } = useRoute<RouteProp<LNDStackParamsList, 'LNDCreateInvoice'>>().params;
-  const wallet = useRef(wallets.find(item => item.getID() === walletID));
+  const wallet = wallets.find(item => item.getID() === walletID);
   const { colors } = useTheme();
-  const { navigate, goBack, setParams } = useNavigation();
-  const [unit, setUnit] = useState(wallet.current?.getPreferredBalanceUnit() || BitcoinUnit.BTC);
+  const { navigate, goBack } = useNavigation();
+  const [unit, setUnit] = useState(wallet?.getPreferredBalanceUnit() || BitcoinUnit.BTC);
   const [amount, setAmount] = useState<string>();
   const { direction } = useLocale();
   const [renderWalletSelectionButtonHidden, setRenderWalletSelectionButtonHidden] = useState(false);
@@ -101,7 +101,7 @@ const LNDCreateInvoice = () => {
         return;
       }
 
-      if (!wallet.current) {
+      if (!wallet) {
         triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
         presentAlert({ message: loc.wallets.no_ln_wallet_error });
         return goBack();
@@ -172,7 +172,7 @@ const LNDCreateInvoice = () => {
         presentAlert({ message: errorMessage(Err) });
       }
     },
-    [goBack, navigate, unit, walletID],
+    [goBack, navigate, unit, wallet, walletID],
   );
 
   useEffect(() => {
@@ -186,7 +186,7 @@ const LNDCreateInvoice = () => {
 
   const renderReceiveDetails = async () => {
     try {
-      wallet.current?.setUserHasSavedExport(true);
+      wallet?.setUserHasSavedExport(true);
       await saveToDisk();
       if (uri) {
         processLnurl(uri);
@@ -199,7 +199,7 @@ const LNDCreateInvoice = () => {
 
   useFocusEffect(
     useCallback(() => {
-      const currentWallet = wallet.current;
+      const currentWallet = wallet;
       if (currentWallet) {
         if (currentWallet.getUserHasSavedExport()) {
           renderReceiveDetails();
@@ -272,13 +272,13 @@ const LNDCreateInvoice = () => {
         }
       }
 
-      assert(wallet.current instanceof LightningArkWallet || wallet.current instanceof LightningCustodianWallet);
+      assert(wallet instanceof LightningArkWallet || wallet instanceof LightningCustodianWallet);
 
-      const invoiceRequest = await wallet.current.addInvoice(+invoiceAmount, description);
+      const invoiceRequest = await wallet.addInvoice(+invoiceAmount, description);
       triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
 
       // lets decode payreq and subscribe groundcontrol so we can receive push notification when our invoice is paid
-      const decoded = await wallet.current.decodeInvoice(invoiceRequest);
+      const decoded = await wallet.decodeInvoice(invoiceRequest);
       tryToObtainPermissions()
         .then(res => majorTomToGroundControl([], [decoded.payment_hash], []))
         .catch(err => console.error(err.message));
@@ -301,15 +301,14 @@ const LNDCreateInvoice = () => {
       }
 
       setTimeout(async () => {
-        assert(wallet.current instanceof LightningArkWallet || wallet.current instanceof LightningCustodianWallet);
         // wallet object doesnt have this fresh invoice in its internals, so we refetch it and only then save
-        await wallet.current.fetchUserInvoices();
+        await wallet.fetchUserInvoices();
         await saveToDisk();
       }, 1000);
 
       navigate('LNDViewInvoice', {
         invoice: invoiceRequest,
-        walletID: wallet.current.getID(),
+        walletID: wallet.getID(),
       });
     } catch (Err) {
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
@@ -331,9 +330,9 @@ const LNDCreateInvoice = () => {
   };
 
   const navigateToScanQRCode = async () => {
-    const data = await scanQrHelper();
-    if (data) {
-      await processLnurl(data);
+    const result = await scanQRCode({ showFileImportButton: true });
+    if (result.status === 'scanned') {
+      await processLnurl(result.data);
     }
   };
 
@@ -354,7 +353,7 @@ const LNDCreateInvoice = () => {
   };
 
   const navigateToSelectWallet = () => {
-    navigate('SelectWallet', { onWalletSelect, chainType: Chain.OFFCHAIN });
+    navigate('SelectWallet', { chainType: Chain.OFFCHAIN });
   };
 
   const renderWalletSelectionButton = () => {
@@ -369,9 +368,9 @@ const LNDCreateInvoice = () => {
         )}
         <View style={styles.walletNameWrap}>
           <TouchableOpacity accessibilityRole="button" style={styles.walletNameTouch} onPress={navigateToSelectWallet}>
-            <Text style={[styles.walletNameText, styleHooks.walletNameText]}>{wallet.current?.getLabel()}</Text>
+            <Text style={[styles.walletNameText, styleHooks.walletNameText]}>{wallet?.getLabel()}</Text>
             <Text style={[styles.walletNameBalance, styleHooks.walletNameBalance]}>
-              {formatBalanceWithoutSuffix(wallet.current?.getBalance(), BitcoinUnit.SATS, false)}
+              {formatBalanceWithoutSuffix(wallet?.getBalance(), BitcoinUnit.SATS, false)}
             </Text>
             <Text style={[styles.walletNameSats, styleHooks.walletNameSats]}>{BitcoinUnit.SATS}</Text>
           </TouchableOpacity>
@@ -380,12 +379,7 @@ const LNDCreateInvoice = () => {
     );
   };
 
-  const onWalletSelect = (selectedWallet: TWallet) => {
-    setParams({ walletID: selectedWallet.getID() });
-    pop();
-  };
-
-  if (!wallet.current) {
+  if (!wallet) {
     return (
       <View style={[styles.root, styleHooks.root]}>
         <BlueLoading />
