@@ -1,4 +1,3 @@
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigation, CommonActions, RouteProp, useFocusEffect, useLocale, useRoute } from '@react-navigation/native';
 import { navigationRef, pop } from '../../NavigationService';
@@ -14,6 +13,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '../../components/Icon';
 import { btcToSatoshi, fiatToBTC, satoshiToBTC } from '../../blue_modules/currency';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
@@ -50,13 +50,7 @@ const LNDCreateInvoice = () => {
   const [renderWalletSelectionButtonHidden, setRenderWalletSelectionButtonHidden] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [description, setDescription] = useState('');
-  const [lnurlParams, setLNURLParams] = useState<{
-    k1: string;
-    callback: string;
-    fixed: boolean;
-    min: number;
-    max: number;
-  }>();
+  const [lnurlParams, setLNURLParams] = useState<{ k1: string; callback: string; fixed: boolean; min: number; max: number }>();
 
   const styleHooks = StyleSheet.create({
     scanRoot: {
@@ -269,18 +263,12 @@ const LNDCreateInvoice = () => {
             text =
               unit === BitcoinUnit.SATS
                 ? loc.formatString(loc.receive.minSats, { min })
-                : loc.formatString(loc.receive.minSatsFull, {
-                    min,
-                    currency: formatBalance(min, unit),
-                  });
+                : loc.formatString(loc.receive.minSatsFull, { min, currency: formatBalance(min, unit) });
           } else {
             text =
               unit === BitcoinUnit.SATS
                 ? loc.formatString(loc.receive.maxSats, { max })
-                : loc.formatString(loc.receive.maxSatsFull, {
-                    max,
-                    currency: formatBalance(max, unit),
-                  });
+                : loc.formatString(loc.receive.maxSatsFull, { max, currency: formatBalance(max, unit) });
           }
           triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
           presentAlert({ message: text });

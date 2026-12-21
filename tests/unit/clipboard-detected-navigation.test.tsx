@@ -28,7 +28,7 @@ jest.mock('../../hooks/context/useStorage', () => ({ useStorage: () => ({ wallet
 jest.mock('../../components/themes', () => ({ useTheme: () => ({ colors: {} }) }));
 jest.mock('../../components/Button', () => 'Button');
 jest.mock('../../components/ClipboardDetectedItem', () => 'ClipboardDetectedItem');
-jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }) }));
+jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: 'SafeAreaView' }));
 
 it('routes the clipboard payment after the sheet has been popped and unmounted', () => {
   const frames: Parameters<typeof requestAnimationFrame>[0][] = [];

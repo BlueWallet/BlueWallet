@@ -30,23 +30,19 @@ const SafeAreaSectionList = <ItemT, SectionT>(props: SafeAreaSectionListProps<It
       if (headerHeight > 0) {
         return headerHeight;
       }
-      // Navigation handles the header unless the caller supplies its height.
-      return 0;
+      // iOS safe area
+      return insets.top;
     })();
 
-    const supplied = StyleSheet.flatten(contentContainerStyle);
-    const numeric = (value: unknown) => (typeof value === 'number' ? value : 0);
-    const horizontal = numeric(supplied?.paddingHorizontal ?? supplied?.padding);
-    const vertical = numeric(supplied?.paddingVertical ?? supplied?.padding);
-    return [
-      contentContainerStyle,
+    return StyleSheet.compose(
       {
-        paddingBottom: Math.max(insets.bottom + floatingButtonHeight, numeric(supplied?.paddingBottom ?? vertical)),
-        paddingRight: Math.max(insets.right, numeric(supplied?.paddingRight ?? horizontal)),
-        paddingLeft: Math.max(insets.left, numeric(supplied?.paddingLeft ?? horizontal)),
-        paddingTop: Math.max(topPadding, numeric(supplied?.paddingTop ?? vertical)),
+        paddingBottom: insets.bottom + floatingButtonHeight, // Add extra padding for the floating button
+        paddingRight: insets.right,
+        paddingLeft: insets.left,
+        paddingTop: topPadding,
       },
-    ];
+      contentContainerStyle,
+    );
   }, [insets, contentContainerStyle, floatingButtonHeight, ignoreTopInset, headerHeight]);
 
   return (

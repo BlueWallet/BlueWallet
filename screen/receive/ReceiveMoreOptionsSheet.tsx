@@ -1,6 +1,6 @@
 import React, { useCallback } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 
@@ -9,8 +9,6 @@ import loc from '../../loc';
 import { ReceiveDetailsStackParamList } from '../../navigation/ReceiveDetailsStackParamList';
 
 const ReceiveMoreOptionsSheet = () => {
-  const insets = useSafeAreaInsets();
-  const safeAreaInsets = { paddingBottom: 16 + insets.bottom, paddingLeft: 8 + insets.left, paddingRight: 8 + insets.right };
   const navigation = useNavigation<NativeStackNavigationProp<ReceiveDetailsStackParamList, 'ReceiveMoreOptions'>>();
   const route = useRoute<RouteProp<ReceiveDetailsStackParamList, 'ReceiveMoreOptions'>>();
   const { address, currentLabel, currentAmount, currentUnit, preferredUnit } = route.params;
@@ -24,7 +22,7 @@ const ReceiveMoreOptionsSheet = () => {
   }, [navigation, address]);
 
   return (
-    <View style={[styles.root, safeAreaInsets]}>
+    <SafeAreaView style={styles.root} edges={['bottom', 'left', 'right']}>
       <ListItem
         title={loc.receive.details_setAmount}
         subtitle={loc.receive.option_amount_subtitle}
@@ -40,7 +38,7 @@ const ReceiveMoreOptionsSheet = () => {
         onPress={navigateToAddressLabel}
         testID="AddressLabelOption"
       />
-    </View>
+    </SafeAreaView>
   );
 };
 

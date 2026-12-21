@@ -151,7 +151,8 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginTop: 16,
     marginBottom: 40,
-    // Keep any safe-area clearance outside the clipped, background-colored card.
+    // SafeAreaFlatList injects bottom-inset padding into the content container; on a clipped,
+    // background-colored card that padding shows as empty space inside the card, so cancel it
     paddingBottom: 0,
     borderRadius: 12,
     overflow: 'hidden',

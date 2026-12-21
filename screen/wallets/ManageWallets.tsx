@@ -12,7 +12,7 @@ import {
   Platform,
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useLocale } from '@react-navigation/native';
 import { useTheme } from '../../components/themes';
 import loc from '../../loc';
@@ -107,8 +107,6 @@ const reducer = (state: State, action: Action): State => {
 };
 
 const ManageWallets: React.FC = () => {
-  const insets = useSafeAreaInsets();
-  const safeAreaInsets = { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right };
   const { colors, dark } = useTheme();
   const { wallets: persistedWallets, setWalletsWithNewOrder, txMetadata } = useStorage();
   const initialWalletsRef = useRef<TWallet[]>(deepCopyWallets(persistedWallets));
@@ -608,7 +606,7 @@ const ManageWallets: React.FC = () => {
   };
 
   return (
-    <View style={[{ backgroundColor: colors.background }, styles.root, safeAreaInsets]}>
+    <SafeAreaView style={[{ backgroundColor: colors.background }, styles.root]} edges={['top', 'left', 'right']}>
       <KeyboardAvoidingView style={styles.gestureRoot} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <GestureHandlerRootView style={styles.gestureRoot}>
           {isDragDisabled ? (
@@ -648,7 +646,7 @@ const ManageWallets: React.FC = () => {
           )}
         </GestureHandlerRootView>
       </KeyboardAvoidingView>
-    </View>
+    </SafeAreaView>
   );
 };
 

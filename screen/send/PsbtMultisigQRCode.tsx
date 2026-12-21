@@ -1,8 +1,8 @@
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, RouteProp, StackActions, useIsFocused, useRoute } from '@react-navigation/native';
 import * as bitcoin from 'bitcoinjs-lib';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View, TouchableOpacity } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import presentAlert from '../../components/Alert';
 import { DynamicQRCode } from '../../components/DynamicQRCode';
 import SaveFileButton from '../../components/SaveFileButton';
@@ -36,11 +36,7 @@ const PsbtMultisigQRCode: React.FC = () => {
     root: {
       backgroundColor: colors.elevated,
     },
-    safeArea: {
-      paddingLeft: 20 + insets.left,
-      paddingRight: 20 + insets.right,
-      paddingBottom: insets.bottom,
-    },
+    safeArea: { paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right },
     modalContentShort: {
       backgroundColor: colors.elevated,
     },
@@ -63,9 +59,7 @@ const PsbtMultisigQRCode: React.FC = () => {
       const data = ret.data || '';
 
       if (data.toUpperCase().startsWith('UR')) {
-        presentAlert({
-          message: 'BC-UR not decoded. This should never happen',
-        });
+        presentAlert({ message: 'BC-UR not decoded. This should never happen' });
       } else if (isHexString(data)) {
         // psbt hex or tx hex?
         try {

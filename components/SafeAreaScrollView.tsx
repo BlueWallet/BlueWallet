@@ -1,5 +1,5 @@
 import React, { useMemo, forwardRef } from 'react';
-import { StyleSheet, ScrollView, ScrollViewProps, Platform } from 'react-native';
+import { StyleSheet, ScrollView, ScrollViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from './themes';
@@ -7,6 +7,7 @@ import { useTheme } from './themes';
 interface SafeAreaScrollViewProps extends ScrollViewProps {
   floatingButtonHeight?: number;
   headerHeight?: number; // Additional header height to account for (e.g., when headerTransparent is true)
+  disableDefaultTopPadding?: boolean;
 }
 
 const SafeAreaScrollView = forwardRef<ScrollView, SafeAreaScrollViewProps>((props, ref) => {
@@ -15,7 +16,7 @@ const SafeAreaScrollView = forwardRef<ScrollView, SafeAreaScrollViewProps>((prop
     contentContainerStyle,
     floatingButtonHeight = 0,
     headerHeight = 0,
-    contentInsetAdjustmentBehavior = 'automatic',
+    disableDefaultTopPadding = false,
     ...otherProps
   } = props;
   const { colors } = useTheme();
@@ -26,32 +27,39 @@ const SafeAreaScrollView = forwardRef<ScrollView, SafeAreaScrollViewProps>((prop
   }, [colors.background, style]);
 
   const contentStyle = useMemo(() => {
-    const contentPadding = StyleSheet.flatten(contentContainerStyle);
-    // iOS can adjust scroll content for the safe area and navigation bars itself.
-    const useNativeInsets = Platform.OS === 'ios' && contentInsetAdjustmentBehavior !== 'never';
+    // Calculate base inset paddings with proper typing
     const basePadding: {
       paddingBottom: number;
       paddingTop: number;
       paddingLeft?: number;
       paddingRight?: number;
     } = {
-      paddingBottom: (useNativeInsets && floatingButtonHeight === 0 ? 0 : insets.bottom) + floatingButtonHeight,
-      paddingTop: headerHeight,
+      paddingBottom: insets.bottom + floatingButtonHeight, // Add extra padding for the floating button
+      paddingTop: (() => {
+        // If explicit headerHeight is provided, use it
+        if (headerHeight > 0) {
+          return headerHeight;
+        }
+        if (disableDefaultTopPadding) {
+          return 0;
+        }
+        // Preserve legacy behavior for existing screens
+        return insets.top > 0 ? 5 : 0;
+      })(),
     };
 
-    // Explicit content padding must still keep the content clear of the safe area.
-    const paddingValue = (value: unknown) => (typeof value === 'number' ? value : 0);
-    const horizontal = paddingValue(contentPadding?.paddingHorizontal ?? contentPadding?.padding);
-    const vertical = paddingValue(contentPadding?.paddingVertical ?? contentPadding?.padding);
-    const safePadding = {
-      paddingTop: Math.max(headerHeight, paddingValue(contentPadding?.paddingTop ?? vertical)),
-      paddingLeft: Math.max(useNativeInsets ? 0 : insets.left, paddingValue(contentPadding?.paddingLeft ?? horizontal)),
-      paddingRight: Math.max(useNativeInsets ? 0 : insets.right, paddingValue(contentPadding?.paddingRight ?? horizontal)),
-      paddingBottom: Math.max(basePadding.paddingBottom, paddingValue(contentPadding?.paddingBottom ?? vertical)),
-    };
+    // Only add horizontal paddings if they aren't explicitly defined in contentContainerStyle
+    if (!StyleSheet.flatten(contentContainerStyle)?.paddingHorizontal && !StyleSheet.flatten(contentContainerStyle)?.paddingLeft) {
+      basePadding.paddingLeft = insets.left;
+    }
 
-    return [basePadding, contentContainerStyle, safePadding];
-  }, [insets, contentContainerStyle, floatingButtonHeight, headerHeight, contentInsetAdjustmentBehavior]);
+    if (!StyleSheet.flatten(contentContainerStyle)?.paddingHorizontal && !StyleSheet.flatten(contentContainerStyle)?.paddingRight) {
+      basePadding.paddingRight = insets.right;
+    }
+
+    // Now compose with contentContainerStyle to ensure passed styles override defaults
+    return StyleSheet.compose(basePadding, contentContainerStyle);
+  }, [insets, contentContainerStyle, floatingButtonHeight, headerHeight, disableDefaultTopPadding]);
 
   return (
     <ScrollView
@@ -64,7 +72,7 @@ const SafeAreaScrollView = forwardRef<ScrollView, SafeAreaScrollViewProps>((prop
       // offset via `scrollTo:`, which clamps to the raw `contentInset` instead of `adjustedContentInset`, so content under
       // a large-title header jumps up by the header height when the keyboard opens.
       // Upstream fix: https://github.com/react/react-native/pull/56189
-      contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
+      contentInsetAdjustmentBehavior="automatic"
       scrollToOverflowEnabled
       automaticallyAdjustsScrollIndicatorInsets
       contentContainerStyle={contentStyle}

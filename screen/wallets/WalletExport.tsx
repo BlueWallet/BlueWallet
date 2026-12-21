@@ -1,10 +1,10 @@
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Icon from '../../components/Icon';
 import { LayoutChangeEvent, ScrollView, StyleSheet, Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScreenProtect } from '../../hooks/useScreenProtect';
 import { validateMnemonic } from '../../blue_modules/bip39';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
@@ -71,11 +71,7 @@ const WalletExport: React.FC = () => {
   const { currentAppState, previousAppState } = useAppState();
   const stylesHook = StyleSheet.create({
     root: { backgroundColor: colors.elevated },
-    safeArea: {
-      paddingLeft: HORIZONTAL_PADDING + insets.left,
-      paddingRight: HORIZONTAL_PADDING + insets.right,
-      paddingBottom: 20 + insets.bottom,
-    },
+    safeArea: { paddingLeft: HORIZONTAL_PADDING + insets.left, paddingRight: HORIZONTAL_PADDING + insets.right },
   });
 
   const secrets: string[] = useMemo(() => {
@@ -165,20 +161,12 @@ const WalletExport: React.FC = () => {
 
         {secrets.map((secret, index) => (
           <React.Fragment key={secret}>
-            <BlueText style={styles.scanText}>
-              {loc.formatString(loc.wallets.share_number, {
-                number: index + 1,
-              })}
-            </BlueText>
+            <BlueText style={styles.scanText}>{loc.formatString(loc.wallets.share_number, { number: index + 1 })}</BlueText>
             <SeedWords seed={secret} />
           </React.Fragment>
         ))}
 
-        <BlueText style={styles.typeText}>
-          {loc.formatString(loc.wallets.wallet_type_this, {
-            type: wallet.typeReadable,
-          })}
-        </BlueText>
+        <BlueText style={styles.typeText}>{loc.formatString(loc.wallets.wallet_type_this, { type: wallet.typeReadable })}</BlueText>
       </Scroll>
     );
   }
@@ -224,11 +212,7 @@ const WalletExport: React.FC = () => {
         <HandOffComponent title={loc.wallets.xpub_title} type={HandOffActivityType.Xpub} userInfo={{ xpub: secret }} />
       )}
 
-      <BlueText style={styles.typeText}>
-        {loc.formatString(loc.wallets.wallet_type_this, {
-          type: wallet.typeReadable,
-        })}
-      </BlueText>
+      <BlueText style={styles.typeText}>{loc.formatString(loc.wallets.wallet_type_this, { type: wallet.typeReadable })}</BlueText>
     </ScrollView>
   );
 };

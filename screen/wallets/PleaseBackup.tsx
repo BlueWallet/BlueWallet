@@ -1,8 +1,8 @@
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { RouteProp, useFocusEffect, useLocale, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../../components/Button';
 import { useTheme } from '../../components/themes';
 import { useSettings } from '../../hooks/context/useSettings';
@@ -30,11 +30,7 @@ const PleaseBackup: React.FC = () => {
     flex: {
       backgroundColor: colors.elevated,
     },
-    safeArea: {
-      paddingLeft: insets.left,
-      paddingRight: insets.right,
-      paddingBottom: insets.bottom,
-    },
+    safeArea: { paddingLeft: insets.left, paddingRight: insets.right },
     pleaseText: {
       color: colors.foregroundColor,
       writingDirection: direction,

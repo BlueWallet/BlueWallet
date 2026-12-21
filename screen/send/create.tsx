@@ -52,7 +52,6 @@ const SendCreate = () => {
       backgroundColor: colors.elevated,
       paddingLeft: 20 + insets.left,
       paddingRight: 20 + insets.right,
-      paddingBottom: insets.bottom,
     },
     cardText: {
       color: colors.foregroundColor,

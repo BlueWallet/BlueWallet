@@ -1,6 +1,6 @@
 import React from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { RouteProp, useRoute } from '@react-navigation/native';
 
 import BlueCard from './BlueCard';
@@ -11,14 +11,12 @@ import loc from '../loc';
 import { SendDetailsStackParamList } from '../navigation/SendDetailsStackParamList';
 
 const PsbtRawSheet = () => {
-  const insets = useSafeAreaInsets();
-  const safeAreaInsets = { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right };
   const route = useRoute<RouteProp<SendDetailsStackParamList, 'PsbtRaw'>>();
   const { colors } = useTheme();
   const { psbtBase64 } = route.params;
 
   return (
-    <View style={[styles.safeArea, { backgroundColor: colors.elevated }, safeAreaInsets]}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.elevated }]} edges={['bottom', 'left', 'right']}>
       <BlueCard style={styles.wrap}>
         <BlueText style={[styles.label, { color: colors.foregroundColor }]}>{loc.send.psbt_raw_helper}</BlueText>
         <View
@@ -50,7 +48,7 @@ const PsbtRawSheet = () => {
           </ScrollView>
         </View>
       </BlueCard>
-    </View>
+    </SafeAreaView>
   );
 };
 

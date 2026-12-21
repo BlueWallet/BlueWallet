@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { TextInput, View, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 
@@ -16,8 +16,6 @@ import { satoshiToBTC, fiatToBTC } from '../../blue_modules/currency';
 import { ReceiveDetailsStackParamList } from '../../navigation/ReceiveDetailsStackParamList';
 
 const ReceiveCustomAmountSheet = () => {
-  const insets = useSafeAreaInsets();
-  const safeAreaInsets = { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right };
   const navigation = useNavigation<NativeStackNavigationProp<ReceiveDetailsStackParamList, 'ReceiveCustomAmount'>>();
   const route = useRoute<RouteProp<ReceiveDetailsStackParamList, 'ReceiveCustomAmount'>>();
   const { colors } = useTheme();
@@ -125,7 +123,7 @@ const ReceiveCustomAmountSheet = () => {
   }, [address, navigation, preferredUnit]);
 
   return (
-    <View style={[styles.safeArea, safeAreaInsets]}>
+    <SafeAreaView style={styles.safeArea} edges={['bottom', 'left', 'right']}>
       <View style={styles.flex}>
         <AmountInput.AmountInput unit={unit} amount={amount || ''} onChangeText={setAmount} onAmountUnitChange={setUnit} />
         <View style={[styles.customAmount, stylesHook.customAmount]}>
@@ -147,7 +145,7 @@ const ReceiveCustomAmountSheet = () => {
           <BlueButtonLink testID="CustomAmountResetButton" style={styles.resetLink} title={loc.receive.reset} onPress={handleReset} />
         </View>
       </View>
-    </View>
+    </SafeAreaView>
   );
 };
 

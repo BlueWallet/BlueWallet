@@ -10,26 +10,30 @@ interface SafeAreaProps extends ViewProps {
 }
 
 const SafeArea = (props: SafeAreaProps) => {
-  const { style, floatingButtonHeight = 0, ignoreTopInset = false, ...otherProps } = props;
+  const { style, floatingButtonHeight, ignoreTopInset = false, ...otherProps } = props;
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
 
+  const padding = useMemo(
+    () => ({
+      paddingTop: ignoreTopInset ? 0 : insets.top,
+      paddingBottom: insets.bottom + (floatingButtonHeight ?? 0),
+      paddingLeft: insets.left,
+      paddingRight: insets.right,
+    }),
+    [insets, floatingButtonHeight, ignoreTopInset],
+  );
+
   const componentStyle = useMemo(() => {
-    const supplied = StyleSheet.flatten(style);
-    const numeric = (value: unknown) => (typeof value === 'number' ? value : 0);
-    const horizontal = numeric(supplied?.paddingHorizontal ?? supplied?.padding);
-    const vertical = numeric(supplied?.paddingVertical ?? supplied?.padding);
-    return [
-      { flex: 1, backgroundColor: colors.background },
-      style,
+    return StyleSheet.compose(
       {
-        paddingTop: Math.max(ignoreTopInset ? 0 : insets.top, numeric(supplied?.paddingTop ?? vertical)),
-        paddingBottom: Math.max(insets.bottom + floatingButtonHeight, numeric(supplied?.paddingBottom ?? vertical)),
-        paddingLeft: Math.max(insets.left, numeric(supplied?.paddingLeft ?? horizontal)),
-        paddingRight: Math.max(insets.right, numeric(supplied?.paddingRight ?? horizontal)),
+        flex: 1,
+        backgroundColor: colors.background,
+        ...padding,
       },
-    ];
-  }, [colors.background, insets, style, floatingButtonHeight, ignoreTopInset]);
+      style,
+    );
+  }, [colors.background, padding, style]);
 
   return <View style={componentStyle} {...otherProps} />;
 };

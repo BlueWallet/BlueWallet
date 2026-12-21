@@ -144,7 +144,7 @@ const WalletAddresses: React.FC = () => {
       backgroundColor: colors.elevated,
       paddingLeft: 12 + insets.left,
       paddingRight: 12 + insets.right,
-      paddingBottom: 16 + insets.bottom,
+      paddingBottom: 16,
     },
   });
 

@@ -341,6 +341,7 @@ const CoinControl: React.FC = () => {
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <SafeAreaScrollView
         contentInsetAdjustmentBehavior="never"
+        disableDefaultTopPadding
         contentContainerStyle={loading ? styles.loadingContent : styles.listContent}
       >
         {loading ? (

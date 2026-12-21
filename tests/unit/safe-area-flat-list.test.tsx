@@ -11,22 +11,18 @@ jest.mock('../../components/themes', () => ({ useTheme: () => ({ colors: { backg
 const styles = StyleSheet.create({ card: { paddingBottom: 0, overflow: 'hidden' } });
 
 describe('SafeAreaFlatList', () => {
-  it('keeps side and bottom insets outside clipped list content when adjusted manually', () => {
-    const { UNSAFE_getByType } = render(
-      <SafeAreaFlatList data={[]} renderItem={() => null} contentInsetAdjustmentBehavior="never" contentContainerStyle={styles.card} />,
-    );
-    const list = UNSAFE_getByType(FlatList);
-    expect(StyleSheet.flatten(list.props.style)).toMatchObject({ paddingLeft: 30, paddingRight: 12, paddingBottom: 34 });
-    expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom).toBe(0);
-  });
-
-  it('keeps both side insets when iOS automatically adjusts scroll insets', () => {
+  it('keeps the clipped language and currency cards inside both side insets', () => {
     const { UNSAFE_getByType } = render(
       <SafeAreaFlatList data={[]} renderItem={() => null} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.card} />,
     );
     const list = UNSAFE_getByType(FlatList);
     expect(StyleSheet.flatten(list.props.style)).toMatchObject({ paddingLeft: 30, paddingRight: 12 });
-    expect(StyleSheet.flatten(list.props.style).paddingBottom).toBeUndefined();
     expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom).toBe(0);
+  });
+
+  it('reserves bottom inset and floating button clearance in the scroll content', () => {
+    const { UNSAFE_getByType } = render(<SafeAreaFlatList data={[]} renderItem={() => null} floatingButtonHeight={40} />);
+    const list = UNSAFE_getByType(FlatList);
+    expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom).toBe(74);
   });
 });

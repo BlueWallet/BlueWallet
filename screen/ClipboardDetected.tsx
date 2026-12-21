@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo } from 'react';
 import { Image, LayoutChangeEvent, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
@@ -50,8 +50,6 @@ const copyForKind = (kind: ClipboardPaymentKind) => {
 };
 
 const ClipboardDetected = () => {
-  const insets = useSafeAreaInsets();
-  const safeAreaInsets = { paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right };
   const navigation = useNavigation<NavigationProps>();
   const routeParams = useRoute<RouteProps>().params;
   const payload = routeParams.payload;
@@ -115,8 +113,9 @@ const ClipboardDetected = () => {
   }, [addWallet, contentHash, navigation, payload, saveToDisk, setSharedCosigner, wallets]);
 
   return (
-    <View
-      style={[styles.safeArea, stylesHook.safeArea, safeAreaInsets]}
+    <SafeAreaView
+      style={[styles.safeArea, stylesHook.safeArea]}
+      edges={['bottom', 'left', 'right']}
       testID="ClipboardDetectedScreen"
       accessibilityLabel={loc._.clipboard}
       onLayout={persistIfVisible}
@@ -144,7 +143,7 @@ const ClipboardDetected = () => {
       <View style={styles.footer}>
         <Button testID="ClipboardDetectedUse" title={actionTitle} accessibilityHint={accessibilityHint} onPress={handleUseClipboard} />
       </View>
-    </View>
+    </SafeAreaView>
   );
 };
 
