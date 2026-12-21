@@ -1,3 +1,4 @@
+import Clipboard from '@react-native-clipboard/clipboard';
 import { CommonActions } from '@react-navigation/native';
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState, AppStateStatus, Platform } from 'react-native';
@@ -8,14 +9,9 @@ import {
   readClipboardForDetection,
   setLastSeenClipboardHash,
 } from '../blue_modules/clipboard';
-import {
-  CLIPBOARD_IDLE_DELAY_MS,
-  CLIPBOARD_RETRY_DELAY_MS,
-  ClipboardPaymentKind,
-  clipboardActionOnAppStateChange,
-  evaluateClipboardOnForeground,
-} from '../blue_modules/clipboardPayment';
+import { ClipboardPaymentKind, evaluateClipboardOnForeground } from '../blue_modules/clipboardPayment';
 import { isDesktop } from '../blue_modules/environment';
+import { getInitialNotification } from '../blue_modules/notifications';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../blue_modules/hapticFeedback';
 import { navigationRef } from '../NavigationService';
 import { useStorage } from './context/useStorage';
@@ -33,151 +29,143 @@ function pushClipboardDetectedSheet(params: { payload: string; kind: ClipboardPa
   return true;
 }
 
-/** Detects payment data on the clipboard after launch/resume and presents ClipboardDetected. */
+/** Checks for clipboard payments on launch, resume, and native clipboard changes. */
 const useClipboardDetection = (enabled: boolean) => {
   const { wallets } = useStorage();
-  const lastSeenClipboardHash = useRef<string | undefined>(undefined);
-  const needsRead = useRef(true);
-  const clipboardReadInFlight = useRef(false);
-  const retryClipboardAfterPastePrompt = useRef(false);
-  const resumedFromBackground = useRef(false);
-  const clipboardPasteFollowUpAttempts = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const ignoreLastSeenOnNextRead = useRef(false);
-  const readRef = useRef<() => Promise<void>>(async () => {});
-
-  const clearTimer = () => {
-    if (!timer.current) return;
-    clearTimeout(timer.current);
-    timer.current = null;
-  };
-
-  const readClipboard = useCallback(async () => {
-    if (!enabled || wallets.length === 0 || clipboardReadInFlight.current) {
-      if (clipboardReadInFlight.current && Platform.OS === 'ios') retryClipboardAfterPastePrompt.current = true;
-      return;
-    }
-    clipboardReadInFlight.current = true;
-    needsRead.current = false;
-    try {
-      const { content, pasteBlocked } = await readClipboardForDetection();
-      if (pasteBlocked || !content) {
-        // One follow-up while we stay in the foreground. A tight retry loop makes iOS
-        // answer "not authorized" and never show the paste prompt.
-        needsRead.current = true;
-        if (isForegroundAppState(AppState.currentState) && clipboardPasteFollowUpAttempts.current < 1) {
-          clipboardPasteFollowUpAttempts.current += 1;
-          ignoreLastSeenOnNextRead.current = true;
-          clearTimer();
-          timer.current = setTimeout(() => {
-            timer.current = null;
-            readRef.current().catch(() => {});
-          }, CLIPBOARD_IDLE_DELAY_MS);
-        }
-        return;
-      }
-
-      clipboardPasteFollowUpAttempts.current = 0;
-      const ignoreLastSeen = ignoreLastSeenOnNextRead.current;
-      ignoreLastSeenOnNextRead.current = false;
-      retryClipboardAfterPastePrompt.current = false;
-      const lastSeenHash = ignoreLastSeen
-        ? lastSeenClipboardHash.current
-        : ((await getLastSeenClipboardHash()) ?? lastSeenClipboardHash.current);
-      const { offer, nextHash } = evaluateClipboardOnForeground(content, lastSeenHash, wallets, { ignoreLastSeen });
-      if (!offer) {
-        lastSeenClipboardHash.current = nextHash;
-        await setLastSeenClipboardHash(nextHash);
-        return;
-      }
-      if (isClipboardSheetFocused() || (navigationRef.isReady() && navigationRef.getCurrentRoute()?.name === CLIPBOARD_DETECTED_ROUTE)) {
-        return;
-      }
-      if (
-        pushClipboardDetectedSheet({
-          payload: offer.payload,
-          kind: offer.kind,
-          contentHash: nextHash,
-        })
-      ) {
-        triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
-      }
-    } finally {
-      clipboardReadInFlight.current = false;
-    }
-  }, [enabled, wallets]);
-  readRef.current = readClipboard;
-
-  const scheduleRead = useCallback((delayMs: number) => {
-    clearTimer();
-    timer.current = setTimeout(() => {
-      timer.current = null;
-      readRef.current().catch(() => {});
-    }, delayMs);
-  }, []);
-
-  const onLeaveForeground = useCallback(
-    (nextAppState: AppStateStatus) => {
-      if (!enabled || wallets.length === 0) return;
-      // `inactive` is also the launch transition and Control Center. Cancelling here drops
-      // the only scheduled read, and coming back to `active` would not start another.
-      if (nextAppState !== 'background') return;
-      clearTimer();
-      needsRead.current = true;
-      clipboardPasteFollowUpAttempts.current = 0;
-      resumedFromBackground.current = true;
-    },
-    [enabled, wallets.length],
-  );
-
-  const onEnterForeground = useCallback(
-    (previousState: AppStateStatus, options?: { skipRead?: boolean }) => {
-      const cameFromBackground = resumedFromBackground.current || (isDesktop && previousState === 'inactive');
-      const readBecausePending = needsRead.current;
-      resumedFromBackground.current = false;
-      if (!enabled || wallets.length === 0) return;
-      const action = clipboardActionOnAppStateChange({
-        previous: previousState,
-        next: 'active',
-        shouldRetryPaste: retryClipboardAfterPastePrompt.current,
-        resumedFromBackground: cameFromBackground || readBecausePending,
-      });
-      // A handled push notification already navigated somewhere; keep the pending read for
-      // the next resume instead of covering that screen with the Detected sheet.
-      if (options?.skipRead) {
-        clearTimer();
-        return;
-      }
-      if (action === 'retry_read') {
-        ignoreLastSeenOnNextRead.current = true;
-        retryClipboardAfterPastePrompt.current = false;
-        scheduleRead(CLIPBOARD_RETRY_DELAY_MS);
-      } else if (action === 'read') {
-        retryClipboardAfterPastePrompt.current = false;
-        scheduleRead(CLIPBOARD_IDLE_DELAY_MS);
-      }
-    },
-    [enabled, scheduleRead, wallets.length],
-  );
+  const walletsRef = useRef(wallets);
+  walletsRef.current = wallets;
+  const foregroundHandlers = useRef<{
+    leave: (state: AppStateStatus) => void;
+    enter: (previous: AppStateStatus, skipRead: boolean) => void;
+    cancel: () => void;
+  } | null>(null);
+  const hasWallets = wallets.length > 0;
+  const checkedInitialNotification = useRef(false);
 
   useEffect(() => {
-    if (!enabled || wallets.length === 0) return;
-    // Not the shared timer: leaving the foreground must not cancel this first read.
-    const initialRead = setTimeout(() => {
-      if (!isForegroundAppState(AppState.currentState)) {
-        needsRead.current = true;
-        return;
+    if (!enabled || !hasWallets) return;
+
+    let subscribed = true;
+    let foreground = isForegroundAppState(AppState.currentState);
+    let readPending = true;
+    let waitingForInitialNotification = !checkedInitialNotification.current;
+    let readInFlight = false;
+    let retryOnActivation = false;
+    let activation = 0;
+    let generation = 0;
+
+    const readClipboard = async (): Promise<void> => {
+      if (!subscribed || waitingForInitialNotification || !foreground || readInFlight || (!readPending && !retryOnActivation)) return;
+      const isRetry = retryOnActivation && !readPending;
+      const readActivation = activation;
+      const readGeneration = generation;
+      readPending = false;
+      retryOnActivation = false;
+      readInFlight = true;
+      try {
+        const { content, pasteBlocked } = await readClipboardForDetection();
+        if (!subscribed || generation !== readGeneration) return;
+        if (pasteBlocked) {
+          retryOnActivation = !isRetry;
+          return;
+        }
+        const lastSeenHash = await getLastSeenClipboardHash();
+        if (!subscribed || generation !== readGeneration) return;
+        if (!foreground) {
+          readPending = true;
+          return;
+        }
+
+        const { offer, nextHash } = evaluateClipboardOnForeground(content, lastSeenHash, walletsRef.current);
+        if (!offer) {
+          if (nextHash !== lastSeenHash) await setLastSeenClipboardHash(nextHash);
+          return;
+        }
+        if (isClipboardSheetFocused()) return;
+        if (pushClipboardDetectedSheet({ payload: offer.payload, kind: offer.kind, contentHash: nextHash })) {
+          triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
+        }
+      } finally {
+        readInFlight = false;
+        // Activation can arrive before the blocked read resolves.
+        if (readPending || (retryOnActivation && activation !== readActivation)) requestRead();
       }
-      readRef.current().catch(() => {});
-    }, CLIPBOARD_IDLE_DELAY_MS);
-    return () => clearTimeout(initialRead);
-  }, [enabled, wallets.length]);
+    };
+    const requestRead = () => readClipboard().catch(() => {});
 
-  // AppState transitions are owned by useCompanionListeners, which calls onLeaveForeground /
-  // onEnterForeground so notification handling and clipboard detection cannot race.
-  useEffect(() => () => clearTimer(), []);
+    const cancelRead = () => {
+      generation += 1;
+      readPending = false;
+      retryOnActivation = false;
+    };
+    foregroundHandlers.current = {
+      cancel: cancelRead,
+      leave(state) {
+        foreground = false;
+        if (state === 'background') {
+          generation += 1;
+          readPending = true;
+          retryOnActivation = false;
+        }
+      },
+      enter(previous, skipRead) {
+        foreground = true;
+        activation += 1;
+        if (skipRead) {
+          cancelRead();
+          return;
+        }
+        if (isDesktop && previous === 'inactive' && !retryOnActivation) readPending = true;
+        requestRead();
+      },
+    };
+    // The package delivers native clipboard events on iOS and Android.
+    const clipboardSubscription =
+      Platform.OS === 'ios' || Platform.OS === 'android'
+        ? Clipboard.addListener(() => {
+            generation += 1;
+            readPending = true;
+            retryOnActivation = false;
+            requestRead();
+          })
+        : undefined;
 
-  return { onLeaveForeground, onEnterForeground };
+    if (waitingForInitialNotification) {
+      getInitialNotification()
+        .then(notification => {
+          if (notification) cancelRead();
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (!subscribed) return;
+          checkedInitialNotification.current = true;
+          waitingForInitialNotification = false;
+          requestRead();
+        });
+    } else {
+      requestRead();
+    }
+
+    return () => {
+      subscribed = false;
+      clipboardSubscription?.remove();
+      foregroundHandlers.current = null;
+    };
+  }, [enabled, hasWallets]);
+
+  // The companion forwards AppState changes after giving a tapped notification priority.
+  const onLeaveForeground = useCallback((state: AppStateStatus) => foregroundHandlers.current?.leave(state), []);
+  const onEnterForeground = useCallback(
+    (previous: AppStateStatus, options?: { skipRead?: boolean }) => foregroundHandlers.current?.enter(previous, !!options?.skipRead),
+    [],
+  );
+
+  const onNotificationOpened = useCallback(() => {
+    foregroundHandlers.current?.cancel();
+    if (navigationRef.isReady() && navigationRef.getCurrentRoute()?.name === CLIPBOARD_DETECTED_ROUTE) navigationRef.goBack();
+  }, []);
+
+  return { onLeaveForeground, onEnterForeground, onNotificationOpened };
 };
 
 export default useClipboardDetection;

@@ -47,6 +47,7 @@ const useCompanionListeners = () => {
     isStorageEncrypted,
   } = useStorage();
   const appState = useRef<AppStateStatus>(AppState.currentState);
+  const notificationOpened = useRef(false);
   const hasHandledInitialURL = useRef(false);
   const navigation = useNavigation();
 
@@ -55,7 +56,9 @@ const useCompanionListeners = () => {
   const shouldActivateListeners = walletsInitialized;
   const { isClipboardGetContentEnabled } = useSettings();
 
-  const { onLeaveForeground, onEnterForeground } = useClipboardDetection(shouldActivateListeners && isClipboardGetContentEnabled);
+  const { onLeaveForeground, onEnterForeground, onNotificationOpened } = useClipboardDetection(
+    shouldActivateListeners && isClipboardGetContentEnabled,
+  );
 
   // Initialize other hooks regardless of activation status
   // They'll handle their own conditional logic internally
@@ -66,21 +69,14 @@ const useCompanionListeners = () => {
   const processPushNotifications = useCallback(async () => {
     if (!shouldActivateListeners) return false;
 
-    await new Promise(resolve => setTimeout(resolve, 200));
+    let readDeliveredNotifications = false;
     try {
       const notifications2process = await getStoredNotifications();
       await clearStoredNotifications();
       setApplicationIconBadgeNumber(0);
 
       const deliveredNotifications = await getDeliveredNotifications();
-      setTimeout(async () => {
-        try {
-          removeAllDeliveredNotifications();
-        } catch (error) {
-          console.error('Failed to remove delivered notifications:', error);
-        }
-      }, 5000);
-
+      readDeliveredNotifications = true;
       // Process notifications
       for (const payload of notifications2process) {
         const wasTapped = payload.foreground === false || (payload.foreground === true && payload.userInteraction);
@@ -260,6 +256,12 @@ const useCompanionListeners = () => {
       }
     } catch (error) {
       console.error('Failed to process push notifications:', error);
+    } finally {
+      try {
+        if (readDeliveredNotifications) removeAllDeliveredNotifications();
+      } catch (error) {
+        console.error('Failed to remove delivered notifications:', error);
+      }
     }
     return false;
   }, [shouldActivateListeners, wallets, fetchAndSaveWalletTransactions, saveToDisk, navigation, refreshAllWalletTransactions]);
@@ -267,7 +269,13 @@ const useCompanionListeners = () => {
   useEffect(() => {
     if (!shouldActivateListeners) return;
 
-    initializeNotifications(processPushNotifications);
+    initializeNotifications(opened => {
+      if (opened) {
+        notificationOpened.current = true;
+        onNotificationOpened();
+      }
+      return processPushNotifications();
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shouldActivateListeners]);
 
@@ -375,6 +383,7 @@ const useCompanionListeners = () => {
       if (!shouldActivateListeners || wallets.length === 0) return;
 
       if (nextAppState !== 'active') {
+        if (nextAppState === 'background') notificationOpened.current = false;
         onLeaveForeground(nextAppState);
         return;
       }
@@ -391,7 +400,7 @@ const useCompanionListeners = () => {
         reconcileArkBackgroundTaskResults(fetchAndSaveWalletTransactions);
         if (AppState.currentState !== 'active') return;
 
-        onEnterForeground(previousState, { skipRead: processed });
+        onEnterForeground(previousState, { skipRead: processed || notificationOpened.current });
       }
     },
     [processPushNotifications, fetchAndSaveWalletTransactions, onLeaveForeground, onEnterForeground, wallets, shouldActivateListeners],
