@@ -40,12 +40,11 @@ const WalletsAddMultisigStep2 = () => {
   const { m, n, format, walletLabel } = params;
   const [cosigners, setCosigners] = useState<CosignerTuple[]>([]); // array of cosigners user provided. if format [cosigner, fp, path]
   const [isLoading, setIsLoading] = useState(false);
-  const [isCreated, setIsCreated] = useState(false);
-  usePreventRemove(isLoading && !isCreated, () => {});
-
-  useEffect(() => {
-    if (isCreated) navigation.getParent()?.goBack();
-  }, [isCreated, navigation]);
+  const allowRemoval = useRef(false);
+  usePreventRemove(isLoading, ({ data: event }) => {
+    // Replay the parent navigation only after the wallet has been created.
+    if (allowRemoval.current) navigation.dispatch(event.action);
+  });
   const [vaultKeyData, setVaultKeyData] = useState({ keyIndex: 1, seed: '', isLoading: false }); // string rendered in modal
   const [importText, setImportText] = useState('');
   const [askPassphrase, setAskPassphrase] = useState(false);
@@ -87,6 +86,7 @@ const WalletsAddMultisigStep2 = () => {
   });
 
   const onCreate = async () => {
+    allowRemoval.current = false;
     setIsLoading(true);
     await sleep(100);
     try {
@@ -130,10 +130,11 @@ const WalletsAddMultisigStep2 = () => {
       await w.fetchBalance();
     }
 
-    addAndSaveWallet(w);
+    await addAndSaveWallet(w);
 
     triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
-    setIsCreated(true);
+    allowRemoval.current = true;
+    navigation.getParent()?.goBack();
   };
 
   const getPath = useCallback(() => {
