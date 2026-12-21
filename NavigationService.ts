@@ -9,6 +9,9 @@ import {
 
 export const navigationRef = createNavigationContainerRef();
 
+// Android can start the activity, and the app with it, again with the JS runtime alive: the old tree checks this to know it is replaced
+export const appStarts = { count: 0 };
+
 export function getCurrentWalletID(): string | undefined {
   if (!navigationRef.isReady()) return undefined;
   let state: NavigationState | PartialState<NavigationState> | undefined = navigationRef.getRootState();
