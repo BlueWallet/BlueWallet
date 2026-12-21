@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, FC } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
+import { CommonActions, RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Icon from '../../components/Icon';
 import { MultisigHDWallet } from '../../class/wallets/multisig-hd-wallet';
@@ -9,7 +9,7 @@ import SheetHeader, { useSheetBottomPadding } from '../../components/SheetHeader
 import { useTheme } from '../../components/themes';
 import type { Theme } from '../../components/themes';
 import loc from '../../loc';
-import { AddWalletStackParamList } from '../../navigation/AddWalletStack';
+import { AddWalletStackParamList, MultisigSettings } from '../../navigation/AddWalletStack';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
 
 type RouteProps = RouteProp<AddWalletStackParamList, 'MultisigAdvanced'>;
@@ -189,7 +189,7 @@ const MultisigAdvanced: React.FC = () => {
   const bottomPadding = useSheetBottomPadding();
   const navigation = useNavigation();
   const route = useRoute<RouteProps>();
-  const { m, n, format, onSave } = route.params;
+  const { m, n, format, returnRouteKey } = route.params;
 
   const [currentM, setCurrentM] = useState(m);
   const [currentN, setCurrentN] = useState(n);
@@ -209,28 +209,37 @@ const MultisigAdvanced: React.FC = () => {
     },
   });
 
+  const updateSettings = useCallback(
+    (multisigSettings: MultisigSettings) => {
+      const state = navigation.getState();
+      if (!state) return;
+      navigation.dispatch({ ...CommonActions.setParams({ multisigSettings }), source: returnRouteKey, target: state.key });
+    },
+    [navigation, returnRouteKey],
+  );
+
   const handleMChange = useCallback(
     (nextM: number) => {
       setCurrentM(nextM);
-      onSave(nextM, currentN, currentFormat);
+      updateSettings({ m: nextM, n: currentN, format: currentFormat });
     },
-    [onSave, currentN, currentFormat],
+    [updateSettings, currentN, currentFormat],
   );
 
   const handleNChange = useCallback(
     (nextN: number) => {
       setCurrentN(nextN);
-      onSave(currentM, nextN, currentFormat);
+      updateSettings({ m: currentM, n: nextN, format: currentFormat });
     },
-    [onSave, currentM, currentFormat],
+    [updateSettings, currentM, currentFormat],
   );
 
   const handleFormatChange = useCallback(
     (nextFormat: string) => {
       setCurrentFormat(nextFormat);
-      onSave(currentM, currentN, nextFormat);
+      updateSettings({ m: currentM, n: currentN, format: nextFormat });
     },
-    [onSave, currentM, currentN],
+    [updateSettings, currentM, currentN],
   );
 
   return (

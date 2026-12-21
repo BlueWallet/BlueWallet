@@ -495,14 +495,6 @@ const ElectrumSettings: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    const data = params?.onBarScanned;
-    if (data) {
-      onBarScanned(data);
-      navigation.setParams({ onBarScanned: undefined });
-    }
-  }, [navigation, params?.onBarScanned]);
-
   const onSSLPortChange = (value: boolean) => {
     Keyboard.dismiss();
     if (value) {

@@ -21,7 +21,6 @@ import { BitcoinUnit, Chain } from '../../models/bitcoinUnits';
 import { useStorage } from '../../hooks/context/useStorage';
 import { DismissKeyboardInputAccessory, DismissKeyboardInputAccessoryViewID } from '../../components/DismissKeyboardInputAccessory';
 import { LightningCustodianWallet } from '../../class/wallets/lightning-custodian-wallet';
-import { TWallet } from '../../class/wallets/types';
 import { pop } from '../../NavigationService';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
 import { BlueLoading } from '../../components/BlueLoading';
@@ -40,7 +39,7 @@ const LnurlPay: React.FC = () => {
   const [_LN, setLN] = useState<Lnurl | undefined>();
   const [payButtonDisabled, setPayButtonDisabled] = useState<boolean>(true);
   const [payload, setPayload] = useState<LnurlPayServicePayload | undefined>();
-  const { setParams, navigate } = useNavigation();
+  const { navigate } = useNavigation();
   const [amount, setAmount] = useState<string | undefined>();
   const { colors } = useTheme();
   const { direction } = useLocale();
@@ -97,11 +96,6 @@ const LnurlPay: React.FC = () => {
       setAmount(newAmount.toString());
     }
   }, [payload, _LN, unit]);
-
-  const onWalletSelect = (w: TWallet) => {
-    setParams({ walletID: w.getID() });
-    pop();
-  };
 
   const pay = async () => {
     if (!_LN || !amount) return;
@@ -174,7 +168,7 @@ const LnurlPay: React.FC = () => {
         <TouchableOpacity
           accessibilityRole="button"
           style={styles.walletSelectTouch}
-          onPress={() => navigate('SelectWallet', { onWalletSelect, chainType: Chain.OFFCHAIN })}
+          onPress={() => navigate('SelectWallet', { chainType: Chain.OFFCHAIN })}
         >
           <Text style={styles.walletSelectText}>{loc.wallets.select_wallet}</Text>
           <Icon name={direction === 'rtl' ? 'angle-left' : 'angle-right'} size={18} type="font-awesome" color="#9aa0aa" />
@@ -184,7 +178,7 @@ const LnurlPay: React.FC = () => {
         <TouchableOpacity
           accessibilityRole="button"
           style={styles.walletWrapTouch}
-          onPress={() => navigate('SelectWallet', { onWalletSelect, chainType: Chain.OFFCHAIN })}
+          onPress={() => navigate('SelectWallet', { chainType: Chain.OFFCHAIN })}
         >
           <Text style={[styles.walletWrapLabel, stylesHook.walletWrapLabel]}>{wallet.getLabel()}</Text>
           <Text style={[styles.walletWrapBalance, stylesHook.walletWrapBalance]}>

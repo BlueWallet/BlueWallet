@@ -103,6 +103,7 @@ const getNotificationKey = (payload: Partial<TPayload>, notification?: RNNotific
     txid: payload.txid ?? '',
     address: payload.address ?? '',
     message: payload.message ?? '',
+    tapped: !!payload.userInteraction, // a tap on a notification already received is not a duplicate
   });
 };
 
@@ -150,14 +151,16 @@ const storeIncomingNotification = async (
     }
     markNotificationHandled(notificationKey);
 
-    if (!payload.subText && !payload.message) {
+    // a notification tapped in the Android tray comes without its text
+    if (!payload.userInteraction && !payload.subText && !payload.message) {
       console.warn('Notification missing required fields:', payload);
       return;
     }
 
     await addNotification(payload);
 
-    if (payload.foreground && onProcessNotificationsHandler) {
+    // a tap with the app active has no return from background to wait for
+    if ((payload.foreground || (payload.userInteraction && AppState.currentState === 'active')) && onProcessNotificationsHandler) {
       await onProcessNotificationsHandler();
     }
   } catch (error) {
@@ -613,14 +616,17 @@ const configureNotifications = async (onProcessNotifications?: () => Promise<boo
       ];
     }
 
-    Notifications.getInitialNotification()
-      .then(async initialNotification => {
-        if (initialNotification) {
-          console.log('App was launched by a push notification:', initialNotification);
-          await storeIncomingNotification(initialNotification, { foreground: false, userInteraction: true });
-        }
-      })
-      .catch(error => console.error('Failed to retrieve initial notification:', error));
+    // the library gives it out once, so it waits for the handler that will process it
+    if (onProcessNotificationsHandler) {
+      Notifications.getInitialNotification()
+        .then(async initialNotification => {
+          if (initialNotification) {
+            console.log('App was launched by a push notification:', initialNotification);
+            await storeIncomingNotification(initialNotification, { foreground: false, userInteraction: true });
+          }
+        })
+        .catch(error => console.error('Failed to retrieve initial notification:', error));
+    }
 
     // waiting and returning actual result of remote pushes registration: success or failure
     return await waitForRemoteRegistration();

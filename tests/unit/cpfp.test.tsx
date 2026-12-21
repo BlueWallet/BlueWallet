@@ -56,7 +56,7 @@ jest.mock('../../components/ReplaceFeeSuggestions', () => {
   };
 });
 
-let mockRouteParams: { txid: string; wallet: TWallet };
+let mockRouteParams: { txid: string; walletID: string };
 const mockNavigate = jest.fn();
 const mockGoBack = jest.fn();
 const mockNavigation = {
@@ -87,8 +87,8 @@ const renderScreen = (
   { isElectrumDisabled = false, txMetadata = {}, wallet = new HDSegwitBech32Wallet() as TWallet } = {},
 ) => {
   wallet.broadcastTx = jest.fn(() => Promise.resolve(true));
-  mockRouteParams = { txid: 'txid', wallet };
-  const storage = { txMetadata, sleep: () => Promise.resolve(), fetchAndSaveWalletTransactions: jest.fn() };
+  mockRouteParams = { txid: 'txid', walletID: wallet.getID() };
+  const storage = { txMetadata, wallets: [wallet], sleep: () => Promise.resolve(), fetchAndSaveWalletTransactions: jest.fn() };
   const view = render(
     <StorageContext.Provider value={storage as unknown as React.ContextType<typeof StorageContext>}>
       <SettingsContext.Provider value={{ isElectrumDisabled } as React.ContextType<typeof SettingsContext>}>

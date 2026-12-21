@@ -1,3 +1,4 @@
+import { takeScanResult } from '../../hooks/useScanQRCode';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigation, RouteProp, useFocusEffect, useRoute } from '@react-navigation/native';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -40,6 +41,7 @@ const WalletsAddMultisigStep2 = () => {
   const route = useRoute<RouteProp<AddWalletStackParamList, 'WalletsAddMultisigStep2'>>();
   const params = route.params;
   const { m, n, format, walletLabel } = params;
+  const importWasBBQR = useRef(false);
   const [cosigners, setCosigners] = useState<CosignerTuple[]>([]); // array of cosigners user provided. if format [cosigner, fp, path]
   const [isLoading, setIsLoading] = useState(false);
   const [vaultKeyData, setVaultKeyData] = useState({ keyIndex: 1, seed: '', isLoading: false }); // string rendered in modal
@@ -176,7 +178,7 @@ const WalletsAddMultisigStep2 = () => {
       await w.fetchBalance();
     }
 
-    addAndSaveWallet(w);
+    addAndSaveWallet(w, importWasBBQR.current);
 
     triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
     navigation.getParent()?.goBack();
@@ -369,11 +371,9 @@ const WalletsAddMultisigStep2 = () => {
           passphrase = await prompt(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message);
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);
-          if (message === 'Cancel Pressed') {
-            setIsLoading(false);
-            return;
-          }
-          throw e;
+          setIsLoading(false);
+          if (message !== 'Cancel Pressed') presentAlert({ message });
+          return;
         }
       }
 
@@ -503,13 +503,17 @@ const WalletsAddMultisigStep2 = () => {
   );
 
   useEffect(() => {
-    const scannedData = params.onBarScanned;
-    if (scannedData) {
-      onBarScanned(scannedData);
-      navigation.setParams({ onBarScanned: undefined });
+    const id = params.scanResultId;
+    if (id) {
+      const scannedText = takeScanResult(id);
+      navigation.setParams({ scanResultId: undefined, scanWasBBQR: undefined });
+      if (scannedText !== undefined) {
+        importWasBBQR.current ||= params.scanWasBBQR ?? false;
+        onBarScanned({ data: scannedText });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [navigation, params.onBarScanned]);
+  }, [navigation, params.scanResultId]);
 
   useEffect(() => {
     const { sheetAction, sheetImportText, sheetAskPassphrase } = params;

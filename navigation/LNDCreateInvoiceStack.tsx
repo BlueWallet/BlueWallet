@@ -2,7 +2,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { ParamListBase } from '@react-navigation/native';
 import React, { lazy } from 'react';
-import navigationStyle, { CloseButtonPosition, nestedScannerPresentation } from '../components/navigationStyle';
+import navigationStyle, { CloseButtonPosition } from '../components/navigationStyle';
 import { useTheme } from '../components/themes';
 import loc from '../loc';
 import { withLazySuspense } from './LazyLoadingIndicator';
@@ -15,13 +15,11 @@ const LNDCreateInvoice = lazy(() => import('../screen/lnd/lndCreateInvoice'));
 const SelectWallet = lazy(() => import('../screen/wallets/SelectWallet'));
 const LNDViewInvoice = lazy(() => import('../screen/lnd/lndViewInvoice'));
 const LNDViewAdditionalInvoicePreImage = lazy(() => import('../screen/lnd/lndViewAdditionalInvoicePreImage'));
-const ScanQRCode = lazy(() => import('../screen/send/ScanQRCode'));
 
 const LNDCreateInvoiceComponent = withLazySuspense(LNDCreateInvoice);
 const SelectWalletComponent = withLazySuspense(SelectWallet);
 const LNDViewInvoiceComponent = withLazySuspense(LNDViewInvoice);
 const LNDViewAdditionalInvoicePreImageComponent = withLazySuspense(LNDViewAdditionalInvoicePreImage);
-const ScanQRCodeComponent = withLazySuspense(ScanQRCode);
 
 const LNDCreateInvoiceRoot = () => {
   const theme = useTheme();
@@ -61,16 +59,6 @@ const LNDCreateInvoiceRoot = () => {
         name="LNDViewAdditionalInvoicePreImage"
         component={LNDViewAdditionalInvoicePreImageComponent}
         options={navigationStyle({ title: loc.lndViewInvoice.additional_info })(theme)}
-      />
-      <Stack.Screen
-        name="ScanQRCode"
-        component={ScanQRCodeComponent}
-        options={navigationStyle({
-          headerShown: false,
-          statusBarHidden: true,
-          presentation: nestedScannerPresentation,
-          headerShadowVisible: false,
-        })(theme)}
       />
     </Stack.Navigator>
   );

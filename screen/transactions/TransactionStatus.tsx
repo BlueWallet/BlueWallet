@@ -829,7 +829,7 @@ const TransactionStatus: React.FC = () => {
               await saveToDisk();
               navigate(route, {
                 txid: transaction.hash,
-                wallet: w,
+                walletID: w.getID(),
               });
             },
             style: 'default',
@@ -844,7 +844,7 @@ const TransactionStatus: React.FC = () => {
     } else {
       navigate(route, {
         txid: transaction.hash,
-        wallet: w,
+        walletID: w.getID(),
       });
     }
   };
@@ -852,7 +852,7 @@ const TransactionStatus: React.FC = () => {
   const navigateToCPFP = (transaction: Transaction, w: TWallet) => {
     navigate('CPFP', {
       txid: transaction.hash,
-      wallet: w,
+      walletID: w.getID(),
     });
   };
 
