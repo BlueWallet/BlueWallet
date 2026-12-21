@@ -624,6 +624,10 @@ const configureNotifications = async (onProcessNotifications?: () => Promise<boo
             console.log('App was launched by a push notification:', initialNotification);
             await storeIncomingNotification(initialNotification, { foreground: false, userInteraction: true });
           }
+          // a tap stored while nothing could process it: before unlock, or with the activity started again on Android
+          if (AppState.currentState === 'active' && (await getStoredNotifications()).some(n => n.userInteraction)) {
+            await onProcessNotificationsHandler?.();
+          }
         })
         .catch(error => console.error('Failed to retrieve initial notification:', error));
     }

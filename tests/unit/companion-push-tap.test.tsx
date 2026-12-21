@@ -3,9 +3,9 @@ import React from 'react';
 import { act, render } from '@testing-library/react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { getStoredNotifications, initializeNotifications } from '../../blue_modules/notifications';
+import { clearStoredNotifications, getStoredNotifications, initializeNotifications } from '../../blue_modules/notifications';
 import DrawerRoot from '../../navigation/DrawerRoot';
-import { navigationRef } from '../../NavigationService';
+import { appStarts, navigationRef } from '../../NavigationService';
 
 const ADDRESS = 'bc1qh6tf004ty7z7un2v5ntu4mkf630545gvhs45u7';
 const mockWallet = {
@@ -171,4 +171,14 @@ it('does not take the user out of a modal flow', async () => {
 
   expect(navigationRef.getCurrentRoute()?.name).toBe('SendDetails');
   expect(mockStorage.fetchAndSaveWalletTransactions).toHaveBeenCalledWith('wallet-id');
+});
+
+it('leaves a push stored when Android has started the app again and this tree, still on screen, is the old one', async () => {
+  renderApp();
+  appStarts.count++;
+
+  expect(await processPush({ ...tapped, type: 2, address: ADDRESS })).toBe(false);
+
+  expect(clearStoredNotifications).not.toHaveBeenCalled();
+  expect(navigationRef.getCurrentRoute()?.name).toBe('WalletsList');
 });

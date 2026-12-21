@@ -1,5 +1,5 @@
 import { AppState } from 'react-native';
-import { getStoredNotifications, initializeNotifications } from '../../blue_modules/notifications';
+import { clearStoredNotifications, getStoredNotifications, initializeNotifications } from '../../blue_modules/notifications';
 
 const mockListeners: Record<string, (...args: unknown[]) => unknown> = {};
 let mockInitialNotification: unknown;
@@ -27,8 +27,13 @@ jest.mock('react-native-notifications', () => {
 });
 
 const push = (identifier: string) => ({ identifier, title: 'title', body: 'body', payload: { data: { type: 2, address: identifier } } });
-const process = jest.fn(async () => true);
 const stored = async () => (await getStoredNotifications()).map(n => [n.address, n.userInteraction]);
+const processed: unknown[] = [];
+const process = jest.fn(async () => {
+  processed.push(...(await stored()));
+  await clearStoredNotifications();
+  return true;
+});
 let callsAtLaunch: number;
 
 beforeAll(async () => {
@@ -48,7 +53,7 @@ beforeEach(() => {
 
 it('processes right away the tap that launched the app', async () => {
   expect(callsAtLaunch).toBe(1);
-  expect(await stored()).toContainEqual(['launched', true]);
+  expect(processed).toContainEqual(['launched', true]);
 });
 
 it('processes a tap on a notification it already got with the app open', async () => {
@@ -57,7 +62,7 @@ it('processes a tap on a notification it already got with the app open', async (
 
   await mockListeners.opened(push('open'), jest.fn());
   expect(process).toHaveBeenCalledTimes(2);
-  expect(await stored()).toContainEqual(['open', true]);
+  expect(processed).toContainEqual(['open', true]);
 });
 
 it('drops the same tap coming again', async () => {
@@ -70,6 +75,17 @@ it('waits with a notification that came in background without a tap', async () =
   await mockListeners.background(push('background'), jest.fn());
   expect(process).not.toHaveBeenCalled();
   expect(await stored()).toContainEqual(['background', false]);
+});
+
+it('does not process at a plain start what came without a tap', async () => {
+  await mockListeners.background(push('received'), jest.fn());
+  mockInitialNotification = undefined;
+
+  await initializeNotifications(process);
+  await new Promise(resolve => setImmediate(resolve));
+
+  expect(process).not.toHaveBeenCalled();
+  expect(await stored()).toContainEqual(['received', false]);
 });
 
 it('leaves a tap with the app in background to the return to foreground', async () => {
@@ -89,6 +105,23 @@ it('keeps a tap on an Android tray notification, which comes without its text', 
 
   await mockListeners.opened(android, jest.fn());
   expect(process).toHaveBeenCalledTimes(1);
-  expect(await stored()).toContainEqual(['android', true]);
-  expect(await stored()).not.toContainEqual(['android', false]);
+  expect(processed).toContainEqual(['android', true]);
+  expect(processed).not.toContainEqual(['android', false]);
+});
+
+it('processes at the next start of the activity a tap that nothing could process', async () => {
+  AppState.currentState = 'background';
+  await mockListeners.opened(push('restarted'), jest.fn());
+  mockInitialNotification = push('restarted'); // Android hands the same tap out as the launching one too
+
+  await initializeNotifications(process);
+  await new Promise(resolve => setImmediate(resolve));
+  expect(process).not.toHaveBeenCalled(); // not behind the user's back
+
+  AppState.currentState = 'active';
+  await initializeNotifications(process);
+  await new Promise(resolve => setImmediate(resolve));
+
+  expect(process).toHaveBeenCalledTimes(1);
+  expect(processed).toContainEqual(['restarted', true]);
 });
