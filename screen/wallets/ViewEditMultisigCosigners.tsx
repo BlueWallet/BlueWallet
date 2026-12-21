@@ -452,11 +452,10 @@ const ViewEditMultisigCosigners: React.FC = () => {
         try {
           passphrase = await prompt(loc.wallets.import_passphrase_title, loc.wallets.import_passphrase_message);
         } catch (e) {
-          if (errorMessage(e) === 'Cancel Pressed') {
-            setIsLoading(false);
-            return;
-          }
-          throw e;
+          const message = errorMessage(e);
+          setIsLoading(false);
+          if (message !== 'Cancel Pressed') presentAlert({ message });
+          return;
         }
       }
       return _handleUseMnemonicPhrase(mnemonicToUse, passphrase, cosignerNumOverride);
