@@ -57,8 +57,11 @@ jobs:
       - name: Install ccache
         run: brew install ccache
 
-      - name: Cache ccache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      # Pull requests restore the newest master cache (restore-keys). Only a master push saves one: a cache
+      # a pull request saves is visible to that pull request alone.
+      - name: Restore ccache
+        id: ccache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.ccache
           key: ${{ runner.os }}-ccache-${{ github.sha }}
@@ -145,6 +148,14 @@ jobs:
       - name: ccache stats
         if: always()
         run: ccache -s || true
+
+      # A cache per pull request commit (390 MB each) filled the repository's 10 GB and evicted the other workflows' entries.
+      - name: Save ccache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.ccache
+          key: ${{ runner.os }}-ccache-${{ github.sha }}
 
       - name: Package simulator app
         run: |
