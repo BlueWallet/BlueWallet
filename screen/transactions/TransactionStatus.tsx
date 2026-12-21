@@ -199,13 +199,14 @@ const TransactionStatus: React.FC = () => {
     resolveTxDisplayState(tx) === 'pending' &&
     isRBFBumpFeePossible === ButtonStatus.NotPossible &&
     isCPFPPossible === ButtonStatus.NotPossible;
+  const currentTxHash = tx?.hash;
   const handleOpenMempoolAccelerator = useCallback(() => {
-    if (!tx?.hash) return;
-    Linking.openURL(`https://mempool.space/tx/${tx.hash}#accelerate&partnerCode=bluewallet`).catch(e => {
+    if (!currentTxHash) return;
+    Linking.openURL(`https://mempool.space/tx/${currentTxHash}#accelerate&partnerCode=bluewallet`).catch(e => {
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
       presentAlert({ message: e.message });
     });
-  }, [tx?.hash]);
+  }, [currentTxHash]);
   const { navigate, goBack, setOptions } = useNavigation<NavigationProps>();
   const { colors } = useTheme();
   const { width: windowWidth, fontScale } = useWindowDimensions();
@@ -880,8 +881,8 @@ const TransactionStatus: React.FC = () => {
   );
 
   const handleOpenBlockExplorer = useCallback(() => {
-    if (!tx?.hash || !selectedBlockExplorer) return;
-    const url = `${selectedBlockExplorer.url}/tx/${tx.hash}`;
+    if (!currentTxHash || !selectedBlockExplorer) return;
+    const url = `${selectedBlockExplorer.url}/tx/${currentTxHash}`;
     Linking.canOpenURL(url)
       .then(supported => {
         if (supported) {
@@ -903,20 +904,20 @@ const TransactionStatus: React.FC = () => {
         triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
         presentAlert({ message: e.message });
       });
-  }, [tx?.hash, selectedBlockExplorer]);
+  }, [currentTxHash, selectedBlockExplorer]);
 
   const handleShareTransaction = useCallback(() => {
-    if (!tx?.hash || !selectedBlockExplorer) return;
+    if (!currentTxHash || !selectedBlockExplorer) return;
     if (!MenuActionsEmitter) {
       presentAlert({ message: loc.transactions.share_error });
       return;
     }
     MenuActionsEmitter.presentShare(
-      `${selectedBlockExplorer.url}/tx/${tx.hash}`,
-      `${loc.transactions.details_copy_txid}: ${tx.hash}`,
+      `${selectedBlockExplorer.url}/tx/${currentTxHash}`,
+      `${loc.transactions.details_copy_txid}: ${currentTxHash}`,
       loc.transactions.details_share,
     ).catch(() => presentAlert({ message: loc.transactions.share_error }));
-  }, [tx?.hash, selectedBlockExplorer]);
+  }, [currentTxHash, selectedBlockExplorer]);
 
   const shortenCounterpartyName = (addr: string): string => {
     if (addr.length < 20) return addr;
