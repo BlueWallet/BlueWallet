@@ -393,7 +393,7 @@ const AddWalletStack = () => {
                   onPress={onPress}
                   style={({ pressed }) => [
                     styles.helpButton,
-                    { backgroundColor: theme.colors.buttonDisabledBackgroundColor },
+                    isHandset && { backgroundColor: theme.colors.buttonDisabledBackgroundColor },
                     pressed && styles.helpButtonPressed,
                   ]}
                 >

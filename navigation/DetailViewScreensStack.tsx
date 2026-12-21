@@ -1,6 +1,6 @@
 import { StackActions, useNavigation } from '@react-navigation/native';
 import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, AppState, View, Platform, Text, StyleSheet, Pressable, Image, useWindowDimensions } from 'react-native';
+import { Animated, AppState, DeviceEventEmitter, View, Platform, Text, StyleSheet, Pressable, Image, useWindowDimensions } from 'react-native';
 import Share from 'react-native-share';
 import type { NativeStackHeaderItem, NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import navigationStyle, { CloseButtonPosition, receiveSheetOptions } from '../components/navigationStyle';
@@ -59,7 +59,7 @@ import { isDesktop, isHandset, isIOS26OrHigher } from '../blue_modules/environme
 import { shouldUseWideLayout } from '../blue_modules/layout';
 import * as BlueElectrum from '../blue_modules/BlueElectrum';
 import { ConnectionPollContext } from './ConnectionPollContext';
-import ManageWallets from '../screen/wallets/ManageWallets';
+import ManageWallets, { MANAGE_WALLETS_SEARCH_EVENT } from '../screen/wallets/ManageWallets';
 import ReceiveDetails from '../screen/receive/ReceiveDetails';
 import ReceiveCustomAmountSheet from '../screen/receive/ReceiveCustomAmountSheet';
 import ReceiveMoreOptionsSheet from '../screen/receive/ReceiveMoreOptionsSheet';
@@ -68,6 +68,32 @@ import type { DetailViewStackParamList } from './DetailViewStackParamList';
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 
 type HeaderRightItem = ReturnType<NonNullable<NativeStackNavigationOptions['unstable_headerRightItems']>>[number];
+
+export const createManageWalletsSearchOptions = (placeholder: string): NativeStackNavigationOptions['headerSearchBarOptions'] => ({
+  hideWhenScrolling: false,
+  onChangeText: event => DeviceEventEmitter.emit(MANAGE_WALLETS_SEARCH_EVENT, { type: 'text', text: event.nativeEvent.text }),
+  onCancelButtonPress: () => DeviceEventEmitter.emit(MANAGE_WALLETS_SEARCH_EVENT, { type: 'text', text: '' }),
+  onFocus: () => DeviceEventEmitter.emit(MANAGE_WALLETS_SEARCH_EVENT, { type: 'focus', focused: true }),
+  onBlur: () => DeviceEventEmitter.emit(MANAGE_WALLETS_SEARCH_EVENT, { type: 'focus', focused: false }),
+  placeholder,
+});
+
+export const createElectrumSettingsOptions = (theme: ReturnType<typeof useTheme>, isElectrumDisabled: boolean) =>
+  navigationStyle<DetailViewStackParamList, 'ElectrumSettings'>(
+    getSettingsHeaderOptions(loc.settings.electrum_settings_server, theme),
+    (options, { navigation: screenNavigation, route }) => {
+      const actions = route.params?.headerActions;
+      const menu =
+        actions && !isElectrumDisabled
+          ? createEllipsisHeaderMenuOptions({ actions, onPressMenuItem: id => screenNavigation.setParams({ headerSelection: id }) })
+          : undefined;
+      return {
+        ...options,
+        headerRight: menu?.headerRight ?? (() => null),
+        ...(isHandset ? { unstable_headerRightItems: menu?.unstable_headerRightItems } : {}),
+      };
+    },
+  )(theme);
 
 const TransactionStatusByIdentity = ({ route }: { route: { params: { hash?: string; walletID?: string } } }) => (
   <TransactionStatus key={`${route.params.walletID}:${route.params.hash}`} />
@@ -173,6 +199,8 @@ const DetailViewStackScreensStack = () => {
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const isWideLayout = shouldUseWideLayout(windowWidth, windowHeight);
   const [electrumConnected, setElectrumConnected] = useState<boolean | null>(null);
+  const searchPlaceholder = loc.wallets.manage_wallets_search_placeholder;
+  const manageWalletsSearchOptions = useMemo(() => createManageWalletsSearchOptions(searchPlaceholder), [searchPlaceholder]);
 
   // Probe connection health from the UI (e.g. WalletsList focus / 30s timer).
   // BlueElectrum.ping() reflects the result into the shared connection state, which
@@ -267,20 +295,13 @@ const DetailViewStackScreensStack = () => {
   const renderManageWalletsHeaderLeft = useCallback(
     (options: NativeStackNavigationOptions, { navigation: screenNavigation }: ScreenDeps) => ({
       ...options,
-      headerSearchBarOptions: {
-        hideWhenScrolling: false,
-        onChangeText: (event: { nativeEvent: { text: string } }) => screenNavigation.setParams({ headerSearchText: event.nativeEvent.text }),
-        onClear: () => screenNavigation.setParams({ headerSearchText: '' }),
-        onFocus: () => screenNavigation.setParams({ headerSearchFocused: true }),
-        onBlur: () => screenNavigation.setParams({ headerSearchFocused: false }),
-        placeholder: loc.wallets.manage_wallets_search_placeholder,
-      },
+      headerSearchBarOptions: manageWalletsSearchOptions,
       headerLeft: options.headerLeft ?? makeManageWalletsHeaderLeft(() => {
         if (screenNavigation.canGoBack()) screenNavigation.goBack();
         else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
       }, theme.closeImage),
     }),
-    [theme.closeImage],
+    [theme.closeImage, manageWalletsSearchOptions],
   );
 
   const walletListScreenOptions = useMemo<NativeStackNavigationOptions>(() => {
@@ -542,20 +563,7 @@ const DetailViewStackScreensStack = () => {
         <DetailViewStack.Screen
           name="ElectrumSettings"
           component={ElectrumSettings}
-          options={navigationStyle<DetailViewStackParamList, 'ElectrumSettings'>(
-            getSettingsHeaderOptions(loc.settings.electrum_settings_server, theme),
-            (options, { navigation: screenNavigation, route }) => {
-              const actions = route.params?.headerActions;
-              const menu = actions && !isElectrumDisabled
-                ? createEllipsisHeaderMenuOptions({ actions, onPressMenuItem: id => screenNavigation.setParams({ headerSelection: id }) })
-                : undefined;
-              return {
-                ...options,
-                headerRight: menu?.headerRight ?? (() => null),
-                ...(isHandset ? { unstable_headerRightItems: menu?.unstable_headerRightItems } : {}),
-              };
-            },
-          )(theme)}
+          options={createElectrumSettingsOptions(theme, isElectrumDisabled)}
           initialParams={{ server: undefined }}
         />
         <DetailViewStack.Screen

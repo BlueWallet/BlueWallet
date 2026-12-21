@@ -40,8 +40,9 @@ const WalletsAddMultisigStep2 = () => {
   const { m, n, format, walletLabel } = params;
   const [cosigners, setCosigners] = useState<CosignerTuple[]>([]); // array of cosigners user provided. if format [cosigner, fp, path]
   const [isLoading, setIsLoading] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
   const allowRemoval = useRef(false);
-  usePreventRemove(isLoading, ({ data: event }) => {
+  usePreventRemove(isCreating, ({ data: event }) => {
     // Replay the parent navigation only after the wallet has been created.
     if (allowRemoval.current) navigation.dispatch(event.action);
   });
@@ -87,11 +88,13 @@ const WalletsAddMultisigStep2 = () => {
 
   const onCreate = async () => {
     allowRemoval.current = false;
+    setIsCreating(true);
     setIsLoading(true);
     await sleep(100);
     try {
       await _onCreate(); // this can fail with "Duplicate fingerprint" error or other
     } catch (e) {
+      setIsCreating(false);
       setIsLoading(false);
       const message = e instanceof Error ? e.message : String(e);
       presentAlert({ message });

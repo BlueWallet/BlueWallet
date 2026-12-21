@@ -16,6 +16,7 @@ import { CoinControlSortDirection, CoinControlSortType, SendDetailsStackParamLis
 import HeaderRightButton from '../components/HeaderRightButton';
 import { BitcoinUnit } from '../models/bitcoinUnits';
 import SelectFeeScreen from '../screen/SelectFeeScreen';
+import Confirm from '../screen/send/Confirm';
 import CoinControlOutputSheet from '../screen/send/CoinControlOutputSheet';
 import PsbtRawSheet from '../components/PsbtRawSheet';
 import { CommonToolTipActions } from '../typings/CommonToolTipActions';
@@ -25,7 +26,6 @@ const Stack = createNativeStackNavigator<SendDetailsStackParamList>();
 const styles = StyleSheet.create({ pressed: { opacity: 0.6 } });
 
 const SendDetails = lazy(() => import('../screen/send/SendDetails'));
-const Confirm = lazy(() => import('../screen/send/Confirm'));
 const PsbtWithHardwareWallet = lazy(() => import('../screen/send/psbtWithHardwareWallet'));
 const CreateTransaction = lazy(() => import('../screen/send/create'));
 const PsbtMultisig = lazy(() => import('../screen/send/psbtMultisig'));
@@ -37,7 +37,6 @@ const PaymentCodesList = lazy(() => import('../screen/wallets/PaymentCodesList')
 const ScanQRCode = lazy(() => import('../screen/send/ScanQRCode'));
 
 const SendDetailsComponent = withLazySuspense(SendDetails);
-const ConfirmComponent = withLazySuspense(Confirm);
 const PsbtWithHardwareWalletComponent = withLazySuspense(PsbtWithHardwareWallet);
 const CreateTransactionComponent = withLazySuspense(CreateTransaction);
 const PsbtMultisigComponent = withLazySuspense(PsbtMultisig);
@@ -47,6 +46,62 @@ const SelectWalletComponent = withLazySuspense(SelectWallet);
 const CoinControlComponent = withLazySuspense(CoinControl);
 const PaymentCodesListComponent = withLazySuspense(PaymentCodesList);
 const ScanQRCodeComponent = withLazySuspense(ScanQRCode);
+
+export const createConfirmOptions = (theme: ReturnType<typeof useTheme>, isBiometricUseCapableAndEnabled: () => Promise<boolean>) =>
+  navigationStyle<SendDetailsStackParamList, 'Confirm'>({ title: loc.send.confirm_header }, (options, { navigation, route }) => {
+    const { fee, recipients, memo, tx, satoshiPerByte } = route.params;
+    const onPress = async () => {
+      if (await isBiometricUseCapableAndEnabled()) {
+        if (!(await unlockWithBiometrics())) return;
+      }
+      navigation.navigate('CreateTransaction', {
+        fee,
+        recipients,
+        memo,
+        tx,
+        satoshiPerByte,
+        feeSatoshi: new BigNumber(fee).multipliedBy(100000000).toNumber(),
+      });
+    };
+    return {
+      ...options,
+      headerRight: () => (
+        <HeaderRightButton testID="TransactionDetailsButton" disabled={false} title={loc.send.create_details} onPress={onPress} />
+      ),
+      ...(isHandset
+        ? {
+            unstable_headerRightItems: () => [
+              { type: 'button', label: loc.send.create_details, identifier: 'TransactionDetailsButton', onPress },
+            ],
+          }
+        : {}),
+    };
+  })(theme);
+
+export const createTransactionOptions = (theme: ReturnType<typeof useTheme>) =>
+  navigationStyle<SendDetailsStackParamList, 'CreateTransaction'>({ title: loc.send.create_details }, (options, { route }) => {
+    const exportTransaction = () => writeFileAndExport(`${Date.now()}.txn`, route.params.tx, false);
+    return {
+      ...options,
+      headerRight: () => (
+        <Pressable accessibilityRole="button" onPress={exportTransaction} style={({ pressed }) => pressed && styles.pressed}>
+          <Icon size={22} name="share-alternative" type="entypo" color={theme.colors.foregroundColor} />
+        </Pressable>
+      ),
+      ...(isHandset
+        ? {
+            unstable_headerRightItems: () => [
+              {
+                type: 'button',
+                label: loc.transactions.details_share,
+                icon: { type: 'sfSymbol', name: 'square.and.arrow.up' },
+                onPress: exportTransaction,
+              },
+            ],
+          }
+        : {}),
+    };
+  })(theme);
 
 const SendDetailsStack = () => {
   const theme = useTheme();
@@ -140,31 +195,8 @@ const SendDetailsStack = () => {
       />
       <Stack.Screen
         name="Confirm"
-        component={ConfirmComponent}
-        options={navigationStyle<SendDetailsStackParamList, 'Confirm'>(
-          { title: loc.send.confirm_header },
-          (options, { navigation, route }) => {
-            const { fee, recipients, memo, tx, satoshiPerByte } = route.params;
-            const onPress = async () => {
-              if (await isBiometricUseCapableAndEnabled()) {
-                if (!(await unlockWithBiometrics())) return;
-              }
-              navigation.navigate('CreateTransaction', {
-                fee, recipients, memo, tx, satoshiPerByte,
-                feeSatoshi: new BigNumber(fee).multipliedBy(100000000).toNumber(),
-              });
-            };
-            return {
-              ...options,
-              headerRight: () => (
-                <HeaderRightButton testID="TransactionDetailsButton" disabled={false} title={loc.send.create_details} onPress={onPress} />
-              ),
-              ...(isHandset
-                ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.send.create_details, identifier: 'TransactionDetailsButton', onPress }] }
-                : {}),
-            };
-          },
-        )(theme)}
+        component={Confirm}
+        options={createConfirmOptions(theme, isBiometricUseCapableAndEnabled)}
       />
       <Stack.Screen
         name="PsbtWithHardwareWallet"
@@ -179,23 +211,7 @@ const SendDetailsStack = () => {
       <Stack.Screen
         name="CreateTransaction"
         component={CreateTransactionComponent}
-        options={navigationStyle<SendDetailsStackParamList, 'CreateTransaction'>(
-          { title: loc.send.create_details },
-          (options, { route }) => {
-            const exportTransaction = () => writeFileAndExport(`${Date.now()}.txn`, route.params.tx, false);
-            return {
-              ...options,
-              headerRight: () => (
-                <Pressable accessibilityRole="button" onPress={exportTransaction} style={({ pressed }) => pressed && styles.pressed}>
-                  <Icon size={22} name="share-alternative" type="entypo" color={theme.colors.foregroundColor} />
-                </Pressable>
-              ),
-              ...(isHandset
-                ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.transactions.details_share, icon: { type: 'sfSymbol', name: 'square.and.arrow.up' }, onPress: exportTransaction }] }
-                : {}),
-            };
-          },
-        )(theme)}
+        options={createTransactionOptions(theme)}
       />
       <Stack.Screen
         name="PsbtMultisig"
