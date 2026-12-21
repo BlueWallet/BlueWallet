@@ -613,6 +613,8 @@
     "export_coordination_setup": "Export Coordination Setup",
     "lets_start": "Let’s start",
     "create": "Create",
+    "create_leave_title": "Leave wallet creation?",
+    "create_leave_message": "Wallet creation may continue in the background, and the wallet may still be added.",
     "native_segwit_title": "Best practice",
     "wrapped_segwit_title": "Best compatibility",
     "legacy_title": "Legacy",

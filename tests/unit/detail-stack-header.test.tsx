@@ -9,7 +9,7 @@ jest.mock('../../screen/wallets/ManageWallets', () => ({
 }));
 jest.mock('../../screen/settings/About', () => () => null);
 jest.mock('../../screen/settings/ReleaseNotes', () => () => null);
-jest.mock('../../blue_modules/environment', () => ({ isHandset: true, isIOS26OrHigher: false, isDesktop: false }));
+jest.mock('../../blue_modules/environment', () => ({ isHandset: false, isIOS26OrHigher: false, isDesktop: false }));
 
 const theme = { barStyle: 'dark-content', colors: { foregroundColor: '#000', customHeader: '#fff', background: '#fff' } } as any;
 

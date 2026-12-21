@@ -55,7 +55,7 @@ import SettingsTools from '../screen/settings/SettingsTools';
 import PromptPasswordConfirmationSheet from '../screen/PromptPasswordConfirmationSheet';
 import getWalletTransactionsOptions from './helpers/getWalletTransactionsOptions';
 import { createSettingsScreenOptions, getSettingsHeaderOptions } from './helpers/getSettingsHeaderOptions';
-import { isDesktop, isHandset, isIOS26OrHigher } from '../blue_modules/environment';
+import { isDesktop, isIOS26OrHigher } from '../blue_modules/environment';
 import { shouldUseWideLayout } from '../blue_modules/layout';
 import * as BlueElectrum from '../blue_modules/BlueElectrum';
 import { ConnectionPollContext } from './ConnectionPollContext';
@@ -90,7 +90,7 @@ export const createElectrumSettingsOptions = (theme: ReturnType<typeof useTheme>
       return {
         ...options,
         headerRight: menu?.headerRight ?? (() => null),
-        ...(isHandset ? { unstable_headerRightItems: menu?.unstable_headerRightItems } : {}),
+        unstable_headerRightItems: menu?.unstable_headerRightItems,
       };
     },
   )(theme);

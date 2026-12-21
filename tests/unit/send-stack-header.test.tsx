@@ -2,7 +2,7 @@ import { createConfirmOptions, createTransactionOptions } from '../../navigation
 import { unlockWithBiometrics } from '../../hooks/useBiometrics';
 import { writeFileAndExport } from '../../blue_modules/fs';
 
-jest.mock('../../blue_modules/environment', () => ({ isHandset: true, isIOS26OrHigher: false, isDesktop: false }));
+jest.mock('../../blue_modules/environment', () => ({ isHandset: false, isIOS26OrHigher: false, isDesktop: false }));
 jest.mock('../../hooks/useBiometrics', () => ({ unlockWithBiometrics: jest.fn(), useBiometrics: jest.fn() }));
 jest.mock('../../blue_modules/fs', () => ({ writeFileAndExport: jest.fn() }));
 

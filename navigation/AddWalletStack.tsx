@@ -6,7 +6,7 @@ import Icon from '../components/Icon';
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 import { Action } from '../components/types';
 import navigationStyle, { CloseButtonPosition, nestedScannerPresentation } from '../components/navigationStyle';
-import { isHandset, isIOS26OrHigher } from '../blue_modules/environment';
+import { isIOS26OrHigher } from '../blue_modules/environment';
 import { useTheme } from '../components/themes';
 import { HDLegacyP2PKHWallet } from '../class/wallets/hd-legacy-p2pkh-wallet';
 import { HDSegwitBech32Wallet } from '../class/wallets/hd-segwit-bech32-wallet';
@@ -393,7 +393,7 @@ const AddWalletStack = () => {
                   onPress={onPress}
                   style={({ pressed }) => [
                     styles.helpButton,
-                    isHandset && { backgroundColor: theme.colors.buttonDisabledBackgroundColor },
+                    { backgroundColor: theme.colors.buttonDisabledBackgroundColor },
                     pressed && styles.helpButtonPressed,
                   ]}
                 >
@@ -401,9 +401,9 @@ const AddWalletStack = () => {
                   <Text style={[styles.helpButtonText, { color: theme.colors.foregroundColor }]}>{loc.multisig.ms_help}</Text>
                 </Pressable>
               ),
-              ...(isHandset
-                ? { unstable_headerRightItems: () => [{ type: 'button', label: loc.multisig.ms_help, icon: { type: 'sfSymbol', name: 'questionmark.circle' }, onPress }] }
-                : {}),
+              unstable_headerRightItems: () => [
+                { type: 'button', label: loc.multisig.ms_help, icon: { type: 'sfSymbol', name: 'questionmark.circle' }, onPress },
+              ],
             };
           },
         )(theme)}

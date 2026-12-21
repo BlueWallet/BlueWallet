@@ -42,9 +42,22 @@ const WalletsAddMultisigStep2 = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const allowRemoval = useRef(false);
+  const leftDuringCreation = useRef(false);
+  const confirmingLeave = useRef(false);
   usePreventRemove(isCreating, ({ data: event }) => {
-    // Replay the parent navigation only after the wallet has been created.
-    if (allowRemoval.current) navigation.dispatch(event.action);
+    if (allowRemoval.current) {
+      navigation.dispatch(event.action);
+      return;
+    }
+    if (confirmingLeave.current) return;
+    confirmingLeave.current = true;
+    void confirm(loc.multisig.create_leave_title, loc.multisig.create_leave_message).then(leave => {
+      confirmingLeave.current = false;
+      if (leave && !allowRemoval.current) {
+        leftDuringCreation.current = true;
+        navigation.dispatch(event.action);
+      }
+    });
   });
   const [vaultKeyData, setVaultKeyData] = useState({ keyIndex: 1, seed: '', isLoading: false }); // string rendered in modal
   const [importText, setImportText] = useState('');
@@ -88,10 +101,11 @@ const WalletsAddMultisigStep2 = () => {
 
   const onCreate = async () => {
     allowRemoval.current = false;
+    leftDuringCreation.current = false;
     setIsCreating(true);
     setIsLoading(true);
-    await sleep(100);
     try {
+      await sleep(100);
       await _onCreate(); // this can fail with "Duplicate fingerprint" error or other
     } catch (e) {
       setIsCreating(false);
@@ -137,7 +151,12 @@ const WalletsAddMultisigStep2 = () => {
 
     triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
     allowRemoval.current = true;
-    navigation.getParent()?.goBack();
+    if (leftDuringCreation.current) {
+      setIsCreating(false);
+      setIsLoading(false);
+    } else {
+      navigation.getParent()?.goBack();
+    }
   };
 
   const getPath = useCallback(() => {

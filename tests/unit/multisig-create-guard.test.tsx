@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import WalletsAddMultisigStep2 from '../../screen/wallets/addMultisigStep2';
 import prompt from '../../helpers/prompt';
+import confirm from '../../helpers/confirm';
 
 let preventRemove = false;
 let removeCallback: (event: any) => void = () => {};
@@ -41,6 +42,7 @@ jest.mock('../../components/Button', () => {
   const { Pressable } = require('react-native');
   return ({ onPress, testID }: any) => React.createElement(Pressable, { onPress, testID });
 });
+jest.mock('../../helpers/confirm', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../helpers/prompt', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../components/Alert', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../components/AnimatedCollapsible', () => () => null);
@@ -80,6 +82,7 @@ describe('multisig creation removal guard', () => {
     jest.clearAllMocks();
     preventRemove = false;
     routeParams = { m: 0, n: 0, walletLabel: 'test', format: 'native' };
+    (confirm as jest.Mock).mockResolvedValue(false);
   });
 
   it('blocks back during save and replays the successful close', async () => {
@@ -104,6 +107,30 @@ describe('multisig creation removal guard', () => {
     expect(parentGoBack).toHaveBeenCalled();
     act(() => removeCallback({ data: { action } }));
     expect(dispatch).toHaveBeenCalledWith(action);
+  });
+
+  it('allows a confirmed exit while saving is stuck without navigating again after completion', async () => {
+    let finishSave: () => void = () => {};
+    addAndSaveWallet.mockImplementation(
+      () =>
+        new Promise<void>(resolve => {
+          finishSave = resolve;
+        }),
+    );
+    (confirm as jest.Mock).mockResolvedValue(true);
+    const screen = render(<WalletsAddMultisigStep2 />);
+    await act(async () => {
+      fireEvent.press(screen.getByTestId('CreateButton'));
+    });
+    await waitFor(() => expect(addAndSaveWallet).toHaveBeenCalled());
+    const action = { type: 'GO_BACK' };
+    await act(async () => {
+      removeCallback({ data: { action } });
+    });
+    expect(confirm).toHaveBeenCalled();
+    expect(dispatch).toHaveBeenCalledWith(action);
+    await act(async () => finishSave());
+    expect(parentGoBack).not.toHaveBeenCalled();
   });
 
   it('allows leaving again if saving the wallet fails', async () => {

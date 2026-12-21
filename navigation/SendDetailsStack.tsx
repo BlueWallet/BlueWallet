@@ -7,7 +7,7 @@ import { unlockWithBiometrics, useBiometrics } from '../hooks/useBiometrics';
 import BigNumber from 'bignumber.js';
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 import navigationStyle, { CloseButtonPosition, nestedScannerPresentation } from '../components/navigationStyle';
-import { isHandset, isIOS26OrHigher } from '../blue_modules/environment';
+import { isIOS26OrHigher } from '../blue_modules/environment';
 import { useTheme } from '../components/themes';
 import { Action } from '../components/types';
 import loc from '../loc';
@@ -68,13 +68,9 @@ export const createConfirmOptions = (theme: ReturnType<typeof useTheme>, isBiome
       headerRight: () => (
         <HeaderRightButton testID="TransactionDetailsButton" disabled={false} title={loc.send.create_details} onPress={onPress} />
       ),
-      ...(isHandset
-        ? {
-            unstable_headerRightItems: () => [
-              { type: 'button', label: loc.send.create_details, identifier: 'TransactionDetailsButton', onPress },
-            ],
-          }
-        : {}),
+      unstable_headerRightItems: () => [
+        { type: 'button', label: loc.send.create_details, identifier: 'TransactionDetailsButton', onPress },
+      ],
     };
   })(theme);
 
@@ -88,18 +84,14 @@ export const createTransactionOptions = (theme: ReturnType<typeof useTheme>) =>
           <Icon size={22} name="share-alternative" type="entypo" color={theme.colors.foregroundColor} />
         </Pressable>
       ),
-      ...(isHandset
-        ? {
-            unstable_headerRightItems: () => [
-              {
-                type: 'button',
-                label: loc.transactions.details_share,
-                icon: { type: 'sfSymbol', name: 'square.and.arrow.up' },
-                onPress: exportTransaction,
-              },
-            ],
-          }
-        : {}),
+      unstable_headerRightItems: () => [
+        {
+          type: 'button',
+          label: loc.transactions.details_share,
+          icon: { type: 'sfSymbol', name: 'square.and.arrow.up' },
+          onPress: exportTransaction,
+        },
+      ],
     };
   })(theme);
 
