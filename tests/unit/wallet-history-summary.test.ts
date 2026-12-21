@@ -11,7 +11,7 @@ describe('wallet history summary', () => {
     const addressMetadata = { owned: { label: 'Unused address' } };
     const props = { wallets: [wallet], localRevision: 0 };
     const { result, rerender } = renderHook(
-      ({ wallets, localRevision }) => useWalletHistorySummary(wallet, wallets, addressMetadata, localRevision),
+      ({ wallets, localRevision }: typeof props) => useWalletHistorySummary(wallet, wallets, addressMetadata, localRevision),
       { initialProps: props },
     );
     expect(result.current).toEqual({ transactionCount: 1, hasAddressLabels: true });
