@@ -180,7 +180,7 @@
     "react-native-localize": "3.8.0",
     "react-native-notifications": "5.2.2",
     "react-native-permissions": "5.7.0",
-    "react-native-prompt-android": "github:BlueWallet/react-native-prompt-android#ed168d66fed556bc2ed07cf498770f058b78a376",
+    "react-native-prompt-android": "github:BlueWallet/react-native-prompt-android#7c53551a3889e5ffb55c810625d44172f67d8e12",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "5.11.1",
     "react-native-screens": "4.31.0",
