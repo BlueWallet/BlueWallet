@@ -424,6 +424,27 @@ catalystSuite('BlueWallet UI Tests - no wallets', test => {
     50 * 60_000, // importing three keys and signing took over 30 minutes on a slow hosted runner (39120343394)
   );
 
+  test('passphrase prompt over the import modal is visible and responds to Cancel and OK', async driver => {
+    await selectMenuItem(driver, 'File', 'Import wallet');
+    await replaceId(driver, 'MnemonicInput', ZOO);
+    await tapHeaderMenuItem(driver, 'Passphrase');
+
+    const promptMessage = 'Enter passphrase if you have used any';
+    await tapId(driver, 'DoImport');
+    const firstPrompt = await waitForText(driver, promptMessage);
+    assert.ok(await firstPrompt.isDisplayed(), 'The passphrase prompt should be visible over the import modal');
+    await tapButtonWithLabel(driver, 'Cancel');
+    await waitForId(driver, 'DoImport');
+    await firstPrompt.waitForExist({ reverse: true, timeout: 30_000 });
+
+    await tapId(driver, 'DoImport');
+    const secondPrompt = await waitForText(driver, promptMessage);
+    assert.ok(await secondPrompt.isDisplayed(), 'The passphrase prompt should be visible when import is retried');
+    await tapButtonWithLabel(driver, 'OK');
+    await secondPrompt.waitForExist({ reverse: true, timeout: 30_000 });
+    await driver.$("-ios predicate string:elementType == 9 AND label CONTAINS \"m/84'/0'/0'\"").waitForExist({ timeout: 300_000 });
+  });
+
   test(
     'can discover wallet account and import it',
     async driver => {
