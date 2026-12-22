@@ -6,7 +6,7 @@ import { writeFileAndExport } from '../blue_modules/fs';
 import { unlockWithBiometrics, useBiometrics } from '../hooks/useBiometrics';
 import BigNumber from 'bignumber.js';
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
-import navigationStyle, { CloseButtonPosition, nestedScannerPresentation } from '../components/navigationStyle';
+import navigationStyle, { CloseButtonPosition } from '../components/navigationStyle';
 import { isIOS26OrHigher } from '../blue_modules/environment';
 import { useTheme } from '../components/themes';
 import { Action } from '../components/types';
@@ -34,7 +34,6 @@ const Success = lazy(() => import('../screen/send/success'));
 const SelectWallet = lazy(() => import('../screen/wallets/SelectWallet'));
 const CoinControl = lazy(() => import('../screen/send/CoinControl'));
 const PaymentCodesList = lazy(() => import('../screen/wallets/PaymentCodesList'));
-const ScanQRCode = lazy(() => import('../screen/send/ScanQRCode'));
 
 const SendDetailsComponent = withLazySuspense(SendDetails);
 const PsbtWithHardwareWalletComponent = withLazySuspense(PsbtWithHardwareWallet);
@@ -45,7 +44,6 @@ const SuccessComponent = withLazySuspense(Success);
 const SelectWalletComponent = withLazySuspense(SelectWallet);
 const CoinControlComponent = withLazySuspense(CoinControl);
 const PaymentCodesListComponent = withLazySuspense(PaymentCodesList);
-const ScanQRCodeComponent = withLazySuspense(ScanQRCode);
 
 export const createConfirmOptions = (theme: ReturnType<typeof useTheme>, isBiometricUseCapableAndEnabled: () => Promise<boolean>) =>
   navigationStyle<SendDetailsStackParamList, 'Confirm'>({ title: loc.send.confirm_header }, (options, { navigation, route }) => {
@@ -260,16 +258,6 @@ const SendDetailsStack = () => {
         name="PaymentCodeList"
         component={PaymentCodesListComponent}
         options={navigationStyle({ title: loc.bip47.contacts })(theme)}
-      />
-      <Stack.Screen
-        name="ScanQRCode"
-        component={ScanQRCodeComponent}
-        options={navigationStyle({
-          headerShown: false,
-          statusBarHidden: true,
-          presentation: nestedScannerPresentation,
-          headerShadowVisible: false,
-        })(theme)}
       />
     </Stack.Navigator>
   );

@@ -19,7 +19,10 @@ describe('send stack header actions', () => {
     const options = createConfirmOptions(theme, async () => true)({ navigation: navigation as any, route: { params } as any });
     const item = options.unstable_headerRightItems?.({} as any)[0];
     expect(item?.type).toBe('button');
-    if (item?.type === 'button') await item.onPress();
+    if (item?.type === 'button') {
+      expect(item.accessibilityLabel).toBe('Details');
+      await item.onPress();
+    }
     expect(unlockWithBiometrics).toHaveBeenCalledTimes(1);
     expect(navigation.navigate).toHaveBeenCalledWith('CreateTransaction', { ...params, feeSatoshi: 1000 });
   });

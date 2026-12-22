@@ -154,7 +154,7 @@ export const FeeBumpScreen: React.FC<FeeBumpScreenProps> = ({
               // porting memo from old tx:
               memo: txMetadata[txid]?.memo,
               walletID: wallet.getID(),
-              psbt,
+              psbtBase64: psbt?.toBase64(),
             },
           });
         setIsLoading(false);
@@ -265,8 +265,10 @@ const getCPFPTransaction = async (wallet: TWallet, txid: string) => {
 };
 
 const CPFP = () => {
-  const { txid, wallet } = useRoute<RouteProp<DetailViewStackParamList, 'CPFP'>>().params;
-  const { txMetadata } = useStorage();
+  const { txid, walletID } = useRoute<RouteProp<DetailViewStackParamList, 'CPFP'>>().params;
+  const { txMetadata, wallets } = useStorage();
+  const wallet = wallets.find(item => item.getID() === walletID);
+  if (!wallet) return null;
 
   return (
     <FeeBumpScreen

@@ -89,7 +89,7 @@ describe('multisig creation removal guard', () => {
   it('blocks back during save and replays the successful close', async () => {
     let finishSave: () => void = () => {};
     addAndSaveWallet.mockImplementation(
-      (_wallet: unknown, onSaved: () => void) =>
+      (_wallet: unknown, _importWasBBQR: boolean, onSaved: () => void) =>
         new Promise<void>(resolve => {
           finishSave = () => { onSaved(); resolve(); };
         }),
@@ -112,7 +112,7 @@ describe('multisig creation removal guard', () => {
 
   it('closes after the save even if background wallet refresh is still running', async () => {
     let markSaved: () => void = () => {};
-    addAndSaveWallet.mockImplementation((_wallet: unknown, onSaved: () => void) => {
+    addAndSaveWallet.mockImplementation((_wallet: unknown, _importWasBBQR: boolean, onSaved: () => void) => {
       markSaved = onSaved;
       return new Promise<void>(() => {});
     });
@@ -127,7 +127,7 @@ describe('multisig creation removal guard', () => {
   it('waits for the success alert to close before leaving', async () => {
     let dismissAlert: () => void = () => {};
     (runAfterAlertDismissed as jest.Mock).mockImplementationOnce(callback => { dismissAlert = callback; return true; });
-    addAndSaveWallet.mockImplementation(async (_wallet: unknown, onSaved: () => void) => { onSaved(); });
+    addAndSaveWallet.mockImplementation(async (_wallet: unknown, _importWasBBQR: boolean, onSaved: () => void) => { onSaved(); });
     const screen = render(<WalletsAddMultisigStep2 />);
     await act(async () => { fireEvent.press(screen.getByTestId('CreateButton')); });
     expect(parentGoBack).not.toHaveBeenCalled();
@@ -138,7 +138,7 @@ describe('multisig creation removal guard', () => {
   it('allows a confirmed exit while saving is stuck without navigating again after completion', async () => {
     let finishSave: () => void = () => {};
     addAndSaveWallet.mockImplementation(
-      (_wallet: unknown, onSaved: () => void) =>
+      (_wallet: unknown, _importWasBBQR: boolean, onSaved: () => void) =>
         new Promise<void>(resolve => {
           finishSave = () => { onSaved(); resolve(); };
         }),
@@ -156,6 +156,16 @@ describe('multisig creation removal guard', () => {
     expect(confirm).toHaveBeenCalled();
     expect(dispatch).toHaveBeenCalledWith(action);
     await act(async () => finishSave());
+    expect(parentGoBack).not.toHaveBeenCalled();
+  });
+
+  it('restores the form if storage reports a duplicate wallet', async () => {
+    addAndSaveWallet.mockResolvedValueOnce(undefined);
+    const screen = render(<WalletsAddMultisigStep2 />);
+    await act(async () => { fireEvent.press(screen.getByTestId('CreateButton')); });
+    await waitFor(() => expect(addAndSaveWallet).toHaveBeenCalled());
+    expect(preventRemove).toBe(false);
+    expect(screen.getByTestId('CreateButton')).toBeTruthy();
     expect(parentGoBack).not.toHaveBeenCalled();
   });
 

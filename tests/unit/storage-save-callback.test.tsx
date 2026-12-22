@@ -1,6 +1,7 @@
 import { useContext } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { BlueApp } from '../../class/blue-app';
+import * as ur from '../../blue_modules/ur';
 import { SegwitBech32Wallet } from '../../class/wallets/segwit-bech32-wallet';
 import { StorageContext, StorageProvider } from '../../components/Context/StorageProvider';
 
@@ -27,7 +28,7 @@ describe('wallet save completion', () => {
     const { result } = renderHook(() => useContext(StorageContext)!, { wrapper: StorageProvider });
     let saving: Promise<void> | undefined;
     act(() => {
-      saving = result.current.addAndSaveWallet(wallet, onSaved);
+      saving = result.current.addAndSaveWallet(wallet, false, onSaved);
     });
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
     expect(wallet.fetchBalance).toHaveBeenCalledTimes(1);
@@ -37,6 +38,19 @@ describe('wallet save completion', () => {
     });
   });
 
+  it('preserves the BBQr import flag when reporting a successful save', async () => {
+    const wallet = new SegwitBech32Wallet();
+    await wallet.generate();
+    jest.spyOn(wallet, 'fetchBalance').mockResolvedValue(undefined);
+    const markBBQR = jest.spyOn(ur, 'setWalletIdMustUseBBQR').mockResolvedValue(undefined);
+    const onSaved = jest.fn();
+    const { result } = renderHook(() => useContext(StorageContext)!, { wrapper: StorageProvider });
+    await act(async () => { await result.current.addAndSaveWallet(wallet, true, onSaved); });
+    expect(markBBQR).toHaveBeenCalledWith(wallet.getID());
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    markBBQR.mockRestore();
+  });
+
   it('does not report a successful save if persistence fails', async () => {
     const wallet = new SegwitBech32Wallet();
     await wallet.generate();
@@ -44,7 +58,7 @@ describe('wallet save completion', () => {
     const onSaved = jest.fn();
     const { result } = renderHook(() => useContext(StorageContext)!, { wrapper: StorageProvider });
     await act(async () => {
-      await expect(result.current.addAndSaveWallet(wallet, onSaved)).rejects.toThrow('disk error');
+      await expect(result.current.addAndSaveWallet(wallet, false, onSaved)).rejects.toThrow('disk error');
     });
     expect(onSaved).not.toHaveBeenCalled();
     save.mockRestore();

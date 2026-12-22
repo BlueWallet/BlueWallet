@@ -625,7 +625,7 @@ describe('BlueWallet UI Tests - no wallets', () => {
     await element(by.id('ScanOrOpenFile')).tap();
 
     await scanText('pipe goose bottom run seed curious thought kangaroo example family coral success');
-    // scan auto-imports the seed via onBarScanned and navigates back to Step2
+    // scan auto-imports the seed via the scan result and navigates back to Step2
 
     // key2 - xpub:
     await waitForId('VaultCosignerImport2');
@@ -636,7 +636,7 @@ describe('BlueWallet UI Tests - no wallets', () => {
       'ur:crypto-account/oeadcypdlouebgaolytaadmetaaddloxaxhdclaxfdyksnwkuypkfevlfzfroyiyecoeosbakbpdcldawzhtcarkwsndcphphsbsdsayaahdcxfgjyckryosmwtdptlbflonbkimlsmovolslbytonayisprvoieftgeflzcrtvesbamtaaddyotadlocsdyykaeykaeykaoykaocypdlouebgaxaaaycyttatrnolimvetsst',
     );
 
-    // scan auto-imports the xpub via onBarScanned and navigates back to Step2
+    // scan auto-imports the xpub via the scan result and navigates back to Step2
     await waitForId('CreateButton');
     await element(by.id('CreateButton')).tap();
     await waitForText('OK');

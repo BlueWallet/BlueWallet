@@ -14,7 +14,6 @@ import { registerArkBackgroundTask, stopArkBackgroundTask } from '../../blue_mod
 import { startAndDecrypt } from '../../blue_modules/start-and-decrypt';
 import { majorTomToGroundControl, unsubscribe } from '../../blue_modules/notifications';
 import { navigationRef } from '../../NavigationService';
-import { getScanWasBBQR } from '../../helpers/scan-qr.ts';
 import { setWalletIdMustUseBBQR } from '../../blue_modules/ur';
 
 const BlueApp = BlueAppClass.getInstance();
@@ -33,7 +32,7 @@ interface StorageContextType {
   addWallet: (wallet: TWallet) => void;
   currentSharedCosigner: string;
   setSharedCosigner: (cosigner: string) => void;
-  addAndSaveWallet: (wallet: TWallet, onSaved?: () => void) => Promise<void>;
+  addAndSaveWallet: (wallet: TWallet, importWasBBQR?: boolean, onSaved?: () => void) => Promise<void>;
   fetchAndSaveWalletTransactions: (walletID: string) => Promise<void>;
   walletsInitialized: boolean;
   setWalletsInitialized: (initialized: boolean) => void;
@@ -393,7 +392,7 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
   );
 
   const addAndSaveWallet = useCallback(
-    async (w: TWallet, onSaved?: () => void) => {
+    async (w: TWallet, importWasBBQR = false, onSaved?: () => void) => {
       if (wallets.some(i => i.getID() === w.getID())) {
         triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
         presentAlert({ message: 'This wallet has been previously imported.' });
@@ -406,11 +405,7 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
       if (w instanceof LightningArkWallet) {
         registerArkBackgroundTask().catch(e => console.warn('[StorageProvider] Ark background task register failed:', e?.message ?? e));
       }
-      if (getScanWasBBQR()) {
-        // to avoid proxying `useBBQR` through a bunch of screens during import procedure, we use a trick:
-        // on add-wallet screen we reset `lastScanWasBBQR` to false. then potentially user scans QR in BBQR format
-        // and saves his wallet to storage, in which case execution lands here, where we check last scan and save walletID
-        // internally as a marker that this wallet should display animated QR codes in this format
+      if (importWasBBQR) {
         await setWalletIdMustUseBBQR(w.getID());
       }
       triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);

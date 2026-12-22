@@ -20,8 +20,10 @@ const getBumpableTx = async (wallet: TWallet, txid: string) => {
 };
 
 const RBFCancel = () => {
-  const { txid, wallet } = useRoute<RouteProp<DetailViewStackParamList, 'RBFCancel'>>().params;
-  const { txMetadata } = useStorage();
+  const { txid, walletID } = useRoute<RouteProp<DetailViewStackParamList, 'RBFCancel'>>().params;
+  const { txMetadata, wallets } = useStorage();
+  const wallet = wallets.find(item => item.getID() === walletID);
+  if (!wallet) return null;
 
   return (
     <FeeBumpScreen

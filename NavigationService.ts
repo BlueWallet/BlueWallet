@@ -12,9 +12,15 @@ export const navigationRef = createNavigationContainerRef();
 export function getCurrentWalletID(): string | undefined {
   if (!navigationRef.isReady()) return undefined;
   let state: NavigationState | PartialState<NavigationState> | undefined = navigationRef.getRootState();
-  while (state?.routes[state.index ?? 0]?.state) state = state.routes[state.index ?? 0].state;
-  // the focused screen can be a scanner or a picker on top of the screen that holds the wallet
-  for (let i = state?.index ?? 0; i >= 0; i--) {
+  let index = state?.index ?? 0;
+  // The scanner is a root modal above the navigator that owns the wallet.
+  if (state?.routes[index]?.name === 'ScanQRCode') index--;
+  while (state?.routes[index]?.state) {
+    state = state.routes[index].state;
+    index = state?.index ?? 0;
+  }
+  // A picker can cover the route that owns the wallet.
+  for (let i = index; i >= 0; i--) {
     const walletID = (state?.routes[i]?.params as { walletID?: unknown } | undefined)?.walletID;
     if (typeof walletID === 'string') return walletID;
   }

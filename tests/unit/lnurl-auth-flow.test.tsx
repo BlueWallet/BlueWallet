@@ -15,10 +15,11 @@ const mockNavigation = {
   pop: jest.fn(),
 };
 const mockDispatch = jest.fn();
+const mockScanQRCode = jest.fn();
 let mockRouteParams: {
   lnurl?: string;
   walletID?: string;
-  onBarScanned?: string;
+  openScanner?: boolean;
   uri?: string;
 };
 let mockWallets: ReturnType<typeof makeWallet>[];
@@ -30,6 +31,7 @@ jest.mock('@react-navigation/native', () => ({
   useLocale: () => ({ direction: 'ltr' }),
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
 }));
+jest.mock('../../hooks/useScanQRCode', () => ({ useScanQRCode: () => mockScanQRCode }));
 jest.mock('../../NavigationService', () => ({
   navigationRef: { dispatch: (...args: unknown[]) => mockDispatch(...args) },
 }));
@@ -139,6 +141,19 @@ describe('LNURL-auth request and identity', () => {
     expect(screen.queryByText('Network request failed')).toBeNull();
   });
 
+  it('opens wallet selection with only eligible wallet IDs and uses the returned selection', async () => {
+    mockWallets.push({ ...makeWallet('ineligible', Chain.ONCHAIN), allowLnurlAuth: () => false });
+    const screen = render(<LnurlAuth />);
+    fireEvent.press(screen.getByText(loc.wallets.select_wallet));
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('SelectWallet', { availableWalletIDs: ['bitcoin', 'lightning'] });
+
+    mockRouteParams = { ...mockRouteParams, walletID: 'bitcoin' };
+    screen.rerender(<LnurlAuth />);
+    await startAuthentication(screen);
+    expect(mockWallets[0].getLnurlAuthLinkingKey).toHaveBeenCalledWith('first.example');
+    expect(mockWallets[1].getLnurlAuthLinkingKey).not.toHaveBeenCalled();
+  });
+
   it('uses an explicitly selected Bitcoin wallet', () => {
     mockRouteParams.walletID = 'bitcoin';
     const screen = render(<LnurlAuth />);
@@ -219,10 +234,14 @@ describe('LNURL-auth from Lightning Send', () => {
     const lnurl = authUrl('first.example');
     mockWallets.push(makeWallet('other-lightning', Chain.OFFCHAIN));
     mockRouteParams = { walletID: 'other-lightning' };
-    if (source === 'scan') mockRouteParams.onBarScanned = lnurl;
+    if (source === 'scan') {
+      mockRouteParams.openScanner = true;
+      mockScanQRCode.mockResolvedValueOnce({ status: 'scanned', data: lnurl, isBBQR: false });
+    }
     if (source === 'uri') mockRouteParams.uri = lnurl;
     const screen = render(<ScanLNDInvoice />);
     if (source === 'paste') fireEvent(screen.UNSAFE_getByType('AddressInput' as any), 'changeText', lnurl);
+    if (source === 'scan') await act(async () => {});
 
     expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
     expect(mockDispatch).not.toHaveBeenCalled();
@@ -241,10 +260,12 @@ describe('LNURL-auth from Lightning Send', () => {
     expect(mockNavigation.navigate).not.toHaveBeenCalled();
   });
 
-  it('keeps ordinary LNURL scans on the existing routing path', () => {
+  it('keeps ordinary LNURL scans on the existing routing path', async () => {
     const lnurl = encode('https://first.example/pay');
-    mockRouteParams = { walletID: 'lightning', onBarScanned: lnurl };
+    mockRouteParams = { walletID: 'lightning', openScanner: true };
+    mockScanQRCode.mockResolvedValueOnce({ status: 'scanned', data: lnurl, isBBQR: false });
     render(<ScanLNDInvoice />);
+    await act(async () => {});
     expect(mockNavigation.navigate).toHaveBeenCalledWith('LNDCreateInvoiceRoot', {
       screen: 'LNDCreateInvoice',
       params: { uri: lnurl, walletID: 'lightning' },

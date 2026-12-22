@@ -1,8 +1,7 @@
-import { useNavigation, RouteProp, StackActions, useIsFocused, useRoute } from '@react-navigation/native';
+import { CommonActions, useNavigation, RouteProp, useIsFocused, useRoute } from '@react-navigation/native';
 import { secretInputProps, secretTextStyle } from '../../helpers/secretsOnScreen';
 import * as bitcoin from 'bitcoinjs-lib';
-import { sha256 } from '@noble/hashes/sha256';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import Base43 from '../../blue_modules/base43';
 import * as fs from '../../blue_modules/fs';
@@ -10,21 +9,21 @@ import { BlueURDecoder, decodeUR, extractSingleWorkload } from '../../blue_modul
 import BlueText from '../../components/BlueText';
 import { openPrivacyDesktopSettings } from '../../class/camera';
 import Button from '../../components/Button';
+import presentAlert from '../../components/Alert';
 import { useTheme } from '../../components/themes';
-import { isCameraAuthorizationStatusGranted } from '../../helpers/scan-qr';
+import { useScannerCameraPermission } from '../../hooks/useScannerCameraPermission';
 import loc from '../../loc';
 import CameraScreen from '../../components/CameraScreen';
 import type { OnReadCodeData } from 'react-native-camera-kit-no-google/dist/CameraProps';
 import SafeArea from '../../components/SafeArea';
-import { SendDetailsStackParamList } from '../../navigation/SendDetailsStackParamList.ts';
+import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
+import { completeScanQRCode, scannerDidMount, scannerRemoved } from '../../hooks/useScanQRCode';
 import { BlueSpacing40 } from '../../components/BlueSpacing';
 import { BlueLoading } from '../../components/BlueLoading.tsx';
-import { hexToUint8Array, uint8ArrayToBase64, uint8ArrayToHex, uint8ArrayToString } from '../../blue_modules/uint8array-extras/index.js';
+import { hexToUint8Array, uint8ArrayToBase64, uint8ArrayToString } from '../../blue_modules/uint8array-extras/index.js';
 import { errorMessage } from '../../helpers/errorMessage';
 
-let decoder: BlueURDecoder | undefined;
-
-type RouteProps = RouteProp<SendDetailsStackParamList, 'ScanQRCode'>;
+type RouteProps = RouteProp<DetailViewStackParamList, 'ScanQRCode'>;
 
 const styles = StyleSheet.create({
   root: {
@@ -62,22 +61,61 @@ const ScanQRCode = () => {
   const [isLoading, setIsLoading] = useState(false);
   const navigation = useNavigation();
   const route = useRoute<RouteProps>();
-  const navigationState = navigation.getState();
-  const previousRoute = navigationState?.routes?.at(-2);
-  const defaultLaunchedBy = previousRoute ? previousRoute.name : undefined;
+  const { requestId, showFileImportButton } = route.params;
+  const decoder = useRef<BlueURDecoder | undefined>(undefined);
+  const animatedQRCodeData = useRef<Record<string, string>>({});
+  const stopped = useRef(false);
+  const scannerMounted = useRef(false);
+  const picking = useRef(false);
+  const [isClosing, setIsClosing] = useState(false);
+  const [backdoorText, setBackdoorText] = useState('');
 
-  const { launchedBy = defaultLaunchedBy, showFileImportButton, onBarScanned } = route.params || {};
-  const scannedCache: Record<string, number> = {};
+  const stopReading = useCallback(() => {
+    stopped.current = true;
+    decoder.current = undefined;
+    animatedQRCodeData.current = {};
+  }, []);
+
+  const clearScanner = useCallback(() => {
+    stopReading();
+    setBackdoorText('');
+    setIsClosing(true);
+  }, [stopReading]);
+
+  const close = useCallback(() => {
+    if (stopped.current) return;
+    const stack = navigation.getState();
+    if (!stack?.routes.some(candidate => candidate.key === route.key)) return;
+    clearScanner();
+    navigation.dispatch({ ...CommonActions.goBack(), source: route.key, target: stack.key });
+  }, [clearScanner, navigation, route.key]);
+
+  useEffect(() => {
+    stopped.current = false;
+    scannerMounted.current = true;
+    if (!scannerDidMount(requestId, close)) close();
+    const unsubscribe = navigation.addListener('beforeRemove', clearScanner);
+    return () => {
+      unsubscribe();
+      stopReading();
+      scannerMounted.current = false;
+      // Allow an immediate effect remount before settling an unmounted scanner.
+      Promise.resolve().then(() => {
+        if (!scannerMounted.current) scannerRemoved(requestId);
+      });
+    };
+  }, [clearScanner, close, navigation, requestId, stopReading]);
+
+  const finish = (data: string, isBBQR = false) => {
+    if (completeScanQRCode(requestId, data, isBBQR)) close();
+  };
   const { colors } = useTheme();
   const isFocused = useIsFocused();
   const [backdoorPressed, setBackdoorPressed] = useState(0);
   const [urTotal, setUrTotal] = useState(0);
   const [urHave, setUrHave] = useState(0);
-  const [backdoorText, setBackdoorText] = useState('');
   const [backdoorVisible, setBackdoorVisible] = useState(false);
-  const useBBQRRef = useRef(false);
-  const [animatedQRCodeData, setAnimatedQRCodeData] = useState<Record<string, string>>({});
-  const [cameraStatusGranted, setCameraStatusGranted] = useState<boolean | undefined>(undefined);
+  const cameraStatusGranted = useScannerCameraPermission();
   const stylesHook = StyleSheet.create({
     openSettingsContainer: {
       backgroundColor: colors.brandingColor,
@@ -91,34 +129,22 @@ const ScanQRCode = () => {
     },
   });
 
-  useEffect(() => {
-    isCameraAuthorizationStatusGranted().then(setCameraStatusGranted);
-  }, []);
-
-  const HashIt = function (s: string): string {
-    return uint8ArrayToHex(sha256(s));
-  };
-
   const _onReadUniformResourceV2 = (part: string) => {
-    if (!decoder) decoder = new BlueURDecoder();
+    if (!decoder.current) decoder.current = new BlueURDecoder();
     try {
-      decoder.receivePart(part);
-      if (decoder.isComplete()) {
-        const data = decoder.toString();
-        decoder = undefined; // nullify for future use (?)
-        if (onBarScanned) {
-          onBarScanned(data, useBBQRRef.current);
-          navigation.goBack();
-        } else if (launchedBy) {
-          navigation.dispatch(StackActions.popTo(launchedBy, { onBarScanned: data }, { merge: true }));
-        }
+      decoder.current.receivePart(part);
+      if (decoder.current.isComplete()) {
+        const data = decoder.current.toString();
+        const isBBQR = Object.keys(decoder.current.bbqrParts).length > 0;
+        decoder.current = undefined; // nullify for future use (?)
+        finish(data, isBBQR);
       } else {
         setUrTotal(100);
-        setUrHave(Math.floor(decoder.estimatedPercentComplete() * 100));
+        setUrHave(Math.floor(decoder.current.estimatedPercentComplete() * 100));
       }
     } catch (error) {
       console.log('Invalid animated qr code fragment: ' + errorMessage(error) + ' (continuing scanning)');
-      decoder = undefined;
+      decoder.current = undefined;
     }
   };
 
@@ -129,11 +155,12 @@ const ScanQRCode = () => {
   const _onReadUniformResource = (ur: string) => {
     try {
       const [index, total] = extractSingleWorkload(ur);
-      animatedQRCodeData[index + 'of' + total] = ur;
+      animatedQRCodeData.current[index + 'of' + total] = ur;
+      const fragments = Object.values(animatedQRCodeData.current);
       setUrTotal(total);
-      setUrHave(Object.values(animatedQRCodeData).length);
-      if (Object.values(animatedQRCodeData).length === total) {
-        const payload = decodeUR(Object.values(animatedQRCodeData));
+      setUrHave(fragments.length);
+      if (fragments.length === total) {
+        const payload = decodeUR(fragments);
         // lets look inside that data
         let data: string;
         if (uint8ArrayToString(hexToUint8Array(String(payload))).startsWith('psbt')) {
@@ -143,14 +170,7 @@ const ScanQRCode = () => {
           // its something else. probably plain text is expected
           data = uint8ArrayToString(hexToUint8Array(String(payload)));
         }
-        if (onBarScanned) {
-          onBarScanned(data, useBBQRRef.current);
-          navigation.goBack();
-        } else if (launchedBy) {
-          navigation.dispatch(StackActions.popTo(launchedBy, { onBarScanned: data }, { merge: true }));
-        }
-      } else {
-        setAnimatedQRCodeData(animatedQRCodeData);
+        finish(data);
       }
     } catch (error) {
       console.log('Invalid animated qr code fragment: ' + errorMessage(error) + ' (continuing scanning)');
@@ -158,13 +178,7 @@ const ScanQRCode = () => {
   };
 
   const onBarCodeRead = (ret: { data: string }) => {
-    const h = HashIt(ret.data);
-    if (scannedCache[h]) {
-      // this QR was already scanned by this ScanQRCode, lets prevent firing duplicate callbacks
-      return;
-    }
-    scannedCache[h] = +new Date();
-
+    if (!ret.data || stopped.current || !navigation.isFocused()) return;
     if (ret.data.toUpperCase().startsWith('UR:CRYPTO-ACCOUNT')) {
       return _onReadUniformResourceV2(ret.data);
     }
@@ -186,7 +200,6 @@ const ScanQRCode = () => {
     }
 
     if (ret.data.toUpperCase().startsWith('B$')) {
-      useBBQRRef.current = true;
       return _onReadUniformResourceV2(ret.data);
     }
 
@@ -202,60 +215,35 @@ const ScanQRCode = () => {
     }
 
     // is it base43? stupid electrum desktop
+    let data = ret.data;
     try {
       const hex = Base43.decode(ret.data);
       bitcoin.Psbt.fromHex(hex); // if it doesnt throw - all good
-      const data = uint8ArrayToBase64(hexToUint8Array(hex));
-
-      if (onBarScanned) {
-        onBarScanned(data, useBBQRRef.current);
-        navigation.goBack();
-      } else if (launchedBy) {
-        navigation.dispatch(StackActions.popTo(launchedBy, { onBarScanned: data }, { merge: true }));
-      }
-      return;
-    } catch (_) {
-      if (!isLoading) {
-        setIsLoading(true);
-        try {
-          if (onBarScanned) {
-            onBarScanned(ret.data, useBBQRRef.current);
-            navigation.goBack();
-          } else if (launchedBy) {
-            navigation.dispatch(StackActions.popTo(launchedBy, { onBarScanned: ret.data }, { merge: true }));
-          }
-        } catch (e) {
-          console.log(e);
-        }
-      }
-    }
-    setIsLoading(false);
+      data = uint8ArrayToBase64(hexToUint8Array(hex));
+    } catch {}
+    finish(data);
   };
 
-  const showFilePicker = async () => {
+  const readFromPicker = async (pick: () => Promise<string | false | undefined>) => {
+    if (stopped.current || picking.current) return;
+    picking.current = true;
     setIsLoading(true);
-    const { data } = await fs.showFilePickerAndReadFile();
-    if (data) onBarCodeRead({ data });
-    setIsLoading(false);
-  };
-
-  const onShowImagePickerButtonPress = () => {
-    if (!isLoading) {
-      setIsLoading(true);
-      fs.showImagePickerAndReadImage()
-        .then(data => {
-          if (data) onBarCodeRead({ data });
-        })
-        .finally(() => setIsLoading(false));
+    try {
+      const data = await pick();
+      if (data) onBarCodeRead({ data });
+    } catch (error) {
+      if (!stopped.current && navigation.isFocused()) presentAlert({ message: errorMessage(error) });
+    } finally {
+      picking.current = false;
+      if (!stopped.current) setIsLoading(false);
     }
   };
 
-  const dismiss = () => {
-    navigation.goBack();
-  };
+  const showFilePicker = () => readFromPicker(async () => (await fs.showFilePickerAndReadFile()).data);
+  const onShowImagePickerButtonPress = () => readFromPicker(fs.showImagePickerAndReadImage);
 
   const handleReadCode = (event: OnReadCodeData) => {
-    onBarCodeRead({ data: event?.nativeEvent?.codeStringValue });
+    if (!picking.current) onBarCodeRead({ data: event?.nativeEvent?.codeStringValue });
   };
 
   const handleBackdoorOkPress = () => {
@@ -274,7 +262,7 @@ const ScanQRCode = () => {
     setBackdoorVisible(true);
   };
 
-  const render = isLoading ? (
+  const render = isClosing ? null : isLoading ? (
     <BlueLoading />
   ) : (
     <View>
@@ -288,7 +276,7 @@ const ScanQRCode = () => {
           <BlueSpacing40 />
           <Button title={loc.wallets.list_long_choose} onPress={onShowImagePickerButtonPress} />
           <BlueSpacing40 />
-          <Button title={loc._.cancel} onPress={dismiss} />
+          <Button title={loc._.cancel} onPress={close} />
         </View>
       ) : isFocused && cameraStatusGranted ? (
         <CameraScreen
@@ -297,7 +285,7 @@ const ScanQRCode = () => {
           showImagePickerButton={true}
           onFilePickerButtonPress={showFilePicker}
           onImagePickerButtonPress={onShowImagePickerButtonPress}
-          onCancelButtonPress={dismiss}
+          onCancelButtonPress={close}
         />
       ) : null}
       {urTotal > 0 && (

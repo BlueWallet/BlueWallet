@@ -79,7 +79,7 @@ const Confirm: React.FC = () => {
     fee,
     tx,
     satoshiPerByte,
-    psbt,
+    psbtBase64,
     payjoinUrl,
     payjoinAddress,
     payjoinDisableOutputSubstitution,
@@ -159,7 +159,11 @@ const Confirm: React.FC = () => {
           return;
         }
       } else {
-        const payJoinWallet = new PayjoinTransaction(psbt, (txHex: string) => broadcastTransaction(txHex), wallet as HDSegwitBech32Wallet);
+        const payJoinWallet = new PayjoinTransaction(
+          bitcoin.Psbt.fromBase64(psbtBase64),
+          (txHex: string) => broadcastTransaction(txHex),
+          wallet as HDSegwitBech32Wallet,
+        );
         if (!paymentScript) {
           throw new Error('Invalid payment script');
         }

@@ -5,11 +5,12 @@ import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-n
 
 import { isDesktop, isHandset, isIOS26OrHigher } from '../blue_modules/environment';
 import loc from '../loc';
+import type { DetailViewStackParamList } from '../navigation/DetailViewStackParamList';
 import { Theme } from './themes';
 
-// Scanner inside a nested stack. Catalyst rehosts a fullScreenModal shown from a sheet into its own window,
+// The root scanner can be presented over a sheet. Catalyst rehosts a fullScreenModal into its own window,
 // then crashes on menu validation ("rehostedVC should be in a UIWindow"); a plain modal is fine.
-export const nestedScannerPresentation: NativeStackNavigationOptions['presentation'] = isDesktop ? 'modal' : 'fullScreenModal';
+export const scannerPresentation: NativeStackNavigationOptions['presentation'] = isDesktop ? 'modal' : 'fullScreenModal';
 
 const styles = StyleSheet.create({
   button: {
@@ -47,27 +48,10 @@ export type OptionsFormatter<P extends ParamListBase = ParamListBase, R extends 
   deps: ScreenDeps<P, R> & { theme: Theme },
 ) => NativeStackNavigationOptions;
 
-type RouteParamHeaderOptions = {
-  headerRight: boolean;
-};
-
 /** what Stack.Screen options={} takes; React Navigation types navigation as optional there */
 export type NavigationOptionsGetter<P extends ParamListBase = ParamListBase, R extends keyof P = keyof P> = (
   theme: Theme,
 ) => (deps: { navigation: NativeStackNavigationProp<P, R> | undefined; route: RouteProp<P, R> }) => NativeStackNavigationOptions;
-
-/** params a screen may receive to override its header; see RouteParamHeaderOptions */
-type HeaderParams = Pick<NativeStackNavigationOptions, 'headerRight' | 'presentation'>;
-
-const withRouteParamHeaderOptions =
-  <P extends ParamListBase = ParamListBase, R extends keyof P = keyof P>(config: RouteParamHeaderOptions): OptionsFormatter<P, R> =>
-  (options, { route }) => {
-    const routeParams: HeaderParams = route?.params ?? {};
-    return {
-      ...options,
-      ...(config.headerRight && routeParams.headerRight !== undefined ? { headerRight: routeParams.headerRight } : {}),
-    };
-  };
 
 const getCloseButtonPosition = (
   closeButtonPosition: CloseButtonPosition | undefined,
@@ -114,7 +98,7 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
     ({ navigation, route }) => {
       if (!navigation) return opts; // static navigation config only; never the case with our navigators
       const isFirstRouteInStack = navigation.getState().index === 0;
-      const params: HeaderParams | undefined = route.params;
+      const params: Pick<NativeStackNavigationOptions, 'presentation'> | undefined = route.params;
       const presentation = params?.presentation ?? opts.presentation;
       const isModal = presentation === 'modal' || presentation === 'transparentModal';
       const isFormSheet = presentation === 'formSheet';
@@ -229,5 +213,17 @@ const receiveSheetOptions = (headerTitle: string, androidDetent = 0.5) =>
     closeButtonPosition: CloseButtonPosition.Right,
   });
 
+export const viewEditMultisigCosignersOptions = (theme: Theme) =>
+  navigationStyle<DetailViewStackParamList, 'ViewEditMultisigCosigners'>({
+    title: loc.multisig.view_edit_cosigners,
+    presentation: 'modal',
+    headerShown: true,
+    gestureEnabled: false,
+    // Android already shows the system back button for this modal.
+    closeButtonPosition: Platform.OS === 'android' ? CloseButtonPosition.None : CloseButtonPosition.Right,
+    headerStyle: { backgroundColor: theme.colors.elevated },
+    contentStyle: { backgroundColor: theme.colors.elevated },
+  })(theme);
+
 export default navigationStyle;
-export { CloseButtonPosition, withRouteParamHeaderOptions, receiveSheetOptions };
+export { CloseButtonPosition, receiveSheetOptions };

@@ -136,7 +136,9 @@ const fixtureOutputs = () => [
 
 function renderConfirmFromNavigation() {
   const params = navigation.navigate.mock.calls.find(([name]) => name === 'Confirm')![1];
-  routeParams = params;
+  expect(params.psbt).toBeUndefined();
+  expect(bitcoin.Psbt.fromBase64(params.psbtBase64).toBase64()).toBe(params.psbtBase64);
+  routeParams = JSON.parse(JSON.stringify(params));
   return render(tree(<Confirm />));
 }
 
