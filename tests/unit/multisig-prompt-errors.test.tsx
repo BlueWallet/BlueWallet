@@ -16,6 +16,7 @@ const navigation = {
   goBack: jest.fn(),
 };
 
+jest.mock('../../hooks/useScanQRCode', () => ({ takeScanResult: jest.fn(() => mnemonic) }));
 jest.mock('../../helpers/prompt', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../components/Alert', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../components/themes', () => ({ useTheme: () => ({ colors: {} }) }));
@@ -53,6 +54,7 @@ describe('multisig prompt failures', () => {
       walletID: 'test',
       sheetAction: 'importMnemonic',
       sheetImportText: mnemonic,
+      sheetImportResultId: 'scan-result-id',
       sheetAskPassphrase: true,
     });
     jest.clearAllMocks();
