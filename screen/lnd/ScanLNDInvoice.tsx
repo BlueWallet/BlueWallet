@@ -1,3 +1,4 @@
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigation, CommonActions, RouteProp, useRoute, useLocale } from '@react-navigation/native';
 import { ActivityIndicator, Keyboard, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -23,7 +24,7 @@ import { LNDStackParamsList } from '../../navigation/LNDStackParamsList';
 import { RootParamList } from '../../navigation/RootParamList';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { LightningCustodianWallet } from '../../class/wallets/lightning-custodian-wallet';
-import { DecodedInvoice, TWallet } from '../../class/wallets/types';
+import { DecodedInvoice } from '../../class/wallets/types';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { BlueLoading } from '../../components/BlueLoading';
 import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet';
@@ -34,6 +35,7 @@ type RouteProps = RouteProp<LNDStackParamsList, 'ScanLNDInvoice'>;
 type NavigationProps = NativeStackNavigationProp<RootParamList, 'ScanLNDInvoice'>;
 
 const ScanLNDInvoice = () => {
+  const scanQRCode = useScanQRCode();
   const { wallets, fetchAndSaveWalletTransactions, addWallet, saveToDisk, setSharedCosigner } = useStorage();
   const { isBiometricUseCapableAndEnabled } = useBiometrics();
   const { colors } = useTheme();
@@ -43,7 +45,7 @@ const ScanLNDInvoice = () => {
   const [wallet, setWallet] = useState<LightningCustodianWallet | undefined>(
     wallets.find(item => item.getID() === walletID) as LightningCustodianWallet,
   );
-  const { navigate, setParams, goBack, pop } = useNavigation<NavigationProps>();
+  const { navigate, setParams, goBack } = useNavigation<NavigationProps>();
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [renderWalletSelectionButtonHidden, setRenderWalletSelectionButtonHidden] = useState<boolean>(false);
   const [destination, setDestination] = useState<string>('');
@@ -106,12 +108,6 @@ const ScanLNDInvoice = () => {
       cancelled = true;
     };
   }, [wallet]);
-
-  useEffect(() => {
-    if (!openScanner) return;
-    setParams({ openScanner: undefined });
-    navigate('ScanQRCode', { showFileImportButton: true });
-  }, [navigate, openScanner, setParams]);
 
   useEffect(() => {
     if (wallet && uri) {
@@ -305,7 +301,7 @@ const ScanLNDInvoice = () => {
   };
 
   const naviageToSelectWallet = (): void => {
-    navigate('SelectWallet', { onWalletSelect, chainType: Chain.OFFCHAIN });
+    navigate('SelectWallet', { chainType: Chain.OFFCHAIN });
   };
 
   const renderWalletSelectionButton = (): React.ReactElement | undefined => {
@@ -358,11 +354,6 @@ const ScanLNDInvoice = () => {
     processTextForInvoice(destination);
   };
 
-  const onWalletSelect = (selectedWallet: TWallet): void => {
-    setParams({ walletID: selectedWallet.getID() });
-    pop();
-  };
-
   const onBarScanned = useCallback(
     (value: string): void => {
       if (!value) return;
@@ -380,12 +371,12 @@ const ScanLNDInvoice = () => {
   );
 
   useEffect(() => {
-    const data = route.params?.onBarScanned;
-    if (data) {
-      onBarScanned(data);
-      setParams({ onBarScanned: undefined });
-    }
-  }, [navigate, onBarScanned, route.params?.onBarScanned, setParams]);
+    if (!openScanner) return;
+    setParams({ openScanner: undefined });
+    scanQRCode({ showFileImportButton: true }).then(result => {
+      if (result.status === 'scanned') onBarScanned(result.data);
+    });
+  }, [openScanner, onBarScanned, scanQRCode, setParams]);
 
   const onChangeText = (text: string): void => {
     const trimmedText = text.trim();

@@ -5,7 +5,6 @@ import { I18nManager, StyleSheet, Text, TouchableOpacity, View } from 'react-nat
 
 import BlueText from '../../components/BlueText';
 import Azteco from '../../class/azteco';
-import { TWallet } from '../../class/wallets/types';
 import presentAlert from '../../components/Alert';
 import { BlueLoading } from '../../components/BlueLoading';
 import { BlueSpacing } from '../../components/BlueSpacing';
@@ -24,19 +23,17 @@ const AztecoRedeem = () => {
   const { wallets } = useStorage();
   const { colors } = useTheme();
   const route = useRoute<RouteProps>();
-  const { aztecoVoucher } = route.params;
+  const { aztecoVoucher, walletID } = route.params;
 
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [wallet, setWallet] = useState<undefined | TWallet>(undefined);
+  const defaultWallet = wallets.find(w => w.chain === Chain.ONCHAIN);
+  const wallet = wallets.find(w => w.getID() === walletID) ?? defaultWallet;
 
   useEffect(() => {
-    const suitable = wallets.filter(w => w.chain === Chain.ONCHAIN);
-    if (suitable.length === 0) {
+    if (!defaultWallet) {
       presentAlert({ message: loc.azteco.errorBeforeRefeem });
       navigation.goBack();
-      return;
     }
-    setWallet(suitable[0]);
 
     // only run once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -66,15 +63,7 @@ const AztecoRedeem = () => {
   };
 
   const handleSelectWallet = (): void => {
-    const onWalletSelect = (toWallet: TWallet): void => {
-      setWallet(toWallet);
-      navigation.goBack();
-    };
-
-    navigation.navigate('SelectWallet', {
-      onWalletSelect,
-      availableWallets: wallets,
-    });
+    navigation.navigate('SelectWallet', { availableWalletIDs: wallets.map(w => w.getID()) });
   };
 
   const stylesHook = StyleSheet.create({

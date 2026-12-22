@@ -26,7 +26,7 @@ const SendCreate = () => {
     recipients,
     memo = '',
     satoshiPerByte,
-    psbt,
+    psbtBase64,
     showAnimatedQr,
     tx,
   } = useRoute<RouteProp<SendDetailsStackParamList, 'CreateTransaction'>>().params;
@@ -110,10 +110,10 @@ const SendCreate = () => {
 
   const ListHeaderComponent = (
     <View>
-      {showAnimatedQr && psbt ? (
+      {showAnimatedQr && psbtBase64 ? (
         <>
           <BlueSpacing20 />
-          <DynamicQRCode value={psbt.toHex()} />
+          <DynamicQRCode value={bitcoin.Psbt.fromBase64(psbtBase64).toHex()} />
           <BlueSpacing20 />
         </>
       ) : null}

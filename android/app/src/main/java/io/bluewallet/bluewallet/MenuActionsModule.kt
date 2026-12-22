@@ -88,6 +88,11 @@ class MenuActionsModule(context: ReactApplicationContext) :
         }
     }
 
+    // Transaction sharing is provided by UIActivityItemsConfiguration on Mac Catalyst.
+    override fun presentShare(url: String, message: String, title: String, promise: com.facebook.react.bridge.Promise) {
+        promise.reject("unavailable", "Transaction sharing is unavailable")
+    }
+
     fun titleFor(action: String): String? {
         UiThreadUtil.assertOnUiThread()
         return if (invalidated) null else menuTitles[action]

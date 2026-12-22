@@ -1,5 +1,3 @@
-import { HeaderLeftRenderer, HeaderRightRenderer } from './DetailViewStackParamList';
-
 export type ReceiveDetailsStackParamList = {
   ReceiveDetails: {
     walletID?: string;
@@ -13,9 +11,6 @@ export type ReceiveDetailsStackParamList = {
     bip21encoded?: string;
     isCustom?: boolean;
     headerShareMessage?: string;
-    headerLeft?: HeaderLeftRenderer;
-    headerRight?: HeaderRightRenderer;
-    headerBackVisible?: boolean;
   };
   ReceiveCustomAmount: {
     address: string;

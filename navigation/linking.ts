@@ -57,7 +57,6 @@ export const getShortcutWalletDestination = (selectionMode: ShortcutWalletSelect
           params: {
             walletID,
             uri: undefined,
-            onBarScanned: undefined,
             openScanner: true,
           },
         },

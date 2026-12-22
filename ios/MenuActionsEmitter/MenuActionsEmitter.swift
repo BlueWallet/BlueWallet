@@ -47,6 +47,41 @@ final class MenuActionsController: NSObject {
         menuTitles[action] ?? fallback
     }
 
+    @objc func presentShare(urlString: String, message: String, title: String, completion: @escaping (Bool) -> Void) {
+        guard let url = URL(string: urlString), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
+              let rootViewController = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .flatMap(\.windows)
+                .first(where: \.isKeyWindow)?
+                .rootViewController else { completion(false); return }
+
+        let configuration = UIActivityItemsConfiguration(objects: [url as NSURL, message as NSString])
+        let activityViewController = UIActivityViewController(activityItemsConfiguration: configuration)
+        activityViewController.title = title
+
+        var presenter = rootViewController
+        while let presented = presenter.presentedViewController {
+            presenter = presented
+        }
+        guard !(presenter is UIActivityViewController), presenter.viewIfLoaded?.window != nil, !presenter.isBeingDismissed else { completion(false); return }
+        if let popover = activityViewController.popoverPresentationController {
+            popover.sourceView = presenter.view
+            popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+            popover.permittedArrowDirections = []
+        }
+        var completed = false
+        func finish(_ success: Bool) {
+            guard !completed else { return }
+            completed = true
+            completion(success)
+        }
+        presenter.present(activityViewController, animated: true) { finish(true) }
+        // UIKit does not call the presentation completion if it rejects the request.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            finish(presenter.presentedViewController === activityViewController)
+        }
+    }
+
     @objc func setRecentItems(_ itemsJSON: String) {
         guard let data = itemsJSON.data(using: .utf8),
               let updated = try? JSONDecoder().decode([RecentItem].self, from: data) else { return }

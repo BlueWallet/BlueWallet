@@ -306,7 +306,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', { setup: importFunded
       }
       await tapText(driver, 'Add Contact');
       await prompt(driver, paymentCode);
-      await waitForText(driver, 'On-chain transaction needed');
+      await waitForText(driver, 'On-chain transaction needed', 90_000); // Electrum lookup of the notification transaction
       await tapButtonWithLabel(driver, 'Cancel');
 
       // rename a contact

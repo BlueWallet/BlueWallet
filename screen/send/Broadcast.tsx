@@ -12,7 +12,7 @@ import { SettingsSection, SettingsScrollView, settingsCardContent } from '../../
 import loc from '../../loc';
 import { useSettings } from '../../hooks/context/useSettings';
 import { majorTomToGroundControl } from '../../blue_modules/notifications';
-import { scanQrHelper } from '../../helpers/scan-qr';
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import { BlueSpacing10, BlueSpacing20 } from '../../components/BlueSpacing';
 import { BlueBigCheckmark } from '../../components/BlueBigCheckmark';
 import { errorMessage } from '../../helpers/errorMessage';
@@ -25,6 +25,7 @@ const BROADCAST_RESULT = Object.freeze({
 });
 
 const Broadcast: React.FC = () => {
+  const scanQRCode = useScanQRCode();
   const [tx, setTx] = useState<string | undefined>();
   const [txHex, setTxHex] = useState<string | undefined>();
   const { colors } = useTheme();
@@ -76,9 +77,9 @@ const Broadcast: React.FC = () => {
   };
 
   const handleQRScan = async () => {
-    const scannedData = await scanQrHelper();
-    if (scannedData) {
-      handleScannedData(scannedData);
+    const result = await scanQRCode({ showFileImportButton: true });
+    if (result.status === 'scanned') {
+      handleScannedData(result.data);
     }
   };
 

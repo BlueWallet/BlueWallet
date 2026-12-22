@@ -1,5 +1,7 @@
 import { CommonActions, NavigationAction, NavigationState, PartialState, Router, StackActions } from '@react-navigation/native';
 import { Chain } from '../models/bitcoinUnits';
+import { requestCameraAuthorization } from '../hooks/useScannerCameraPermission';
+import type { ScanQRCodeParamList } from './DetailViewStackParamList';
 import { getCompatibleShortcutWallets, getShortcutWalletDestination, ShortcutWalletSelectionMode } from './linking';
 
 export const navigationGuardPolicies = {
@@ -27,6 +29,11 @@ export type GuardedNavigationAction = NavigationAction & {
   navigationGuardValidated?: boolean;
 };
 
+export async function authorizeScannerNavigation(params: ScanQRCodeParamList): Promise<GuardedNavigationAction> {
+  await requestCameraAuthorization();
+  return { ...CommonActions.navigate('ScanQRCode', params), navigationGuardValidated: true };
+}
+
 type GuardWallet = {
   chain: Chain;
   getID: () => string;
@@ -37,13 +44,11 @@ type GuardWallet = {
 };
 
 export type NavigationGuardDependencies = {
-  currentRouteName?: string;
   isBiometricUseEnabled: () => Promise<boolean>;
   unlockWithBiometrics: () => Promise<boolean>;
   wallets: readonly GuardWallet[];
   saveToDisk: () => Promise<void>;
   presentWalletExportReminder: () => Promise<unknown>;
-  requestCameraAuthorization: () => Promise<unknown>;
 };
 
 export type NavigationValidationResult = {
@@ -166,8 +171,6 @@ export const validateGuardedRoute = async (
     }
   }
 
-  if (dependencies.currentRouteName === 'ScanQRCode') return { allowed: true };
-
   if ('biometrics' in policy && (await dependencies.isBiometricUseEnabled())) {
     if (!(await dependencies.unlockWithBiometrics())) return { allowed: false };
   }
@@ -190,7 +193,7 @@ export const validateGuardedRoute = async (
     }
   }
 
-  if ('camera' in policy) await dependencies.requestCameraAuthorization();
+  if ('camera' in policy) return { allowed: false };
 
   return { allowed: true };
 };
@@ -201,10 +204,8 @@ export const findNavigatorKeyForRoute = (
 ): string | undefined => {
   if (!state) return undefined;
 
-  // The focused navigator chain wins over this navigator's own registration: a
-  // route registered both at the root (e.g. the modal ScanQRCode) and inside the
-  // focused stack must resolve to the in-stack one, so popTo/launchedBy flows
-  // return to the launching screen. Unfocused siblings are only a last resort.
+  // Prefer the focused navigator when a route is registered in multiple stacks.
+  // Unfocused siblings are only a last resort.
   const focusedRoute = state.routes[state.index ?? 0];
   const focusedKey = findNavigatorKeyForRoute(focusedRoute?.state, routeName);
   if (focusedKey) return focusedKey;

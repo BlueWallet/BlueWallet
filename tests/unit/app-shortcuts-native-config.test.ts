@@ -43,6 +43,12 @@ describe('native app shortcut configuration', () => {
     expect(appDelegate).toContain('if #available(iOS 16.4, visionOS 1.0, *)');
   });
 
+  it('registers transaction sharing in the system Share menu', () => {
+    const appDelegate = readRepositoryFile('ios/BlueWallet/AppDelegate.swift');
+    expect(appDelegate).toContain('propertyList: "shareTransaction"');
+    expect(appDelegate).toContain('atStartOfMenu: .share');
+  });
+
   it('forwards scene user activities to React Native only once', () => {
     const sceneDelegate = readRepositoryFile('ios/BlueWallet/SceneDelegate.swift');
 

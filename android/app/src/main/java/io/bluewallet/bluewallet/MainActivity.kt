@@ -1,6 +1,7 @@
 package io.bluewallet.bluewallet
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.Handler
@@ -20,6 +21,9 @@ import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.swmansion.rnscreens.fragment.restoration.RNScreensFragmentFactory
+import com.wix.reactnativenotifications.core.AppLifecycleFacadeHolder
+import com.wix.reactnativenotifications.core.NotificationIntentAdapter
+import com.wix.reactnativenotifications.core.notification.PushNotification
 
 class MainActivity : ReactActivity() {
 
@@ -172,9 +176,22 @@ class MainActivity : ReactActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // react-native-screens override
         supportFragmentManager.fragmentFactory = RNScreensFragmentFactory()
+        // restored after the process was killed or reopened from recents: the notification that once opened the task is not a new tap
+        if (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) {
+            intent.removeExtra("google.message_id")
+            intent.removeExtra("pushNotification")
+        }
         super.onCreate(null)
         if (resources.getBoolean(R.bool.portrait_only)) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // a tap that restarts a killed process comes before React is up, keep it as the launching notification
+        if (!AppLifecycleFacadeHolder.get().isReactInitialized && NotificationIntentAdapter.canHandleIntent(intent)) {
+            PushNotification.get(applicationContext, NotificationIntentAdapter.extractPendingNotificationDataFromIntent(intent))?.onOpened()
         }
     }
 

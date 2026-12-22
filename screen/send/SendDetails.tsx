@@ -1,3 +1,4 @@
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CommonActions, useNavigation, RouteProp, useFocusEffect, useRoute, useLocale } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -54,7 +55,7 @@ import loc, { formatBalance, formatBalanceWithoutSuffix } from '../../loc';
 import { BitcoinUnit, Chain } from '../../models/bitcoinUnits';
 import NetworkTransactionFees, { NetworkTransactionFee, NetworkTransactionFeeType } from '../../models/networkTransactionFees';
 import { SendDetailsStackParamList } from '../../navigation/SendDetailsStackParamList';
-import { CommonToolTipActions, ToolTipAction } from '../../typings/CommonToolTipActions';
+import { CommonToolTipActions } from '../../typings/CommonToolTipActions';
 import ActionSheet from '../ActionSheet';
 import { isCancel, pickTransaction } from '../../blue_modules/fs';
 import { Measure } from '../../class/measure';
@@ -78,10 +79,10 @@ export interface IFee {
 type NavigationProps = NativeStackNavigationProp<SendDetailsStackParamList, 'SendDetails'>;
 type RouteProps = RouteProp<SendDetailsStackParamList, 'SendDetails'>;
 const SendDetails = () => {
+  const scanQRCode = useScanQRCode();
   const { wallets, sleep, txMetadata, saveToDisk } = useStorage();
   const navigation = useNavigation<NavigationProps>();
   const { direction } = useLocale();
-  const selectedDataProcessor = useRef<ToolTipAction | undefined>(undefined);
   const setParams = navigation.setParams;
   const route = useRoute<RouteProps>();
   const feeUnit = route.params?.feeUnit ?? BitcoinUnit.BTC;
@@ -179,12 +180,6 @@ const SendDetails = () => {
     console.log('SendDetails: No precalc fees yet, using default networkTransactionFees.fastestFee:', defaultFee);
     return defaultFee;
   }, [customFee, selectedPresetFeeRate, feePrecalc, networkTransactionFees]);
-
-  useEffect(() => {
-    if (!routeParams.openScanner) return;
-    setParams({ openScanner: undefined });
-    navigation.navigate('ScanQRCode', { showFileImportButton: true });
-  }, [navigation, routeParams.openScanner, setParams]);
 
   useEffect(() => {
     // decode route params
@@ -631,11 +626,19 @@ const SendDetails = () => {
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
     }
   };
-  const navigateToQRCodeScanner = useCallback(() => {
-    navigation.navigate('ScanQRCode', {
-      showFileImportButton: true,
-    });
-  }, [navigation]);
+  const scanAndHandle = useCallback(
+    async (handleResult: (data: string) => void | Promise<void>) => {
+      const result = await scanQRCode({ showFileImportButton: true });
+      if (result.status === 'scanned') await handleResult(result.data);
+    },
+    [scanQRCode],
+  );
+
+  useEffect(() => {
+    if (!routeParams.openScanner || !wallet || wallet.getID() !== routeParams.walletID) return;
+    setParams({ openScanner: undefined });
+    scanAndHandle(processAddressData);
+  }, [processAddressData, routeParams.openScanner, routeParams.walletID, scanAndHandle, setParams, wallet]);
 
   const createPsbtTransaction = async () => {
     if (!wallet) return;
@@ -682,7 +685,7 @@ const SendDetails = () => {
       navigation.dispatch(
         CommonActions.navigate({
           name: routeParams.launchedBy,
-          params: { psbt },
+          params: { psbtBase64: psbt.toBase64() },
         }),
       );
     }
@@ -694,7 +697,7 @@ const SendDetails = () => {
       navigation.navigate('PsbtWithHardwareWallet', {
         memo: transactionMemo,
         walletID: wallet.getID(),
-        psbt,
+        psbtBase64: psbt.toBase64(),
         launchedBy: routeParams.launchedBy,
       });
       setIsLoading(false);
@@ -738,7 +741,7 @@ const SendDetails = () => {
       payjoinUrl,
       payjoinAddress,
       payjoinDisableOutputSubstitution,
-      psbt,
+      psbtBase64: psbt.toBase64(),
     });
     setIsLoading(false);
   };
@@ -753,19 +756,6 @@ const SendDetails = () => {
   const setTransactionMemo = (memo: string) => {
     setParams({ transactionMemo: memo });
   };
-
-  /**
-   * same as `importTransaction`, but opens camera instead.
-   *
-   * @returns {Promise<void>}
-   */
-  const importQrTransaction = useCallback(async () => {
-    if (wallet?.type !== WatchOnlyWallet.type) {
-      return presentAlert({ title: loc.errors.error, message: 'Importing transaction in non-watchonly wallet (this should never happen)' });
-    }
-
-    navigateToQRCodeScanner();
-  }, [navigateToQRCodeScanner, presentAlert, wallet?.type]);
 
   const importQrTransactionOnBarScanned = useCallback(
     (data: string) => {
@@ -785,7 +775,7 @@ const SendDetails = () => {
         navigation.navigate('PsbtWithHardwareWallet', {
           memo: transactionMemo,
           walletID: wallet.getID(),
-          psbt,
+          psbtBase64: psbt.toBase64(),
         });
 
         setIsLoading(false);
@@ -828,9 +818,8 @@ const SendDetails = () => {
           return;
         } catch {}
 
-        // looks like transaction is UNsigned, so we construct PSBT object and pass to next screen
-        // so user can do smth with it:
-        navigation.navigate('PsbtWithHardwareWallet', { memo: transactionMemo, walletID: wallet.getID(), psbt });
+        // Pass the unsigned PSBT as base64 so the hardware wallet screen can export it for signing.
+        navigation.navigate('PsbtWithHardwareWallet', { memo: transactionMemo, walletID: wallet.getID(), psbtBase64: psbt.toBase64() });
         setIsLoading(false);
 
         return;
@@ -936,48 +925,20 @@ const SendDetails = () => {
         recipients,
         satoshiPerByte: psbt.getFeeRate(),
         showAnimatedQr: true,
-        psbt,
+        psbtBase64: psbt.toBase64(),
       });
     },
     [navigation, presentAlert, wallet],
   );
 
-  useEffect(() => {
-    const data = routeParams.onBarScanned;
-    if (data) {
-      if (selectedDataProcessor.current) {
-        console.debug('SendDetails - selectedDataProcessor:', selectedDataProcessor.current);
-        switch (selectedDataProcessor.current) {
-          case CommonToolTipActions.ImportTransactionQR:
-            importQrTransactionOnBarScanned(data);
-            break;
-          case CommonToolTipActions.SignPSBT:
-            handlePsbtSign(data);
-            break;
-          case CommonToolTipActions.CoSignTransaction:
-          case CommonToolTipActions.ImportTransactionMultsig:
-            _importTransactionMultisig(data);
-            break;
-          case CommonToolTipActions.ImportTransaction:
-            processAddressData(data);
-            break;
-          default:
-            console.debug('Unknown selectedDataProcessor:', selectedDataProcessor.current);
-        }
-      } else {
-        processAddressData(data);
-      }
+  /** same as `importTransaction`, but opens camera instead. */
+  const importQrTransaction = useCallback(() => {
+    if (wallet?.type !== WatchOnlyWallet.type) {
+      return presentAlert({ title: loc.errors.error, message: 'Importing transaction in non-watchonly wallet (this should never happen)' });
     }
-    selectedDataProcessor.current = undefined;
-    setParams({ onBarScanned: undefined });
-  }, [
-    importQrTransactionOnBarScanned,
-    routeParams.onBarScanned,
-    setParams,
-    processAddressData,
-    _importTransactionMultisig,
-    handlePsbtSign,
-  ]);
+
+    scanAndHandle(importQrTransactionOnBarScanned);
+  }, [importQrTransactionOnBarScanned, presentAlert, scanAndHandle, wallet?.type]);
 
   const handleAddRecipient = useCallback(() => {
     // Check if any recipient is incomplete (missing address or amount)
@@ -1110,24 +1071,19 @@ const SendDetails = () => {
       } else if (id === CommonToolTipActions.RemoveRecipient.id) {
         handleRemoveRecipient();
       } else if (id === CommonToolTipActions.SignPSBT.id) {
-        selectedDataProcessor.current = CommonToolTipActions.SignPSBT;
-        navigateToQRCodeScanner();
+        scanAndHandle(handlePsbtSign);
       } else if (id === CommonToolTipActions.SendMax.id) {
         onUseAllPressed();
       } else if (id === CommonToolTipActions.AllowRBF.id) {
         onReplaceableFeeSwitchValueChanged(!isTransactionReplaceable);
       } else if (id === CommonToolTipActions.ImportTransaction.id) {
-        selectedDataProcessor.current = CommonToolTipActions.ImportTransaction;
         importTransaction();
       } else if (id === CommonToolTipActions.ImportTransactionQR.id) {
-        selectedDataProcessor.current = CommonToolTipActions.ImportTransactionQR;
         importQrTransaction();
       } else if (id === CommonToolTipActions.ImportTransactionMultsig.id) {
-        selectedDataProcessor.current = CommonToolTipActions.ImportTransactionMultsig;
         importTransactionMultisig();
       } else if (id === CommonToolTipActions.CoSignTransaction.id) {
-        selectedDataProcessor.current = CommonToolTipActions.CoSignTransaction;
-        navigateToQRCodeScanner();
+        scanAndHandle(_importTransactionMultisig);
       } else if (id === CommonToolTipActions.CoinControl.id) {
         handleCoinControl();
       } else if (id === CommonToolTipActions.InsertContact.id) {
@@ -1139,7 +1095,9 @@ const SendDetails = () => {
     [
       handleAddRecipient,
       handleRemoveRecipient,
-      navigateToQRCodeScanner,
+      scanAndHandle,
+      handlePsbtSign,
+      _importTransactionMultisig,
       onUseAllPressed,
       onReplaceableFeeSwitchValueChanged,
       isTransactionReplaceable,

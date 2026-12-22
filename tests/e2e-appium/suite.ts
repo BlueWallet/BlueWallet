@@ -87,7 +87,7 @@ export function catalystSuite(name: string, optionsOrDefine: { setup?: Setup } |
           }
         }
       }
-    }, 420_000); // Native log (30s) plus up to six WebDriver requests (60s each).
+    }, 750_000); // Native log (30s) plus up to six WebDriver requests (120s each).
 
     const test: TestCase = (title, body, timeout) =>
       it(
