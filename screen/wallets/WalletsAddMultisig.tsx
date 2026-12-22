@@ -1,4 +1,4 @@
-import React, { useReducer, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import LottieView from 'lottie-react-native';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -12,51 +12,16 @@ import loc from '../../loc';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { AddWalletStackParamList } from '../../navigation/AddWalletStack';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
-import { resetScanWasBBQR } from '../../helpers/scan-qr.ts';
 
 type NavigationProps = NativeStackNavigationProp<AddWalletStackParamList, 'WalletsAddMultisig'>;
 type RouteProps = RouteProp<AddWalletStackParamList, 'WalletsAddMultisig'>;
 
-enum MultisigActions {
-  SET_M = 'SET_M',
-  SET_N = 'SET_N',
-  SET_FORMAT = 'SET_FORMAT',
-}
-
-interface MultisigState {
-  m: number;
-  n: number;
-  format: string;
-}
-
-type MultisigAction =
-  | { type: MultisigActions.SET_M; payload: number }
-  | { type: MultisigActions.SET_N; payload: number }
-  | { type: MultisigActions.SET_FORMAT; payload: string };
-
-const multisigReducer = (state: MultisigState, action: MultisigAction): MultisigState => {
-  switch (action.type) {
-    case MultisigActions.SET_M:
-      return { ...state, m: action.payload };
-    case MultisigActions.SET_N:
-      return { ...state, n: action.payload };
-    case MultisigActions.SET_FORMAT:
-      return { ...state, format: action.payload };
-    default:
-      return state;
-  }
-};
-
 const WalletsAddMultisig: React.FC = () => {
   const { colors } = useTheme();
   const { navigate } = useNavigation<NavigationProps>();
-  const { walletLabel } = useRoute<RouteProps>().params;
-
-  const [state, dispatch] = useReducer(multisigReducer, {
-    m: 2,
-    n: 3,
-    format: MultisigHDWallet.FORMAT_P2WSH,
-  });
+  const { key, params } = useRoute<RouteProps>();
+  const { walletLabel, multisigSettings } = params;
+  const { m, n, format } = multisigSettings ?? { m: 2, n: 3, format: MultisigHDWallet.FORMAT_P2WSH };
 
   const stylesHook = StyleSheet.create({
     root: {
@@ -68,29 +33,19 @@ const WalletsAddMultisig: React.FC = () => {
   });
 
   const onLetsStartPress = useCallback(() => {
-    resetScanWasBBQR();
-    navigate('WalletsAddMultisigStep2', { m: state.m, n: state.n, format: state.format, walletLabel });
-  }, [navigate, state.m, state.n, state.format, walletLabel]);
+    navigate('WalletsAddMultisigStep2', { m, n, format, walletLabel });
+  }, [navigate, m, n, format, walletLabel]);
 
   const showAdvancedOptionsModal = useCallback(() => {
-    navigate('MultisigAdvanced', {
-      m: state.m,
-      n: state.n,
-      format: state.format,
-      onSave: (m: number, n: number, format: string) => {
-        dispatch({ type: MultisigActions.SET_M, payload: m });
-        dispatch({ type: MultisigActions.SET_N, payload: n });
-        dispatch({ type: MultisigActions.SET_FORMAT, payload: format });
-      },
-    });
-  }, [navigate, state.m, state.n, state.format]);
+    navigate('MultisigAdvanced', { m, n, format, returnRouteKey: key });
+  }, [navigate, m, n, format, key]);
 
   const getCurrentlySelectedFormat = (code: string) => {
     switch (code) {
       case 'format':
-        return getCurrentFormatReadable(state.format);
+        return getCurrentFormatReadable(format);
       case 'quorum':
-        return loc.formatString(loc.multisig.quorum, { m: state.m, n: state.n });
+        return loc.formatString(loc.multisig.quorum, { m, n });
       default:
         throw new Error('This should never happen');
     }
@@ -107,7 +62,7 @@ const WalletsAddMultisig: React.FC = () => {
           <Text style={[styles.textdesc, stylesHook.textdesc]}>
             {loc.multisig.what_is_vault}
             <Text style={[styles.textdescBold, stylesHook.textdesc]}>
-              {loc.formatString(loc.multisig.what_is_vault_numberOfWallets, { m: state.m, n: state.n })}
+              {loc.formatString(loc.multisig.what_is_vault_numberOfWallets, { m, n })}
             </Text>
             <Text style={[styles.textdesc, stylesHook.textdesc]}>{loc.multisig.what_is_vault_wallet}</Text>
           </Text>
@@ -117,12 +72,10 @@ const WalletsAddMultisig: React.FC = () => {
           <Text style={[styles.textdesc, stylesHook.textdesc]}>
             {loc.multisig.needs}
             <Text style={[styles.textdescBold, stylesHook.textdesc]}>
-              {loc.formatString(loc.multisig.what_is_vault_description_number_of_vault_keys, { m: state.m })}
+              {loc.formatString(loc.multisig.what_is_vault_description_number_of_vault_keys, { m })}
             </Text>
             <Text style={[styles.textdesc, stylesHook.textdesc]}>
-              {state.m === 2 && state.n === 3
-                ? loc.multisig.what_is_vault_description_to_spend
-                : loc.multisig.what_is_vault_description_to_spend_other}
+              {m === 2 && n === 3 ? loc.multisig.what_is_vault_description_to_spend : loc.multisig.what_is_vault_description_to_spend_other}
             </Text>
           </Text>
         </View>

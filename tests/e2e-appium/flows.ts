@@ -134,9 +134,8 @@ export const createTransaction = async (driver: Driver) => {
 
 // Exercises the scanner's decode/navigation path with the same input backdoor used by Detox.
 // Camera hardware and permission prompts are not prerequisites for these flows.
-// The scanner is pushed inside the focused stack (helpers/scan-qr.ts) and nested stacks
-// show it as a regular modal on desktop (nestedScannerPresentation), so its multiline field
-// takes the same paste as every other Catalyst text field.
+// The root stack presents the scanner as a regular modal on desktop (scannerPresentation),
+// so its multiline field takes the same paste as every other Catalyst text field.
 export const scanText = async (driver: Driver, value: string) => {
   await tapRepeatedly(driver, 'ScanQrBackdoorButton', 6);
   await replaceId(driver, 'scanQrBackdoorInput', value);

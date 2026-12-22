@@ -4,7 +4,7 @@ import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-n
 
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 import { Action } from '../components/types';
-import navigationStyle, { CloseButtonPosition, nestedScannerPresentation } from '../components/navigationStyle';
+import navigationStyle, { CloseButtonPosition } from '../components/navigationStyle';
 import { isIOS26OrHigher } from '../blue_modules/environment';
 import { useTheme } from '../components/themes';
 import { HDLegacyP2PKHWallet } from '../class/wallets/hd-legacy-p2pkh-wallet';
@@ -15,8 +15,9 @@ import loc from '../loc';
 import { Chain } from '../models/bitcoinUnits';
 import { CommonToolTipActions } from '../typings/CommonToolTipActions';
 import { withLazySuspense } from './LazyLoadingIndicator';
-import { ScanQRCodeParamList } from './DetailViewStackParamList';
 import { navigationGuardRouter } from './navigationGuard';
+
+export type MultisigSettings = { m: number; n: number; format: string };
 
 export type AddWalletStackParamList = {
   AddWallet: {
@@ -29,7 +30,7 @@ export type AddWalletStackParamList = {
   ImportWallet?: {
     label?: string;
     triggerImport?: boolean;
-    onBarScanned?: string;
+    importWasBBQR?: boolean;
     askPassphraseMenuState?: boolean;
     searchAccountsMenuState?: boolean;
     clearClipboardMenuState?: boolean;
@@ -38,11 +39,13 @@ export type AddWalletStackParamList = {
     importText: string;
     askPassphrase: boolean;
     searchAccounts: boolean;
+    importWasBBQR?: boolean;
   };
   ImportSpeed: undefined;
   ImportCustomDerivationPath: {
     importText: string;
     password: string | undefined;
+    importWasBBQR?: boolean;
   };
   PleaseBackup: {
     walletID: string;
@@ -56,19 +59,16 @@ export type AddWalletStackParamList = {
   };
   WalletsAddMultisig: {
     walletLabel: string;
+    multisigSettings?: MultisigSettings;
   };
-  MultisigAdvanced: {
-    m: number;
-    n: number;
-    format: string;
-    onSave: (m: number, n: number, format: string) => void;
-  };
+  MultisigAdvanced: MultisigSettings & { returnRouteKey: string };
   WalletsAddMultisigStep2: {
     m: number;
     n: number;
     walletLabel: string;
     format: string;
-    onBarScanned?: { data: string };
+    scanResultId?: string;
+    scanWasBBQR?: boolean;
     sheetAction?: 'importMnemonic';
     sheetImportText?: string;
     sheetAskPassphrase?: boolean;
@@ -87,7 +87,6 @@ export type AddWalletStackParamList = {
     cosignerXpubFilename: string;
   };
   WalletsAddMultisigHelp: undefined;
-  ScanQRCode: ScanQRCodeParamList;
 };
 
 const Stack = createNativeStackNavigator<AddWalletStackParamList>();
@@ -107,7 +106,6 @@ const WalletsAddMultisigHelp = lazy(() => import('../screen/wallets/addMultisigH
 const WalletsAddMultisigVaultKeySheet = lazy(() => import('../screen/wallets/WalletsAddMultisigVaultKeySheet'));
 const WalletsAddMultisigProvideMnemonicsSheet = lazy(() => import('../screen/wallets/WalletsAddMultisigProvideMnemonicsSheet'));
 const WalletsAddMultisigCosignerXpubSheet = lazy(() => import('../screen/wallets/WalletsAddMultisigCosignerXpubSheet'));
-const ScanQRCode = lazy(() => import('../screen/send/ScanQRCode'));
 
 const AddComponent = withLazySuspense(WalletsAdd);
 const ImportWalletDiscoveryComponent = withLazySuspense(ImportWalletDiscovery);
@@ -124,7 +122,6 @@ const WalletsAddMultisigHelpComponent = withLazySuspense(WalletsAddMultisigHelp)
 const WalletsAddMultisigVaultKeySheetComponent = withLazySuspense(WalletsAddMultisigVaultKeySheet);
 const WalletsAddMultisigProvideMnemonicsSheetComponent = withLazySuspense(WalletsAddMultisigProvideMnemonicsSheet);
 const WalletsAddMultisigCosignerXpubSheetComponent = withLazySuspense(WalletsAddMultisigCosignerXpubSheet);
-const ScanQRCodeComponent = withLazySuspense(ScanQRCode);
 
 const styles = StyleSheet.create({
   closeButton: {
@@ -435,16 +432,6 @@ const AddWalletStack = () => {
           headerTintColor: '#FFFFFF',
           headerBackTitle: undefined,
           statusBarStyle: 'light',
-          headerShadowVisible: false,
-        })(theme)}
-      />
-      <Stack.Screen
-        name="ScanQRCode"
-        component={ScanQRCodeComponent}
-        options={navigationStyle({
-          headerShown: false,
-          statusBarHidden: true,
-          presentation: nestedScannerPresentation,
           headerShadowVisible: false,
         })(theme)}
       />

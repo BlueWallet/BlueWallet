@@ -1,3 +1,4 @@
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import { useNavigation, RouteProp, StackActions, useIsFocused, useRoute } from '@react-navigation/native';
 import * as bitcoin from 'bitcoinjs-lib';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -21,6 +22,7 @@ interface BarcodeScanResult {
 type RouteParams = RouteProp<SendDetailsStackParamList, 'PsbtMultisigQRCode'>;
 
 const PsbtMultisigQRCode: React.FC = () => {
+  const scanQRCode = useScanQRCode();
   const navigation = useNavigation();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -94,17 +96,9 @@ const PsbtMultisigQRCode: React.FC = () => {
     [navigation, params],
   );
 
-  useEffect(() => {
-    const data = params.onBarScanned;
-    if (data) {
-      navigation.setParams({ onBarScanned: undefined });
-      onBarScanned({ data });
-    }
-  }, [onBarScanned, params.onBarScanned, navigation]);
-
   const openScanner = () => {
-    navigation.navigate('ScanQRCode', {
-      showFileImportButton: true,
+    scanQRCode({ showFileImportButton: true }).then(result => {
+      if (result.status === 'scanned') onBarScanned({ data: result.data });
     });
   };
 

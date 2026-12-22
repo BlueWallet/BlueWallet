@@ -661,6 +661,47 @@ describe('BlueWallet UI Tests - import BIP84 wallet', () => {
     process.env.CI && require('fs').writeFileSync(lockFile, '1');
   });
 
+  it('opens the wallet when a push notification is tapped', async () => {
+    const lockFile = '/tmp/travislock.' + hashIt('t26');
+    if (process.env.CI) {
+      if (require('fs').existsSync(lockFile)) return console.warn('skipping', JSON.stringify('t26'), 'as it previously passed on Travis');
+    }
+    if (!process.env.HD_MNEMONIC_BIP84) {
+      console.error('process.env.HD_MNEMONIC_BIP84 not set, skipped');
+      return;
+    }
+    // Detox taps notifications only on iOS
+    if (device.getPlatform() !== 'ios') return;
+
+    await device.launchApp({ newInstance: true });
+    await waitForText('Imported HD SegWit (BIP84 Bech32 Native)');
+    await element(by.text('Imported HD SegWit (BIP84 Bech32 Native)')).tap();
+    await waitForId('ReceiveButton');
+    await element(by.id('ReceiveButton')).tap();
+    await waitForId('AddressValue');
+    const address = (await extractTextFromElementById('AddressValue')).replace(/\s/g, ''); // the text has whitespace in it
+    // a push with the same txid is dropped as a duplicate
+    const push = txid => ({ trigger: { type: 'push' }, title: 'title', body: 'body', payload: { data: { type: 2, address, txid } } });
+
+    // cold: the tap launches the app
+    await device.launchApp({ newInstance: true, userNotification: push('a'.repeat(64)) });
+    await waitForId('ReceiveButton');
+
+    // warm: the tap brings the app back from background
+    await goBack();
+    await waitForId('WalletsList');
+    // Detox answers only when the app is idle, in background on CI it never is
+    await device.disableSynchronization();
+    await device.sendToHome();
+    // launchApp({ userNotification }) never delivers to a scene app
+    await device.sendUserNotification(push('b'.repeat(64)));
+    await device.launchApp({ newInstance: false });
+    await device.enableSynchronization();
+    await waitForId('ReceiveButton');
+
+    process.env.CI && require('fs').writeFileSync(lockFile, '1');
+  });
+
   it('can manage UTXO', async () => {
     const lockFile = '/tmp/travislock.' + hashIt('t23');
     if (process.env.CI) {

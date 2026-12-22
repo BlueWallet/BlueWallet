@@ -8,7 +8,6 @@ import Lnurl, { LnurlServerError } from '../../class/lnurl';
 import Button from '../../components/Button';
 import SafeArea from '../../components/SafeArea';
 import { useTheme } from '../../components/themes';
-import selectWallet from '../../helpers/select-wallet';
 import loc from '../../loc';
 import { SuccessView } from '../send/success';
 import { BlueSpacing20, BlueSpacing40 } from '../../components/BlueSpacing';
@@ -31,7 +30,7 @@ const LnurlAuth = () => {
 };
 
 const LnurlAuthRequest = () => {
-  const { name, params } = useRoute<RouteProp<DetailViewStackParamList, 'LnurlAuth'>>();
+  const { params } = useRoute<RouteProp<DetailViewStackParamList, 'LnurlAuth'>>();
   const { lnurl, walletID } = params;
   const { direction } = useLocale();
   const { wallets } = useStorage();
@@ -56,8 +55,7 @@ const LnurlAuthRequest = () => {
       mounted.current = false;
     };
   }, []);
-  const navigation = useNavigation();
-  const { setParams } = navigation;
+  const { navigate } = useNavigation();
   const { colors } = useTheme();
   const stylesHook = StyleSheet.create({
     root: {
@@ -69,8 +67,8 @@ const LnurlAuthRequest = () => {
   });
 
   const showSelectWalletScreen = useCallback(() => {
-    selectWallet(navigation, name, null, authWallets).then(w => setParams({ walletID: w.getID() }));
-  }, [navigation, name, setParams, authWallets]);
+    navigate('SelectWallet', { availableWalletIDs: authWallets.map(w => w.getID()) });
+  }, [navigate, authWallets]);
 
   const authenticate = useCallback(async () => {
     if (!wallet || !authParams) return;

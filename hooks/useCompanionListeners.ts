@@ -1,4 +1,3 @@
-import { useNavigation, CommonActions } from '@react-navigation/native';
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState, AppStateStatus, Linking } from 'react-native';
 import { reconcileArkBackgroundTaskResults } from '../blue_modules/arkade-background';
@@ -48,7 +47,6 @@ const useCompanionListeners = () => {
   } = useStorage();
   const appState = useRef<AppStateStatus>(AppState.currentState);
   const hasHandledInitialURL = useRef(false);
-  const navigation = useNavigation();
 
   // We need to call hooks unconditionally before any conditional logic
   // We'll use this check inside the effects to conditionally run logic
@@ -81,9 +79,13 @@ const useCompanionListeners = () => {
         }
       }, 5000);
 
-      // Process notifications
-      for (const payload of notifications2process) {
-        const wasTapped = payload.foreground === false || (payload.foreground === true && payload.userInteraction);
+      // a flow opened on top of the wallets (send, add wallet) is not left for a push
+      const rootState = navigationRef.getRootState();
+      const canNavigate = rootState?.routes[rootState.index].name === 'DrawerRoot';
+
+      // navigationRef, not useNavigation(): the wallet screens are in a stack below this hook, navigate() only bubbles up
+      for (const payload of [...notifications2process, ...deliveredNotifications]) {
+        const wasTapped = canNavigate && payload.userInteraction;
 
         console.log('processing push notification:', payload);
 
@@ -93,8 +95,8 @@ const useCompanionListeners = () => {
         if (+payload.type === 100) {
           const arkWallet = wallets.find(w => w.getID() === payload.walletID);
           if (!arkWallet || !(arkWallet instanceof LightningArkWallet)) {
-            if (wasTapped && payload.walletID) {
-              navigation.navigate('WalletTransactions', { walletID: payload.walletID });
+            if (wasTapped && arkWallet) {
+              navigationRef.navigate('WalletTransactions', { walletID: arkWallet.getID() });
               return true;
             }
             continue;
@@ -115,9 +117,9 @@ const useCompanionListeners = () => {
             const arkWalletID = arkWallet.getID();
             const row = arkWallet.getTransactions().find(tx => tx.txid === `swap-${payload.swapId}`);
             if (row) {
-              navigation.navigate('LNDViewInvoice', { invoice: row, walletID: arkWalletID });
+              navigationRef.navigate('LNDViewInvoice', { invoice: row, walletID: arkWalletID });
             } else {
-              navigation.navigate('WalletTransactions', { walletID: arkWalletID, walletType: arkWallet.type });
+              navigationRef.navigate('WalletTransactions', { walletID: arkWalletID, walletType: arkWallet.type });
             }
             return true;
           }
@@ -140,13 +142,13 @@ const useCompanionListeners = () => {
           const walletID = wallet.getID();
           fetchAndSaveWalletTransactions(walletID);
           if (wasTapped) {
-            if (payload.type !== 3 || wallet.chain === Chain.OFFCHAIN) {
-              navigation.navigate('WalletTransactions', {
+            if (+payload.type !== 3 || wallet.chain === Chain.OFFCHAIN) {
+              navigationRef.navigate('WalletTransactions', {
                 walletID,
                 walletType: wallet.type,
               });
             } else {
-              navigation.navigate('ReceiveDetails', {
+              navigationRef.navigate('ReceiveDetails', {
                 walletID,
                 address: payload.address,
               });
@@ -160,115 +162,24 @@ const useCompanionListeners = () => {
       }
 
       if (deliveredNotifications.length > 0) {
-        for (const payload of deliveredNotifications) {
-          const wasTapped = payload.foreground === false || (payload.foreground === true && payload.userInteraction);
-
-          console.log('processing push notification:', payload);
-
-          if (+payload.type === 100) {
-            const arkWallet = wallets.find(w => w.getID() === payload.walletID);
-            if (!arkWallet || !(arkWallet instanceof LightningArkWallet)) {
-              if (wasTapped) {
-                navigationRef.dispatch(
-                  CommonActions.navigate({
-                    name: 'WalletTransactions',
-                    params: { walletID: payload.walletID, walletType: arkWallet?.type },
-                  }),
-                );
-                return true;
-              }
-              continue;
-            }
-            try {
-              await arkWallet.fetchTransactions();
-              await saveToDisk();
-            } catch (e) {
-              console.warn('[useCompanionListeners] arkWallet.fetchTransactions failed:', errorMessage(e));
-            }
-
-            if (wasTapped) {
-              const arkWalletID = arkWallet.getID();
-              const row = arkWallet.getTransactions().find(tx => tx.txid === `swap-${payload.swapId}`);
-              if (row) {
-                navigationRef.dispatch(
-                  CommonActions.navigate({
-                    name: 'LNDViewInvoice',
-                    params: { invoice: row, walletID: arkWalletID },
-                  }),
-                );
-              } else {
-                navigationRef.dispatch(
-                  CommonActions.navigate({
-                    name: 'WalletTransactions',
-                    params: { walletID: arkWalletID, walletType: arkWallet.type },
-                  }),
-                );
-              }
-              return true;
-            }
-            continue;
-          }
-
-          let wallet;
-          switch (+payload.type) {
-            case 2:
-            case 3:
-              wallet = wallets.find(w => w.weOwnAddress(payload.address));
-              break;
-            case 1:
-            case 4:
-              wallet = wallets.find(w => w.weOwnTransaction(payload.txid || payload.hash));
-              break;
-          }
-
-          if (wallet) {
-            const walletID = wallet.getID();
-            fetchAndSaveWalletTransactions(walletID);
-            if (wasTapped) {
-              if (payload.type !== 3 || wallet.chain === Chain.OFFCHAIN) {
-                navigationRef.dispatch(
-                  CommonActions.navigate({
-                    name: 'WalletTransactions',
-                    params: {
-                      walletID,
-                      walletType: wallet.type,
-                    },
-                  }),
-                );
-              } else {
-                navigationRef.dispatch(
-                  CommonActions.navigate({
-                    name: 'ReceiveDetails',
-                    params: {
-                      walletID,
-                      address: payload.address,
-                    },
-                  }),
-                );
-              }
-
-              return true;
-            }
-          } else {
-            console.log('could not find wallet while processing push notification, NOP');
-          }
-        }
-      }
-
-      if (deliveredNotifications.length > 0) {
         refreshAllWalletTransactions();
       }
     } catch (error) {
       console.error('Failed to process push notifications:', error);
     }
     return false;
-  }, [shouldActivateListeners, wallets, fetchAndSaveWalletTransactions, saveToDisk, navigation, refreshAllWalletTransactions]);
+  }, [shouldActivateListeners, wallets, fetchAndSaveWalletTransactions, saveToDisk, refreshAllWalletTransactions]);
+
+  // the handler is registered once, the ref keeps it aware of wallets added later
+  const processPushNotificationsRef = useRef(processPushNotifications);
+  useEffect(() => {
+    processPushNotificationsRef.current = processPushNotifications;
+  }, [processPushNotifications]);
 
   useEffect(() => {
     if (!shouldActivateListeners) return;
 
-    initializeNotifications(processPushNotifications);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    initializeNotifications(() => processPushNotificationsRef.current());
   }, [shouldActivateListeners]);
 
   const handleOpenURL = useCallback(

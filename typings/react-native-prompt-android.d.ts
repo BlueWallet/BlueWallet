@@ -23,5 +23,6 @@ declare global {
 declare module 'react-native-prompt-android' {
   interface PromptOptions {
     keyboardType?: KeyboardTypeOptions;
+    onError?: (error: Error) => void;
   }
 }

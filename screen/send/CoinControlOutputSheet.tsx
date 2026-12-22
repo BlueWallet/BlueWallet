@@ -58,7 +58,7 @@ const CoinControlOutputSheet: React.FC = () => {
   const onMemoChange = (value: string) => setMemo(value);
 
   const debouncedSaveMemo = useRef(
-    debounce(async m => {
+    debounce(async (m: string) => {
       if (!wallet) return;
       wallet.setUTXOMetadata(utxo.txid, utxo.vout, { memo: m });
       await saveToDisk();

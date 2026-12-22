@@ -765,8 +765,7 @@ export class MultisigHDWallet extends AbstractHDElectrumWallet {
     return false;
   }
 
-  _getWifForAddress(address: string): string {
-    // @ts-ignore not applicable in multisig
+  _getWifForAddress(address: string): false {
     return false;
   }
 

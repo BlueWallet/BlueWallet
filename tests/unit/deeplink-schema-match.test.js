@@ -438,8 +438,19 @@ describe.each(['', '//'])('unit - DeepLinkSchemaMatch', function (suffix) {
       url: `bitcoin:${suffix}1DamianM2k8WfNEeJmyqSe2YW1upB7UATx?amount=0.000001&lightning=lnbc1u1pwry044pp53xlmkghmzjzm3cljl6729cwwqz5hhnhevwfajpkln850n7clft4sdqlgfy4qv33ypmj7sj0f32rzvfqw3jhxaqcqzysxq97zvuq5zy8ge6q70prnvgwtade0g2k5h2r76ws7j2926xdjj2pjaq6q3r4awsxtm6k5prqcul73p3atveljkn6wxdkrcy69t6k5edhtc6q7lgpe4m5k4`,
     });
     assert.strictEqual(rez[0], 'SelectWallet');
-    assert.ok(rez[1].onWalletSelect);
-    assert.ok(typeof rez[1].onWalletSelect === 'function');
+    assert.ok(rez[1].paymentRequest);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(rez)), rez);
+  });
+
+  it('carries the BBQR preference only into the import that came from that scan', async () => {
+    const url = require('fs').readFileSync('./tests/unit/fixtures/skeleton-walletdescriptor.txt', 'ascii');
+    const bbqrImport = await asyncNavigationRouteFor({ url, isBBQR: true });
+    const plainImport = await asyncNavigationRouteFor({ url });
+    assert.deepStrictEqual(bbqrImport, [
+      'AddWalletRoot',
+      { screen: 'ImportWallet', params: { triggerImport: true, label: url, importWasBBQR: true } },
+    ]);
+    assert.deepStrictEqual(plainImport, ['AddWalletRoot', { screen: 'ImportWallet', params: { triggerImport: true, label: url } }]);
   });
 
   it('decodes bip21', () => {
@@ -592,70 +603,36 @@ describe.each(['', '//'])('unit - DeepLinkSchemaMatch', function (suffix) {
     assert.strictEqual(DeeplinkSchemaMatch.hasNeededJsonKeysForMultiSigSharing(isNotAllowed2), false);
   });
 
-  it('onWalletSelect should work', async () => {
+  it('routes a combined payment request based on the selected wallet chain', async () => {
     const response = await asyncNavigationRouteFor({
       url: 'bitcoin:BC1QR7P8NSYPZEJY4KP7CJS0HL5T9X0VF3AYF6UQPC?amount=0.00185579&lightning=LNBC1855790N1PNUPWSFPP5P5RVQJA067PV6NJQ3EFKLP78TN6MHUK842ZFGDCTXRDSGNTY765QDZ62PSKJEPQW3HJQSNPD36XJCEQFPHKUETEVFSKGEM9WGSRYVPJXSSZSNMJV3JHYGZFGSAZQARFVD4K2AR5V95KCMMJ9YCQZPUXQZ6GSP53E4EX9YTD2MGDN2C2CFA0J0SM3E7PVLPJ208H5LMYPNJMGZ7RLGS9QXPQYSGQ6GQMEQXJKKF2DHXJK8XQ4WGLM5NTE3RKEXGYQC6HYGFKS9SHHA6HL9X4339MXHNNQFSH7TS62PU8T9RSWTK6HQ4LV4GW3DPD25DQ8UQQYC909N',
     });
-    assert.ok(response[1].onWalletSelect);
-
-    let popWasCalled = false;
-    let navigateWasCalled = false;
-    let popWasCalled2 = false;
-    let navigateWasCalled2 = false;
+    const { paymentRequest } = JSON.parse(JSON.stringify(response[1]));
     const lw = new LightningCustodianWallet();
     const bw = new HDSegwitBech32Wallet();
 
-    // navigation for a case when user selected LN wallet when was given a choice
-    const navigationMock = {
-      pop: () => {
-        popWasCalled = true;
-        // console.log('pop called');
+    assert.deepStrictEqual(DeeplinkSchemaMatch.isBothBitcoinAndLightningOnWalletSelect(lw, paymentRequest), [
+      'ScanLNDInvoiceRoot',
+      {
+        params: {
+          uri: 'lightning:LNBC1855790N1PNUPWSFPP5P5RVQJA067PV6NJQ3EFKLP78TN6MHUK842ZFGDCTXRDSGNTY765QDZ62PSKJEPQW3HJQSNPD36XJCEQFPHKUETEVFSKGEM9WGSRYVPJXSSZSNMJV3JHYGZFGSAZQARFVD4K2AR5V95KCMMJ9YCQZPUXQZ6GSP53E4EX9YTD2MGDN2C2CFA0J0SM3E7PVLPJ208H5LMYPNJMGZ7RLGS9QXPQYSGQ6GQMEQXJKKF2DHXJK8XQ4WGLM5NTE3RKEXGYQC6HYGFKS9SHHA6HL9X4339MXHNNQFSH7TS62PU8T9RSWTK6HQ4LV4GW3DPD25DQ8UQQYC909N',
+          walletID: 'bfcacb7288cf43c6c02a1154c432ec155b813798fa4e87cd2c1e5531d6363f71',
+        },
+        screen: 'ScanLNDInvoice',
       },
-      navigate: (...args) => {
-        navigateWasCalled = true;
-        assert.deepStrictEqual(args, [
-          'ScanLNDInvoiceRoot',
-          {
-            params: {
-              uri: 'lightning:LNBC1855790N1PNUPWSFPP5P5RVQJA067PV6NJQ3EFKLP78TN6MHUK842ZFGDCTXRDSGNTY765QDZ62PSKJEPQW3HJQSNPD36XJCEQFPHKUETEVFSKGEM9WGSRYVPJXSSZSNMJV3JHYGZFGSAZQARFVD4K2AR5V95KCMMJ9YCQZPUXQZ6GSP53E4EX9YTD2MGDN2C2CFA0J0SM3E7PVLPJ208H5LMYPNJMGZ7RLGS9QXPQYSGQ6GQMEQXJKKF2DHXJK8XQ4WGLM5NTE3RKEXGYQC6HYGFKS9SHHA6HL9X4339MXHNNQFSH7TS62PU8T9RSWTK6HQ4LV4GW3DPD25DQ8UQQYC909N',
-              walletID: 'bfcacb7288cf43c6c02a1154c432ec155b813798fa4e87cd2c1e5531d6363f71',
-            },
-            screen: 'ScanLNDInvoice',
-          },
-        ]);
+    ]);
+    assert.deepStrictEqual(DeeplinkSchemaMatch.isBothBitcoinAndLightningOnWalletSelect(bw, paymentRequest), [
+      'SendDetailsRoot',
+      {
+        params: {
+          uri: 'bitcoin:BC1QR7P8NSYPZEJY4KP7CJS0HL5T9X0VF3AYF6UQPC?amount=0.00185579&',
+          walletID: 'a1c50c266e229bb66aca0221d5b6a116720004c97437a0a6e279cfea027d0c87',
+        },
+        screen: 'SendDetails',
+        merge: true,
+        pop: true,
       },
-    };
-
-    // navigation for a case when user selected ONCHAIN wallet when was given a choice
-    const navigationMock2 = {
-      pop: () => {
-        popWasCalled2 = true;
-      },
-      navigate: (...args) => {
-        navigateWasCalled2 = true;
-        assert.deepStrictEqual(args, [
-          'SendDetailsRoot',
-          {
-            params: {
-              uri: 'bitcoin:BC1QR7P8NSYPZEJY4KP7CJS0HL5T9X0VF3AYF6UQPC?amount=0.00185579&',
-              walletID: 'a1c50c266e229bb66aca0221d5b6a116720004c97437a0a6e279cfea027d0c87',
-            },
-            screen: 'SendDetails',
-            merge: true,
-            pop: true,
-          },
-        ]);
-      },
-    };
-
-    response[1].onWalletSelect(lw, { navigation: navigationMock });
-    response[1].onWalletSelect(bw, { navigation: navigationMock2 });
-
-    assert.ok(popWasCalled);
-    assert.ok(navigateWasCalled);
-
-    assert.ok(popWasCalled2);
-    assert.ok(navigateWasCalled2);
+    ]);
   });
 });
 
