@@ -142,6 +142,22 @@ jobs:
     - name: Restore APKs
       run: tar -xzf bluewallet-android-apks.tar.gz
 
+    # Instrumented tests of the native code. Same machine, but a step of its own: a failure is not buried in the Detox log,
+    # and it comes before an hour of Detox. The class left out is the one Detox runs from the same test APK.
+    - name: Run native tests
+      uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+      with:
+        api-level: 36
+        profile: pixel
+        arch: x86_64
+        emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+        script: |
+          adb install -r android/app/build/outputs/apk/release/app-release.apk
+          adb install -r android/app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
+          adb shell am instrument -w -e notClass io.bluewallet.bluewallet.DetoxTest io.bluewallet.bluewallet.test/androidx.test.runner.AndroidJUnitRunner | tee native-tests.log
+          # am instrument exits with 0 when a test fails
+          grep -q "^OK (" native-tests.log
+
     - name: Run tests
       uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
       with:

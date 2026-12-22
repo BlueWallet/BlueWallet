@@ -231,6 +231,18 @@ jobs:
           xcrun simctl boot "$UDID" 2>/dev/null || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl launch "$UDID" com.apple.springboard >/dev/null 2>&1 || true
+          echo "SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+
+      # XCTest of the native code: the test target is compiled here and run on the simulator that is already up,
+      # a few minutes in all, so no machine of its own. A broken test fails here and not after an hour of detox.
+      - name: Run native unit tests
+        run: >-
+          xcodebuild test
+          -project ios/BlueWallet.xcodeproj
+          -scheme ShareExtensionTests
+          -destination "id=$SIMULATOR_UDID"
+          -parallel-testing-enabled NO
+          CODE_SIGNING_ALLOWED=NO
 
       # Cut animations so detox sync stays steady on slow CI VMs; Reduce Motion makes reanimated skip to final value.
       - name: Disable simulator animations

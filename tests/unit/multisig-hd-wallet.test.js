@@ -3082,3 +3082,54 @@ describe('calculateFeeFromPsbt', () => {
     assert.strictEqual(w.calculateFeeFromPsbt(psbt), 1000);
   });
 });
+
+describe('multisig-wallet (script type flags)', () => {
+  const cosigners = [
+    '73C5DA0A: xpub6DkFAXWQ2dHxnMKoSBogHrw1rgNJKR4umdbnNVNTYeCGcduxWnNUHgGptqEQWPKRmeW4Zn4FHSbLMBKEWYaMDYu47Ytg6DdFnPNt8hwn5mE',
+    'B8688DF1: xpub6FQya7zGhR92giSkXpPgPHpq85nUnqabbbNuJiae1zndR3B6Nq2QCoSWBkdLF7bkifSYSNvyTfhg4KBvKyJ94HXuEaeWZsabMnTyJiPz21N',
+    '28645006: xpub6DnEBNkSJKBYPrWx37y4g5aeMWTdvqzpRqjkVZcif1qn76MbLC6ppoPJywRy99vFMYJCdVRbfpqaDHEvvkHan99G3UVVpFsXepeVXn79dHm',
+  ].join('\n');
+  const importSecret = headers => {
+    const w = new MultisigHDWallet();
+    w.setSecret('Name: t\nPolicy: 2 of 3\n' + headers + '\n\n' + cosigners);
+    return w;
+  };
+  const flags = w => [w.isNativeSegwit(), w.isWrappedSegwit(), w.isLegacy()];
+
+  it('Format overrides Derivation (#9233 vector)', () => {
+    const w = importSecret("Derivation: m/48'/0'/0'/1'\nFormat: P2WSH");
+    assert.deepStrictEqual(flags(w), [true, false, false]);
+    assert.strictEqual(w._getExternalAddressByIndex(0), 'bc1qq94le4ulmr9ugrrfcrgkq3ukvg2ylavhxpg9luu0prjcz8kcs5rsu2naka');
+  });
+
+  it('Format overrides Derivation regardless of line order', () => {
+    const w = importSecret("Format: P2WSH\nDerivation: m/48'/0'/0'/1'");
+    assert.deepStrictEqual(flags(w), [true, false, false]);
+    assert.strictEqual(w._getExternalAddressByIndex(0), 'bc1qq94le4ulmr9ugrrfcrgkq3ukvg2ylavhxpg9luu0prjcz8kcs5rsu2naka');
+  });
+
+  it('Format P2SH-P2WSH overrides native segwit Derivation', () => {
+    const w = importSecret("Derivation: m/48'/0'/0'/2'\nFormat: P2SH-P2WSH");
+    assert.deepStrictEqual(flags(w), [false, true, false]);
+    assert.strictEqual(w.getFormat(), MultisigHDWallet.FORMAT_P2SH_P2WSH);
+    assert.ok(w._getExternalAddressByIndex(0).startsWith('3'));
+  });
+
+  it('Format P2SH overrides segwit Derivation', () => {
+    const w = importSecret("Derivation: m/48'/0'/0'/2'\nFormat: P2SH");
+    assert.deepStrictEqual(flags(w), [false, false, true]);
+  });
+
+  it('script type setters are mutually exclusive', () => {
+    const w = new MultisigHDWallet();
+    w.setWrappedSegwit();
+    w.setNativeSegwit();
+    assert.deepStrictEqual(flags(w), [true, false, false]);
+    w.setLegacy();
+    assert.deepStrictEqual(flags(w), [false, false, true]);
+    w.setWrappedSegwit();
+    assert.deepStrictEqual(flags(w), [false, true, false]);
+    w.setDerivationPath("m/48'/0'/0'/2'");
+    assert.deepStrictEqual(flags(w), [true, false, false]);
+  });
+});
