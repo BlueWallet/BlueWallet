@@ -89,6 +89,65 @@ jobs:
       source_sha: ${{ needs.plan.outputs.source_sha }}
     secrets: inherit
 
+  play-internal:
+    name: Android Play internal
+    needs: android
+    # Master APKs go to Play internal. Pull requests keep the GitHub artifact only.
+    if: >-
+      github.ref == 'refs/heads/master' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: play-internal
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        with:
+          ruby-version: 3.4.13
+          bundler-cache: true
+
+      - name: Download signed APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-apk
+
+      - name: Set APK path
+        run: |
+          shopt -s nullglob
+          apks=("$GITHUB_WORKSPACE"/BlueWallet-*.apk)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "Expected exactly one signed APK, found ${#apks[@]}" >&2
+            ls -la "$GITHUB_WORKSPACE"
+            exit 1
+          fi
+          echo "APK_PATH=${apks[0]}" >> "$GITHUB_ENV"
+
+      - name: Write Play service account JSON
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "${PLAY_SERVICE_ACCOUNT_JSON}" ]; then
+            echo "PLAY_SERVICE_ACCOUNT_JSON is empty" >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-service-account.json"
+          python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$RUNNER_TEMP/play-service-account.json"
+          echo "PLAY_JSON_PATH=$RUNNER_TEMP/play-service-account.json" >> "$GITHUB_ENV"
+
+      - name: Upload APK to Play internal
+        run: bundle exec fastlane android upload_play_internal
+
+      - name: Remove Play service account JSON
+        if: always()
+        run: rm -f "$RUNNER_TEMP/play-service-account.json"
+
   build:
     name: iOS Build
     # iOS and Catalyst build independently from the same release plan.

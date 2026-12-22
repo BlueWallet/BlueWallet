@@ -22,7 +22,7 @@ jobs:
       github.event.workflow_run.head_repository.id == github.repository_id &&
       github.event.workflow_run.head_branch == 'master' &&
       (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
-      (github.event.workflow_run.path == '.github/workflows/build-ios-release-pullrequest.yml' ||
+      (github.event.workflow_run.path == '.github/workflows/release.yml' ||
       github.event.workflow_run.path == '.github/workflows/build-mac-catalyst.yml') &&
       github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest

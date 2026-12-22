@@ -400,6 +400,41 @@ platform :android do
       end
     end
   end
+
+  desc "Upload the signed APK to the Google Play internal track"
+  lane :upload_play_internal do
+    Dir.chdir(PROJECT_ROOT) do
+      AndroidHelpers.require_env!(%w[APK_PATH PLAY_JSON_PATH])
+
+      apk_path = ENV['APK_PATH']
+      json_key = ENV['PLAY_JSON_PATH']
+      UI.user_error!("APK not found: #{apk_path}") unless File.file?(apk_path)
+      UI.user_error!("Play service account JSON not found") unless File.file?(json_key)
+
+      attempts = 0
+      begin
+        attempts += 1
+        upload_to_play_store(
+          package_name: 'io.bluewallet.bluewallet',
+          json_key: json_key,
+          apk: apk_path,
+          track: 'internal',
+          release_status: 'completed',
+          skip_upload_aab: true,
+          skip_upload_metadata: true,
+          skip_upload_changelogs: true,
+          skip_upload_images: true,
+          skip_upload_screenshots: true,
+        )
+      rescue => e
+        transient = e.message.to_s.match?(/503|500|502|504|timeout|unavailable|Backend Error/i)
+        raise if attempts >= 3 || !transient
+        UI.important("Play internal upload failed on attempt #{attempts}: #{e.message}")
+        sleep(10 * attempts)
+        retry
+      end
+    end
+  end
 end
 
 
