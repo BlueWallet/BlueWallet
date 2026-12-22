@@ -91,7 +91,7 @@ jobs:
 
   play-internal:
     name: Android Play internal
-    needs: android
+    needs: [plan, android]
     # Master APKs go to Play internal. Pull requests keep the GitHub artifact only.
     if: >-
       github.ref == 'refs/heads/master' &&
@@ -142,6 +142,8 @@ jobs:
           echo "PLAY_JSON_PATH=$RUNNER_TEMP/play-service-account.json" >> "$GITHUB_ENV"
 
       - name: Upload APK to Play internal
+        env:
+          BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
         run: bundle exec fastlane android upload_play_internal
 
       - name: Remove Play service account JSON
