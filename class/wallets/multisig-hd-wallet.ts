@@ -677,57 +677,78 @@ export class MultisigHDWallet extends AbstractHDElectrumWallet {
         this.setLegacy();
       }
 
-      const s2 = json.descriptor.substr(json.descriptor.indexOf('sortedmulti(') + 12);
+      const s2Raw = json.descriptor.substr(json.descriptor.indexOf('sortedmulti(') + 12);
+      const closingParen = s2Raw.indexOf(')');
+      const s2 = closingParen !== -1 ? s2Raw.substr(0, closingParen) : s2Raw;
       const s3 = s2.split(',');
       const M = parseInt(s3[0], 10);
-      if (M) this.setM(M);
-
-      for (let c = 1; c < s3.length; c++) {
-        const re = /\[([^\]]+)\](.*)/;
-        const m = s3[c].match(re);
-        if (m && m.length === 3) {
-          const hexFingerprint = m[1].split('/')[0];
-
-          let path = 'm/' + m[1].split('/').slice(1).join('/').replace(/[h]/g, "'");
-          if (path === 'm/') {
-            // not considered valid by Bip32 lib
-            path = 'm/0';
-          }
-          let xpub = m[2];
-          if (xpub.indexOf('/') !== -1) {
-            xpub = xpub.substr(0, xpub.indexOf('/'));
-          }
-          if (xpub.indexOf(')') !== -1) {
-            xpub = xpub.substr(0, xpub.indexOf(')'));
-          }
-
-          this.addCosigner(xpub, hexFingerprint.toUpperCase(), path);
+      const expectedN = s3.length - 1;
+      const stripKeySuffix = (key: string) => {
+        let xpub = key.trim();
+        if (xpub.indexOf('/') !== -1) {
+          xpub = xpub.substr(0, xpub.indexOf('/'));
         }
-      }
+        if (xpub.indexOf(')') !== -1) {
+          xpub = xpub.substr(0, xpub.indexOf(')'));
+        }
+        return xpub;
+      };
+      const resetParsedDescriptor = () => {
+        this._m = 0;
+        this._cosigners = [];
+        this._cosignersFingerprints = [];
+        this._cosignersCustomPaths = [];
+        this._cosignersPassphrases = [];
+      };
 
-      if (this.getN() === 0) {
-        // handling a case when smth went wrong and we didnt parse any cosigners, probably because
-        // string is a bit non-standard, deesnt have chars like '['
+      if (Number.isInteger(M) && M > 0) this.setM(M);
+
+      try {
         for (let c = 1; c < s3.length; c++) {
-          const hexFingerprint = s3[c].split('/')[0];
-          let indexOfXpub = s3[c].indexOf('xpub');
-          if (indexOfXpub === -1) {
-            // just for any case
-            indexOfXpub = s3[c].indexOf('ypub');
-          }
-          if (indexOfXpub === -1) {
-            // just for any case
-            indexOfXpub = s3[c].indexOf('zpub');
-          }
-          if (indexOfXpub === -1) {
-            throw new Error('Could not parse cosigner in a descriptor');
-          }
+          const entry = s3[c].trim();
+          const m = entry.match(/^\[([^\]]+)\](.+)$/);
+          if (m && m.length === 3) {
+            const hexFingerprint = m[1].split('/')[0];
 
-          const xpub = s3[c].substring(indexOfXpub).replaceAll(')', '');
-          const path = 'm' + s3[c].substring(hexFingerprint.length, indexOfXpub);
+            let path = 'm/' + m[1].split('/').slice(1).join('/').replace(/[h]/g, "'");
+            if (path === 'm/') {
+              // not considered valid by Bip32 lib
+              path = 'm/0';
+            }
+            const xpub = stripKeySuffix(m[2]);
 
-          this.addCosigner(xpub, hexFingerprint.toUpperCase(), path);
+            this.addCosigner(xpub, hexFingerprint.toUpperCase(), path);
+          } else if (MultisigHDWallet.isXpubString(entry)) {
+            this.addCosigner(stripKeySuffix(entry), '00000000');
+          } else {
+            // non-standard format without '[' (e.g. Sparrow UR: fingerprint/path + xpub)
+            const hexFingerprint = entry.split('/')[0];
+            const indexOfXpub = ['xpub', 'ypub', 'zpub', 'Ypub', 'Zpub']
+              .map(prefix => entry.indexOf(prefix))
+              .find(idx => idx > hexFingerprint.length);
+            if (indexOfXpub === undefined) {
+              throw new Error('Could not parse cosigner in a descriptor');
+            }
+
+            const xpub = stripKeySuffix(entry.substring(indexOfXpub));
+            const path = 'm' + entry.substring(hexFingerprint.length, indexOfXpub);
+
+            this.addCosigner(xpub, hexFingerprint.toUpperCase(), path);
+          }
         }
+
+        const leftover = closingParen !== -1 ? s2Raw.substr(closingParen + 1) : '';
+        if (
+          !Number.isInteger(M) ||
+          M <= 0 ||
+          this.getN() !== expectedN ||
+          M > this.getN() ||
+          /\[|[xyzXYZ]pub[1-9A-HJ-NP-Za-km-z]/.test(leftover)
+        ) {
+          resetParsedDescriptor();
+        }
+      } catch (_) {
+        resetParsedDescriptor();
       }
     }
 

@@ -3133,3 +3133,68 @@ describe('multisig-wallet (script type flags)', () => {
     assert.deepStrictEqual(flags(w), [true, false, false]);
   });
 });
+
+describe('multisig descriptor bare keys and malformed cosigners', () => {
+  const xpub1 =
+    'xpub6DkFAXWQ2dHxq2vatrt9qyA3bXYU4ToWQwCHbf5XB2mSTexcHZCeKS1VZYcPoBd5X8yVcbXFHJR9R8UCVpt82VX1VhR28mCyxUFL4r6KFrf';
+  const xpub2 =
+    'xpub6FQya7zGhR92kacYsNnjreouvnHJMpXYsUXnW6NJJAJRCKsa26TzDy4LdnGhEurr3d6y1J8PJ7EEMKQp74XTqYvmGJNogYXSKDszYHtF8mX';
+  const xpub3 =
+    'xpub6DnEBNkSJKBYQmsbhS1sP9cNdtU5c9PLFGCjTJmxicxc13WB8zNNGQazabQpyFAGW5bV9tMko4uBxDxjUKL6dSAcx1tEbgEHtgSqyRsekh6';
+
+  it('parses bare xpub keys alongside origin-prefixed keys in sortedmulti', () => {
+    const descriptor = `wsh(sortedmulti(2,[73c5da0a/48h/0h/0h/2h]${xpub1}/0/*,${xpub2}/0/*,[28645006/48h/0h/0h/2h]${xpub3}/0/*))`;
+    const w = new MultisigHDWallet();
+    w.setSecret(descriptor);
+
+    assert.strictEqual(w.getM(), 2);
+    assert.strictEqual(w.getN(), 3);
+    assert.strictEqual(w.getFingerprint(2), '00000000');
+    assert.strictEqual(w._getExternalAddressByIndex(0), 'bc1qm43n7nnev58aj3nrznz2xscgv98t7gxycq5pmp20a5vzfp5t0q2s7r6twa');
+  });
+
+  it('rejects sortedmulti descriptors with unparseable, invalid, or m > n cosigners', () => {
+    const invalidDescriptors = [
+      `wsh(sortedmulti(2,[73c5da0a/48h/0h/0h/2h]${xpub1}/0/*,garbage,[28645006/48h/0h/0h/2h]${xpub3}/0/*))`,
+      `wsh(sortedmulti(2,[73c5da0a/48h/0h/0h/2h]${xpub1}/0/*,xpubinvalid/0/*,[28645006/48h/0h/0h/2h]${xpub3}/0/*))`,
+      `wsh(sortedmulti(3,[73c5da0a/48h/0h/0h/2h]${xpub1}/0/*,[28645006/48h/0h/0h/2h]${xpub3}/0/*))`,
+    ];
+
+    for (const descriptor of invalidDescriptors) {
+      const w = new MultisigHDWallet();
+      w.setSecret(descriptor);
+      assert.strictEqual(w.getM(), 0);
+      assert.strictEqual(w.getN(), 0);
+    }
+  });
+
+  it('rejects keys placed after the closing parenthesis of sortedmulti', () => {
+    const rejected = [
+      `wsh(sortedmulti(2,[73c5da0a/48h/0h/0h/2h]${xpub1}/0/*,[11111111/48h/0h/0h/2h]${xpub2}/0/*),[28645006/48h/0h/0h/2h]${xpub3}/0/*)`,
+      `wsh(sortedmulti(2,[73c5da0a/48h/0h/0h/2h]${xpub1}/0/*,${xpub2}/0/*),${xpub3})`,
+    ];
+
+    for (const descriptor of rejected) {
+      const w = new MultisigHDWallet();
+      w.setSecret(descriptor);
+      assert.strictEqual(w.getM(), 0);
+      assert.strictEqual(w.getN(), 0);
+    }
+  });
+
+  it('still imports a checksummed descriptor and BSMS with trailers and first address', () => {
+    const checksummed = new MultisigHDWallet();
+    checksummed.setSecret(
+      `wsh(sortedmulti(2,[73c5da0a/48h/0h/0h/2h]${xpub1}/0/*,${xpub2}/0/*,[28645006/48h/0h/0h/2h]${xpub3}/0/*))#vsyw9zp6`,
+    );
+    assert.strictEqual(checksummed.getM(), 2);
+    assert.strictEqual(checksummed.getN(), 3);
+    assert.strictEqual(checksummed._getExternalAddressByIndex(0), 'bc1qm43n7nnev58aj3nrznz2xscgv98t7gxycq5pmp20a5vzfp5t0q2s7r6twa');
+
+    const bsms = new MultisigHDWallet();
+    bsms.setSecret(require('fs').readFileSync('./tests/unit/fixtures/nunchuck-bsms.txt', 'ascii'));
+    assert.strictEqual(bsms.getM(), 2);
+    assert.strictEqual(bsms.getN(), 3);
+    assert.strictEqual(bsms._getExternalAddressByIndex(0), 'bc1qjppd555998lvpgdew30kdrvu2qg90n5gg684khrc2u5g7kj8cnuqujvz3p');
+  });
+});
