@@ -1,8 +1,10 @@
 import assert from 'assert';
 import * as bitcoin from 'bitcoinjs-lib';
+import { system } from 'detox';
 
 import { uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
 import {
+  assertSecretsHidden,
   countElements,
   extractTextFromElementById,
   getSwitchValue,
@@ -578,7 +580,12 @@ describe('BlueWallet UI Tests - import BIP84 wallet', () => {
     await tapAndTapAgainIfElementIsNotVisible('WalletExport', 'WalletExportScroll');
     await element(by.id('WalletExportScroll')).swipe('up', 'fast', 1);
     await sleep(200); // bounce animation
-    await expect(element(by.id('Secret'))).toHaveText(process.env.HD_MNEMONIC_BIP84);
+    await assertSecretsHidden();
+    // assert.ok with a fixed message: a mismatch must not print the mnemonic into the CI log (toHaveText would).
+    assert.ok(
+      (await extractTextFromElementById('Secret')) === process.env.HD_MNEMONIC_BIP84,
+      'WalletExport does not show the imported mnemonic',
+    );
     await goBack();
 
     // XPUB
@@ -612,12 +619,30 @@ describe('BlueWallet UI Tests - import BIP84 wallet', () => {
       return;
     }
 
-    await device.launchApp({ newInstance: true });
+    const url = 'bitcoin:BC1QH6TF004TY7Z7UN2V5NTU4MKF630545GVHS45U7?amount=0.0001&label=Yo';
 
-    await device.launchApp({
-      newInstance: true,
-      url: 'bitcoin:BC1QH6TF004TY7Z7UN2V5NTU4MKF630545GVHS45U7?amount=0.0001&label=Yo',
-    });
+    // cold: URL arrives with launch options
+    await device.launchApp({ newInstance: true, url });
+    await waitForId('chooseFee');
+
+    // warm: app already running. Detox device.openURL calls the app delegate directly, which RN 0.88 ignores in a
+    // scene app, so on iOS let the simulator open it the way the system does: through scene(_:openURLContexts:)
+    await device.launchApp({ newInstance: true });
+    await waitForId('WalletsList');
+    if (device.getPlatform() === 'ios') {
+      require('child_process').execFileSync('xcrun', ['simctl', 'openurl', device.id, url]);
+      // iOS asks "Open in BlueWallet?" until the simulator has been answered once
+      for (let i = 0; i < 5; i++) {
+        try {
+          await system.element(by.system.label('Open')).tap();
+          break;
+        } catch (_) {
+          await sleep(1000);
+        }
+      }
+    } else {
+      await device.openURL({ url });
+    }
     await waitForId('chooseFee');
 
     // Wait for the send screen to load after deep link
@@ -632,6 +657,47 @@ describe('BlueWallet UI Tests - import BIP84 wallet', () => {
     await waitForId('TransactionValue');
     await expect(element(by.id('TransactionValue'))).toHaveText('0.0001');
     await expect(element(by.id('TransactionAddress'))).toHaveText('BC1QH6TF004TY7Z7UN2V5NTU4MKF630545GVHS45U7');
+
+    process.env.CI && require('fs').writeFileSync(lockFile, '1');
+  });
+
+  it('opens the wallet when a push notification is tapped', async () => {
+    const lockFile = '/tmp/travislock.' + hashIt('t26');
+    if (process.env.CI) {
+      if (require('fs').existsSync(lockFile)) return console.warn('skipping', JSON.stringify('t26'), 'as it previously passed on Travis');
+    }
+    if (!process.env.HD_MNEMONIC_BIP84) {
+      console.error('process.env.HD_MNEMONIC_BIP84 not set, skipped');
+      return;
+    }
+    // Detox taps notifications only on iOS
+    if (device.getPlatform() !== 'ios') return;
+
+    await device.launchApp({ newInstance: true });
+    await waitForText('Imported HD SegWit (BIP84 Bech32 Native)');
+    await element(by.text('Imported HD SegWit (BIP84 Bech32 Native)')).tap();
+    await waitForId('ReceiveButton');
+    await element(by.id('ReceiveButton')).tap();
+    await waitForId('AddressValue');
+    const address = (await extractTextFromElementById('AddressValue')).replace(/\s/g, ''); // the text has whitespace in it
+    // a push with the same txid is dropped as a duplicate
+    const push = txid => ({ trigger: { type: 'push' }, title: 'title', body: 'body', payload: { data: { type: 2, address, txid } } });
+
+    // cold: the tap launches the app
+    await device.launchApp({ newInstance: true, userNotification: push('a'.repeat(64)) });
+    await waitForId('ReceiveButton');
+
+    // warm: the tap brings the app back from background
+    await goBack();
+    await waitForId('WalletsList');
+    // Detox answers only when the app is idle, in background on CI it never is
+    await device.disableSynchronization();
+    await device.sendToHome();
+    // launchApp({ userNotification }) never delivers to a scene app
+    await device.sendUserNotification(push('b'.repeat(64)));
+    await device.launchApp({ newInstance: false });
+    await device.enableSynchronization();
+    await waitForId('ReceiveButton');
 
     process.env.CI && require('fs').writeFileSync(lockFile, '1');
   });

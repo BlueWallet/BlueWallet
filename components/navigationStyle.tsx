@@ -3,8 +3,14 @@ import type { ParamListBase, RouteProp } from '@react-navigation/native';
 import React from 'react';
 import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 
+import { isDesktop, isHandset, isIOS26OrHigher } from '../blue_modules/environment';
 import loc from '../loc';
+import type { DetailViewStackParamList } from '../navigation/DetailViewStackParamList';
 import { Theme } from './themes';
+
+// The root scanner can be presented over a sheet. Catalyst rehosts a fullScreenModal into its own window,
+// then crashes on menu validation ("rehostedVC should be in a UIWindow"); a plain modal is fine.
+export const scannerPresentation: NativeStackNavigationOptions['presentation'] = isDesktop ? 'modal' : 'fullScreenModal';
 
 const styles = StyleSheet.create({
   button: {
@@ -19,7 +25,9 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    marginLeft: 22,
+  },
+  buttonFormSheetLeft: {
+    marginLeft: 16,
   },
 });
 
@@ -40,38 +48,10 @@ export type OptionsFormatter<P extends ParamListBase = ParamListBase, R extends 
   deps: ScreenDeps<P, R> & { theme: Theme },
 ) => NativeStackNavigationOptions;
 
-type RouteParamHeaderOptions = {
-  headerLeft?: boolean;
-  headerRight?: boolean;
-  headerBackVisible?: boolean;
-  statusBarStyle?: boolean;
-};
-
 /** what Stack.Screen options={} takes; React Navigation types navigation as optional there */
 export type NavigationOptionsGetter<P extends ParamListBase = ParamListBase, R extends keyof P = keyof P> = (
   theme: Theme,
 ) => (deps: { navigation: NativeStackNavigationProp<P, R> | undefined; route: RouteProp<P, R> }) => NativeStackNavigationOptions;
-
-/** params a screen may receive to override its header; see RouteParamHeaderOptions */
-type HeaderParams = Pick<
-  NativeStackNavigationOptions,
-  'headerLeft' | 'headerRight' | 'headerBackVisible' | 'statusBarStyle' | 'presentation'
->;
-
-const withRouteParamHeaderOptions =
-  <P extends ParamListBase = ParamListBase, R extends keyof P = keyof P>(config: RouteParamHeaderOptions): OptionsFormatter<P, R> =>
-  (options, { route }) => {
-    const routeParams: HeaderParams = route?.params ?? {};
-    return {
-      ...options,
-      ...(config.headerLeft && routeParams.headerLeft !== undefined ? { headerLeft: routeParams.headerLeft } : {}),
-      ...(config.headerRight && routeParams.headerRight !== undefined ? { headerRight: routeParams.headerRight } : {}),
-      ...(config.headerBackVisible && routeParams.headerBackVisible !== undefined
-        ? { headerBackVisible: routeParams.headerBackVisible }
-        : {}),
-      ...(config.statusBarStyle && routeParams.statusBarStyle !== undefined ? { statusBarStyle: routeParams.statusBarStyle } : {}),
-    };
-  };
 
 const getCloseButtonPosition = (
   closeButtonPosition: CloseButtonPosition | undefined,
@@ -118,9 +98,10 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
     ({ navigation, route }) => {
       if (!navigation) return opts; // static navigation config only; never the case with our navigators
       const isFirstRouteInStack = navigation.getState().index === 0;
-      const params: HeaderParams | undefined = route.params;
-      const isModal = params?.presentation === 'modal' || params?.presentation === 'transparentModal';
-      const isFormSheet = params?.presentation === 'formSheet';
+      const params: Pick<NativeStackNavigationOptions, 'presentation'> | undefined = route.params;
+      const presentation = params?.presentation ?? opts.presentation;
+      const isModal = presentation === 'modal' || presentation === 'transparentModal';
+      const isFormSheet = presentation === 'formSheet';
 
       const closeButton =
         closeButtonIfFirstInStack && isFirstRouteInStack
@@ -142,7 +123,15 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={loc._.close}
-          style={isFormSheet ? [styles.buttonFormSheet, { backgroundColor: theme.colors.lightButton }] : styles.button}
+          style={
+            isFormSheet
+              ? [
+                  styles.buttonFormSheet,
+                  closeButton === CloseButtonPosition.Left && styles.buttonFormSheetLeft,
+                  { backgroundColor: theme.colors.lightButton },
+                ]
+              : styles.button
+          }
           onPress={handleClose}
           testID="NavigationCloseButton"
         >
@@ -161,12 +150,22 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
         },
       ];
 
+      // headerLeft/headerRight: iOS 17, iOS 18, Android, iPad, and Mac.
+      // unstable_header*Items is the liquid-glass button, and only an iOS 26 phone draws it. Setting it on iPad or Mac breaks the header.
+      const useIOS26HeaderItems = isIOS26OrHigher && isHandset;
+
       if (closeButton === CloseButtonPosition.Right) {
-        headerRight = renderCloseButtonElement;
-        unstable_headerRightItems = buildUnstableCloseButtonItems;
+        if (useIOS26HeaderItems) {
+          unstable_headerRightItems = buildUnstableCloseButtonItems;
+        } else {
+          headerRight = renderCloseButtonElement;
+        }
       } else if (closeButton === CloseButtonPosition.Left) {
-        headerLeft = renderCloseButtonElement;
-        unstable_headerLeftItems = buildUnstableCloseButtonItems;
+        if (useIOS26HeaderItems) {
+          unstable_headerLeftItems = buildUnstableCloseButtonItems;
+        } else {
+          headerLeft = renderCloseButtonElement;
+        }
       }
       const baseHeaderStyle = {
         headerShadowVisible: false,
@@ -214,5 +213,17 @@ const receiveSheetOptions = (headerTitle: string, androidDetent = 0.5) =>
     closeButtonPosition: CloseButtonPosition.Right,
   });
 
+export const viewEditMultisigCosignersOptions = (theme: Theme) =>
+  navigationStyle<DetailViewStackParamList, 'ViewEditMultisigCosigners'>({
+    title: loc.multisig.view_edit_cosigners,
+    presentation: 'modal',
+    headerShown: true,
+    gestureEnabled: false,
+    // Android already shows the system back button for this modal.
+    closeButtonPosition: Platform.OS === 'android' ? CloseButtonPosition.None : CloseButtonPosition.Right,
+    headerStyle: { backgroundColor: theme.colors.elevated },
+    contentStyle: { backgroundColor: theme.colors.elevated },
+  })(theme);
+
 export default navigationStyle;
-export { CloseButtonPosition, withRouteParamHeaderOptions, receiveSheetOptions };
+export { CloseButtonPosition, receiveSheetOptions };

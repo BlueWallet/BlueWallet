@@ -1,11 +1,10 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import React, { lazy } from 'react';
 import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 import { Action } from '../components/types';
-import navigationStyle, { CloseButtonPosition, withRouteParamHeaderOptions } from '../components/navigationStyle';
+import navigationStyle, { CloseButtonPosition } from '../components/navigationStyle';
 import { isIOS26OrHigher } from '../blue_modules/environment';
 import { useTheme } from '../components/themes';
 import { HDLegacyP2PKHWallet } from '../class/wallets/hd-legacy-p2pkh-wallet';
@@ -16,8 +15,9 @@ import loc from '../loc';
 import { Chain } from '../models/bitcoinUnits';
 import { CommonToolTipActions } from '../typings/CommonToolTipActions';
 import { withLazySuspense } from './LazyLoadingIndicator';
-import { HeaderRightRenderer, ScanQRCodeParamList } from './DetailViewStackParamList';
 import { navigationGuardRouter } from './navigationGuard';
+
+export type MultisigSettings = { m: number; n: number; format: string };
 
 export type AddWalletStackParamList = {
   AddWallet: {
@@ -26,27 +26,26 @@ export type AddWalletStackParamList = {
     words?: number;
     selectedIndex?: number;
     selectedWalletType?: Chain | 'VAULT' | 'ARK';
-    headerRight?: HeaderRightRenderer;
-    statusBarStyle?: NativeStackNavigationOptions['statusBarStyle'];
   };
   ImportWallet?: {
     label?: string;
     triggerImport?: boolean;
-    onBarScanned?: string;
+    importWasBBQR?: boolean;
     askPassphraseMenuState?: boolean;
     searchAccountsMenuState?: boolean;
     clearClipboardMenuState?: boolean;
-    headerRight?: HeaderRightRenderer;
   };
   ImportWalletDiscovery: {
     importText: string;
     askPassphrase: boolean;
     searchAccounts: boolean;
+    importWasBBQR?: boolean;
   };
   ImportSpeed: undefined;
   ImportCustomDerivationPath: {
     importText: string;
     password: string | undefined;
+    importWasBBQR?: boolean;
   };
   PleaseBackup: {
     walletID: string;
@@ -60,24 +59,19 @@ export type AddWalletStackParamList = {
   };
   WalletsAddMultisig: {
     walletLabel: string;
+    multisigSettings?: MultisigSettings;
   };
-  MultisigAdvanced: {
-    m: number;
-    n: number;
-    format: string;
-    onSave: (m: number, n: number, format: string) => void;
-    headerRight?: HeaderRightRenderer;
-  };
+  MultisigAdvanced: MultisigSettings & { returnRouteKey: string };
   WalletsAddMultisigStep2: {
     m: number;
     n: number;
     walletLabel: string;
     format: string;
-    onBarScanned?: { data: string };
-    sheetAction?: string;
+    scanResultId?: string;
+    scanWasBBQR?: boolean;
+    sheetAction?: 'importMnemonic';
     sheetImportText?: string;
     sheetAskPassphrase?: boolean;
-    headerRight?: HeaderRightRenderer;
   };
   WalletsAddMultisigVaultKeySheet: {
     keyIndex: number;
@@ -93,7 +87,6 @@ export type AddWalletStackParamList = {
     cosignerXpubFilename: string;
   };
   WalletsAddMultisigHelp: undefined;
-  ScanQRCode: ScanQRCodeParamList;
 };
 
 const Stack = createNativeStackNavigator<AddWalletStackParamList>();
@@ -113,7 +106,6 @@ const WalletsAddMultisigHelp = lazy(() => import('../screen/wallets/addMultisigH
 const WalletsAddMultisigVaultKeySheet = lazy(() => import('../screen/wallets/WalletsAddMultisigVaultKeySheet'));
 const WalletsAddMultisigProvideMnemonicsSheet = lazy(() => import('../screen/wallets/WalletsAddMultisigProvideMnemonicsSheet'));
 const WalletsAddMultisigCosignerXpubSheet = lazy(() => import('../screen/wallets/WalletsAddMultisigCosignerXpubSheet'));
-const ScanQRCode = lazy(() => import('../screen/send/ScanQRCode'));
 
 const AddComponent = withLazySuspense(WalletsAdd);
 const ImportWalletDiscoveryComponent = withLazySuspense(ImportWalletDiscovery);
@@ -130,8 +122,6 @@ const WalletsAddMultisigHelpComponent = withLazySuspense(WalletsAddMultisigHelp)
 const WalletsAddMultisigVaultKeySheetComponent = withLazySuspense(WalletsAddMultisigVaultKeySheet);
 const WalletsAddMultisigProvideMnemonicsSheetComponent = withLazySuspense(WalletsAddMultisigProvideMnemonicsSheet);
 const WalletsAddMultisigCosignerXpubSheetComponent = withLazySuspense(WalletsAddMultisigCosignerXpubSheet);
-const ScanQRCodeComponent = withLazySuspense(ScanQRCode);
-const multisigSheetAllowedDetents = Platform.OS === 'ios' ? 'fitToContents' : [0.9];
 
 const styles = StyleSheet.create({
   closeButton: {
@@ -342,51 +332,75 @@ const AddWalletStack = () => {
       <Stack.Screen
         name="WalletsAddMultisig"
         component={WalletsAddMultisigComponent}
-        options={navigationStyle({ title: '' })(theme)}
+        options={navigationStyle({
+          title: '',
+          headerStyle: { backgroundColor: theme.colors.elevated },
+          contentStyle: { backgroundColor: theme.colors.elevated },
+        })(theme)}
         initialParams={{ walletLabel: loc.multisig.default_label }}
       />
       <Stack.Screen
         name="MultisigAdvanced"
         component={MultisigAdvancedComponent}
-        options={navigationStyle(
-          {
-            title: loc.multisig.vault_advanced_customize,
-            presentation: 'formSheet',
-            sheetAllowedDetents: multisigSheetAllowedDetents,
-            sheetGrabberVisible: true,
-            headerShown: true,
-            headerTitle: loc.multisig.vault_advanced_customize,
-          },
-          withRouteParamHeaderOptions({ headerRight: true }),
-        )(theme)}
+        options={navigationStyle({
+          title: loc.multisig.vault_advanced_customize,
+          presentation: 'formSheet',
+          // Compact settings sheet — avoid the shared 0.9 Android detent used by taller multisig sheets.
+          // Content must not use flex:1 or Android fitToContents expands to full height.
+          sheetAllowedDetents: 'fitToContents',
+          sheetGrabberVisible: true,
+          // react-native-screens 4.30 still skips the toolbar on Android form sheets, same as ClipboardDetected. Title and close stay in the content.
+          headerShown: Platform.OS === 'ios',
+          headerTitle: loc.multisig.vault_advanced_customize,
+          headerBackVisible: false,
+          closeButtonPosition: CloseButtonPosition.Right,
+          headerStyle: { backgroundColor: theme.colors.elevated },
+          contentStyle: { backgroundColor: theme.colors.elevated },
+        })(theme)}
       />
       <Stack.Screen
         name="WalletsAddMultisigStep2"
         component={WalletsAddMultisigStep2Component}
-        options={navigationStyle({ title: '', gestureEnabled: false }, withRouteParamHeaderOptions({ headerRight: true }))(theme)}
+        options={navigationStyle({ title: '', gestureEnabled: false })(theme)}
       />
       <Stack.Screen
         name="WalletsAddMultisigVaultKeySheet"
         component={WalletsAddMultisigVaultKeySheetComponent}
-        options={navigationStyle({
-          presentation: 'formSheet',
-          sheetAllowedDetents: multisigSheetAllowedDetents,
-          sheetGrabberVisible: true,
-          headerShown: true,
-          headerTitle: '',
-          closeButtonPosition: CloseButtonPosition.Right,
-        })(theme)}
+        options={navigationStyle<AddWalletStackParamList, 'WalletsAddMultisigVaultKeySheet'>(
+          {
+            presentation: 'formSheet',
+            // Fixed detent so Done can pin to the bottom and the seed grid can center in the middle.
+            sheetAllowedDetents: [0.55],
+            sheetGrabberVisible: true,
+            // react-native-screens 4.30 still skips the toolbar on Android form sheets, same as ClipboardDetected. Title and close stay in the content.
+            headerShown: Platform.OS === 'ios',
+            headerBackVisible: false,
+            // Close on the right like the other creation sheets. Done stays the primary action.
+            closeButtonPosition: CloseButtonPosition.Right,
+            headerStyle: { backgroundColor: theme.colors.elevated },
+            contentStyle: { backgroundColor: theme.colors.elevated },
+          },
+          (options, { route }) => ({
+            ...options,
+            headerTitle: loc.formatString(loc.multisig.vault_key, { number: route.params?.keyIndex ?? '' }),
+          }),
+        )(theme)}
       />
       <Stack.Screen
         name="WalletsAddMultisigProvideMnemonicsSheet"
         component={WalletsAddMultisigProvideMnemonicsSheetComponent}
         options={navigationStyle({
           presentation: 'formSheet',
-          sheetAllowedDetents: multisigSheetAllowedDetents,
+          // Content must not use flex:1 or Android fitToContents expands to full height.
+          sheetAllowedDetents: 'fitToContents',
           sheetGrabberVisible: true,
-          headerShown: true,
-          headerTitle: '',
+          // react-native-screens 4.30 still skips the toolbar on Android form sheets, same as ClipboardDetected. Title and close stay in the content.
+          headerShown: Platform.OS === 'ios',
+          headerTitle: loc.wallets.import_title,
+          headerBackVisible: false,
           closeButtonPosition: CloseButtonPosition.Right,
+          headerStyle: { backgroundColor: theme.colors.elevated },
+          contentStyle: { backgroundColor: theme.colors.elevated },
         })(theme)}
       />
       <Stack.Screen
@@ -394,11 +408,16 @@ const AddWalletStack = () => {
         component={WalletsAddMultisigCosignerXpubSheetComponent}
         options={navigationStyle({
           presentation: 'formSheet',
-          sheetAllowedDetents: multisigSheetAllowedDetents,
+          // Content must not use flex:1 or Android fitToContents expands to full height.
+          sheetAllowedDetents: 'fitToContents',
           sheetGrabberVisible: true,
-          headerShown: true,
+          // react-native-screens 4.30 still skips the toolbar on Android form sheets, same as ClipboardDetected. Close stays in the content.
+          headerShown: Platform.OS === 'ios',
           headerTitle: '',
+          headerBackVisible: false,
           closeButtonPosition: CloseButtonPosition.Right,
+          headerStyle: { backgroundColor: theme.colors.elevated },
+          contentStyle: { backgroundColor: theme.colors.elevated },
         })(theme)}
       />
       <Stack.Screen
@@ -413,16 +432,6 @@ const AddWalletStack = () => {
           headerTintColor: '#FFFFFF',
           headerBackTitle: undefined,
           statusBarStyle: 'light',
-          headerShadowVisible: false,
-        })(theme)}
-      />
-      <Stack.Screen
-        name="ScanQRCode"
-        component={ScanQRCodeComponent}
-        options={navigationStyle({
-          headerShown: false,
-          statusBarHidden: true,
-          presentation: 'fullScreenModal',
           headerShadowVisible: false,
         })(theme)}
       />

@@ -1,4 +1,5 @@
 import { bech32 } from 'bech32';
+import { BIP32Interface } from 'bip32';
 import bolt11 from 'bolt11';
 import { sha256 } from '@noble/hashes/sha256';
 import { hmac } from '@noble/hashes/hmac';
@@ -41,18 +42,28 @@ interface LnurlPayServiceBolt11Payload {
   commentAllowed: number;
 }
 
-interface DecodedInvoice {
-  destination: string;
-  num_satoshis: string;
-  num_millisatoshis: string;
-  timestamp: string;
-  fallback_addr: string;
-  route_hints: unknown[];
-  payment_hash?: string;
-  description_hash?: string;
-  cltv_expiry?: string;
-  expiry?: string;
-  description?: string;
+export type LnurlAuthAction = 'register' | 'login' | 'link' | 'auth';
+
+const LNURL_AUTH_ACTIONS: readonly LnurlAuthAction[] = ['register', 'login', 'link', 'auth'];
+
+export interface LnurlAuthParams {
+  href: string;
+  domain: string;
+  k1: string;
+  action: LnurlAuthAction;
+}
+
+/**
+ * `{"status": "ERROR", "reason": "..."}` reply from LNURL service. `reason` is text from the service, so it can be shown to the user
+ */
+export class LnurlServerError extends Error {
+  reason: string;
+
+  constructor(reason: string) {
+    super('Reply from server: ' + reason);
+    this.name = 'LnurlServerError';
+    this.reason = reason;
+  }
 }
 
 type LnurlStorage = {
@@ -125,55 +136,18 @@ export default class Lnurl {
   async fetchGet<T = unknown>(url: string): Promise<T> {
     const resp = await fetch(url, { method: 'GET' });
     if (resp.status >= 300) {
+      // some services send the error reason with an HTTP error status
+      const errorReply = await resp.json().catch(() => undefined);
+      if (typeof errorReply?.reason === 'string') {
+        throw new LnurlServerError(errorReply.reason);
+      }
       throw new Error('Bad response from server');
     }
     const reply = await resp.json();
     if (reply.status === 'ERROR') {
-      throw new Error('Reply from server: ' + reply.reason);
+      throw new LnurlServerError(String(reply.reason ?? ''));
     }
     return reply;
-  }
-
-  decodeInvoice(invoice: string): DecodedInvoice {
-    const { payeeNodeKey, tags, satoshis, millisatoshis, timestamp } = bolt11.decode(invoice);
-
-    const decoded: DecodedInvoice = {
-      destination: payeeNodeKey ?? '',
-      num_satoshis: satoshis ? satoshis.toString() : '0',
-      num_millisatoshis: millisatoshis ? millisatoshis.toString() : '0',
-      timestamp: timestamp?.toString() ?? '',
-      fallback_addr: '',
-      route_hints: [],
-    };
-
-    for (let i = 0; i < tags.length; i++) {
-      const { tagName, data } = tags[i];
-      switch (tagName) {
-        case 'payment_hash':
-          decoded.payment_hash ||= String(data);
-          break;
-        case 'purpose_commit_hash':
-          decoded.description_hash = String(data);
-          break;
-        case 'min_final_cltv_expiry':
-          decoded.cltv_expiry = data.toString();
-          break;
-        case 'expire_time':
-          decoded.expiry = data.toString();
-          break;
-        case 'description':
-          decoded.description = String(data);
-          break;
-      }
-    }
-
-    if (!decoded.expiry) decoded.expiry = '3600'; // default
-
-    if (parseInt(decoded.num_satoshis, 10) === 0 && parseInt(decoded.num_millisatoshis, 10) > 0) {
-      decoded.num_satoshis = (parseInt(decoded.num_millisatoshis, 10) / 1000).toString();
-    }
-
-    return decoded;
   }
 
   async requestBolt11FromLnurlPayService(amountSat: number, comment: string = ''): Promise<LnurlPayServiceBolt11Payload> {
@@ -199,13 +173,14 @@ export default class Lnurl {
     this._lnurlPayServiceBolt11Payload = await this.fetchGet<LnurlPayServiceBolt11Payload>(urlToFetch);
 
     // check pr description_hash, amount etc:
-    const decoded = this.decodeInvoice(this._lnurlPayServiceBolt11Payload.pr);
+    const { tags, satoshis, millisatoshis } = bolt11.decode(this._lnurlPayServiceBolt11Payload.pr);
     const metadataHash = uint8ArrayToHex(sha256(this._lnurlPayServicePayload.metadata));
-    if (metadataHash !== decoded.description_hash) {
+    if (metadataHash !== tags.find(tag => tag.tagName === 'purpose_commit_hash')?.data) {
       console.log(`Invoice description_hash doesn't match metadata.`);
     }
-    if (parseInt(decoded.num_satoshis, 10) !== Math.round(amountSat)) {
-      throw new Error(`Invoice doesn't match specified amount, got ${decoded.num_satoshis}, expected ${Math.round(amountSat)}`);
+    const invoiceSat = satoshis || Math.floor(Number(millisatoshis ?? 0) / 1000);
+    if (invoiceSat !== Math.round(amountSat)) {
+      throw new Error(`Invoice doesn't match specified amount, got ${invoiceSat}, expected ${Math.round(amountSat)}`);
     }
 
     return this._lnurlPayServiceBolt11Payload;
@@ -245,13 +220,15 @@ export default class Lnurl {
     const min = Math.ceil((data.minSendable ?? 0) / 1000);
     const max = Math.floor((data.maxSendable ?? 0) / 1000);
 
+    const domain = data.callback.match(/^(https|http):\/\/([^/]+)\//)?.[2];
+    if (!domain) throw new Error('Invalid lnurl-pay callback: ' + data.callback);
+
     this._lnurlPayServicePayload = {
       callback: data.callback,
       fixed: min === max,
       min,
       max,
-      // @ts-ignore idk
-      domain: data.callback.match(/^(https|http):\/\/([^/]+)\//)[2],
+      domain,
       metadata: data.metadata,
       description,
       image,
@@ -373,29 +350,101 @@ export default class Lnurl {
     return this.getMin();
   }
 
-  async authenticate(secret: string): Promise<void> {
-    if (!this._lnurl) throw new Error('this._lnurl is not set');
+  /**
+   * @see https://github.com/lnurl/luds/blob/luds/04.md
+   */
+  static isLnurlAuth(text: string): boolean {
+    if (!Lnurl.isLnurl(text)) return false;
+    try {
+      return parse(Lnurl.getUrlFromLnurl(text) || '', true).query.tag === Lnurl.TAG_LOGIN_REQUEST;
+    } catch (_) {
+      return false;
+    }
+  }
 
-    const url = parse(Lnurl.getUrlFromLnurl(this._lnurl) || '', true);
+  /**
+   * Validates LNURL-auth request (LUD-04) and extracts everything needed to sign it
+   */
+  static parseAuthUrl(lnurl: string): LnurlAuthParams {
+    const url = parse(Lnurl.getUrlFromLnurl(lnurl) || '', true);
+    const { tag, k1, action = 'auth' } = url.query;
 
-    if (!url.hostname) {
+    if (tag !== Lnurl.TAG_LOGIN_REQUEST) {
+      throw new Error('lnurl-auth expected, found tag ' + tag);
+    }
+
+    // LUD-05: FQDN with last full-stop omitted
+    const domain = (url.hostname || '').replace(/\.$/, '');
+    if (!domain) {
       throw new Error('Invalid URL: hostname is null');
     }
 
-    const privateKey = hmac(sha256, secret, url.hostname);
-    const publicKey = ecc.pointFromScalar(privateKey);
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && domain.endsWith('.onion'))) {
+      throw new Error('Invalid URL: must be https or onion');
+    }
+
+    if (typeof k1 !== 'string' || !/^[0-9a-f]{64}$/i.test(k1)) {
+      throw new Error('Invalid k1');
+    }
+
+    // unknown actions (e.g. "signup") are not rejected: the signature is the same, only the prompt differs, so show the login prompt like Valet
+    const normalizedAction = typeof action === 'string' ? action.toLowerCase() : '';
+    const authAction = LNURL_AUTH_ACTIONS.includes(normalizedAction as LnurlAuthAction) ? (normalizedAction as LnurlAuthAction) : 'login';
+
+    return { href: url.href, domain, k1, action: authAction };
+  }
+
+  /**
+   * Linking key derivation used by LNDHub wallets before LUD-05 support. Kept so existing
+   * accounts on services stay accessible.
+   */
+  static legacyLinkingKey(secret: string, domain: string): Uint8Array {
+    return hmac(sha256, secret, domain);
+  }
+
+  /**
+   * @see https://github.com/lnurl/luds/blob/luds/05.md
+   */
+  static lud05PathSuffix(hashingKey: Uint8Array, domain: string): number[] {
+    const material = hmac(sha256, hashingKey, domain);
+    const view = new DataView(material.buffer, material.byteOffset, 16);
+    return [0, 4, 8, 12].map(offset => view.getUint32(offset, false));
+  }
+
+  /**
+   * Indexes of 2^31 and above are derived as hardened, same as other LUD-05 implementations,
+   * so they must not be masked.
+   *
+   * @see https://github.com/lnurl/luds/blob/luds/05.md
+   */
+  static lud05LinkingKey(root: BIP32Interface, domain: string): Uint8Array {
+    const hashingKey = root.derivePath("m/138'/0").privateKey;
+    if (!hashingKey) {
+      throw new Error('LNURL-auth requires a private key');
+    }
+
+    const node = Lnurl.lud05PathSuffix(hashingKey, domain).reduce((parent, index) => parent.derive(index), root.derivePath("m/138'"));
+    if (!node.privateKey) {
+      throw new Error('LNURL-auth requires a private key');
+    }
+
+    return node.privateKey;
+  }
+
+  async authenticate(linkingKey: Uint8Array): Promise<void> {
+    if (!this._lnurl) throw new Error('this._lnurl is not set');
+
+    const { href, k1 } = Lnurl.parseAuthUrl(this._lnurl);
+
+    const publicKey = ecc.pointFromScalar(linkingKey);
     if (!publicKey) {
       throw new Error('Failed to generate public key');
     }
-    const signature = ecc.signDER(hexToUint8Array(url.query.k1 as string), privateKey);
+    const signature = ecc.signDER(hexToUint8Array(k1), linkingKey);
 
-    const reply = await this.fetchGet<{ status: string; reason?: string }>(
-      `${url.href}&sig=${uint8ArrayToHex(signature)}&key=${uint8ArrayToHex(publicKey)}`,
-    );
-    if (reply.status === 'OK') {
-      // Authentication successful
-    } else {
-      throw reply.reason;
+    const reply = await this.fetchGet<{ status: string }>(`${href}&sig=${uint8ArrayToHex(signature)}&key=${uint8ArrayToHex(publicKey)}`);
+    if (reply?.status !== 'OK') {
+      throw new Error('Unexpected reply from server');
     }
   }
 

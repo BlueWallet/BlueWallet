@@ -115,6 +115,8 @@ ships New-Architecture-safe token delivery.
 - `icon` is read only when the key is present (`action.hasKey("icon")`).
   Defensive only: `getString` already returns null for a missing key and
   `getResourceWithName` tolerates null.
+- on long press, `NativeGestureUtil.notifyNativeGestureStarted()` is called
+  right before `showContextMenu()`, so React Native cancels the JS touch.
 
 **Why:** the floating `ContextMenu` does not draw checkable/`selected`
 items, so toggle entries (e.g. the passphrase switch in the Add Wallet
@@ -122,6 +124,10 @@ header menu) showed no state on Android. `components/TooltipMenu.tsx`
 resolves the pressed action by `indexPath` (two actions may share the same
 title); it already falls back to `[index]` when `indexPath` is missing, so
 always sending it only makes Android consistent with iOS and submenus.
+Without the gesture notification a `Pressable` wrapping the menu (`ToolTipMenu`
+with `onPress`) still got the release and fired `onPress` after the menu
+opened, e.g. long press on an address row opened the menu and the Receive
+screen (PR https://github.com/BlueWallet/BlueWallet/pull/9110).
 
 **Upstream:** no issue filed yet. The dependency is installed from the
 BlueWallet fork (`github:BlueWallet/react-native-context-menu-view`, see
@@ -170,3 +176,16 @@ from e2e tests.
 Added in BlueWallet PR https://github.com/BlueWallet/BlueWallet/pull/8508.
 When bumping `react-native-screens`, rename this patch to the new version
 and re-confirm the hunks still apply (`npx patch-package`).
+
+---
+
+## `react-native-prompt-android+1.0.0.patch`
+
+Adds an iOS and Mac Catalyst native module that presents a UIKit prompt from
+the active view controller instead of React Native's separate alert window,
+so prompts can appear over native-stack modals. It uses UIKit transition-coordinator callbacks before presenting, observes
+dismissal through a standard view-controller container, and reports presentation
+failures to the prompt helper. Concurrent prompt requests are presented in order. Android retains the package's
+existing path. The module is autolinked through its podspec; run `pod install`
+after applying the patch. Recheck iOS and Catalyst modal presentation, secure
+input and cancellation when upgrading React Native or the prompt package.

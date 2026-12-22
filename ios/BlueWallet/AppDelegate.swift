@@ -4,15 +4,59 @@ import React_RCTAppDelegate
 import ReactAppDependencyProvider
 import UserNotifications
 import Bugsnag
+#if CATALYST_E2E
+import Security
+#endif
 
+#if targetEnvironment(macCatalyst)
+private let sharedImageNotificationCallback: CFNotificationCallback = { _, observer, _, _, _ in
+    guard let observer else { return }
+    let appDelegate = Unmanaged<AppDelegate>.fromOpaque(observer).takeUnretainedValue()
+    DispatchQueue.main.async {
+        appDelegate.handlePendingSharedImageNotification()
+    }
+}
+#endif
 
 @main
 class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
 
+    #if targetEnvironment(macCatalyst)
+    private static let sharedImageNotificationName = SharedImageStore.notificationName
+    #endif
     private var userDefaultsGroup: UserDefaults?
     var sceneLaunchOptions: [UIApplication.LaunchOptionsKey: Any]?
 
+    deinit {
+        #if targetEnvironment(macCatalyst)
+        CFNotificationCenterRemoveObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            Self.sharedImageNotificationName,
+            nil
+        )
+        #endif
+    }
+
     override func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        #if CATALYST_E2E && targetEnvironment(macCatalyst)
+        // Compiled only by tests/e2e-appium/build-catalyst.sh into the isolated test app.
+        let e2eBundleID = Bundle.main.bundleIdentifier!
+        precondition(e2eBundleID.hasSuffix(".e2e"))
+        if ProcessInfo.processInfo.arguments.contains("-e2e-reset") {
+            // This executable has only its dedicated E2E keychain access group.
+            let status = SecItemDelete([kSecClass: kSecClassGenericPassword] as CFDictionary)
+            precondition(status == errSecSuccess || status == errSecItemNotFound, "E2E keychain reset failed: \(status)")
+            let manager = FileManager.default
+            for directory in [FileManager.SearchPathDirectory.documentDirectory, .applicationSupportDirectory, .cachesDirectory] {
+                for url in manager.urls(for: directory, in: .userDomainMask) {
+                    precondition(url.path.contains("/Containers/\(e2eBundleID)/Data/"))
+                    if manager.fileExists(atPath: url.path) { try! manager.removeItem(at: url) }
+                }
+            }
+            UserDefaults.standard.removePersistentDomain(forName: e2eBundleID)
+        }
+        #endif
         var reactLaunchOptions = launchOptions
         if let shortcutItem = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem,
            let url = appLinkURL(for: shortcutItem) {
@@ -20,6 +64,9 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             reactLaunchOptions?.removeValue(forKey: .shortcutItem)
         }
         sceneLaunchOptions = reactLaunchOptions
+        #if targetEnvironment(macCatalyst)
+        registerSharedImageNotificationObserver()
+        #endif
         automaticallyLoadReactNativeWindow = false
         clearFilesIfNeeded()
 
@@ -59,7 +106,8 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
 
         self.moduleName = "BlueWallet"
         self.dependencyProvider = RCTAppDependencyProvider()
-        self.initialProps = [:]
+        // E2e launches pass -e2eHideSecrets: JS then draws seeds in transparent ink, failure videos are uploaded.
+        self.initialProps = ["hideSecretsOnScreen": ProcessInfo.processInfo.arguments.contains("-e2eHideSecrets")]
 
         RNNotifications.startMonitorNotifications()
         RNNotifications.addNativeDelegate(self)
@@ -220,7 +268,6 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
     private func clearFilesIfNeeded() {
         let defaults = UserDefaults.standard
         if defaults.bool(forKey: "clearFilesOnLaunch") {
-            clearDirectory(.documentDirectory)
             clearDirectory(.cachesDirectory)
             clearTempDirectory()
 
@@ -230,7 +277,7 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             DispatchQueue.main.async {
                 let alert = UIAlertController(
                     title: "Cache Cleared",
-                    message: "The document, cache, and temp directories have been cleared.",
+                    message: "The cache and temp directories have been cleared.",
                     preferredStyle: .alert
                 )
                 alert.addAction(UIAlertAction(title: "OK", style: .default, handler: nil))
@@ -343,6 +390,24 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
         return RCTLinkingManager.application(app, open: url, options: options)
     }
 
+    #if targetEnvironment(macCatalyst)
+    private func registerSharedImageNotificationObserver() {
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            Unmanaged.passUnretained(self).toOpaque(),
+            sharedImageNotificationCallback,
+            Self.sharedImageNotificationName.rawValue,
+            nil,
+            .deliverImmediately
+        )
+    }
+
+    func handlePendingSharedImageNotification() {
+        guard UIApplication.shared.applicationState == .active else { return }
+        EventEmitter.shared()?.sendSharedImagePending()
+    }
+    #endif
+
     override func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         RNNotifications.didRegisterForRemoteNotifications(withDeviceToken: deviceToken)
     }
@@ -431,6 +496,7 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
         builder.remove(menu: .preferences)
 
         let actions = MenuActionsController.shared.availableActions
+        let isShowingSendDetails = actions.contains("add_recipient") || actions.contains("send_max") || actions.contains("import_transaction")
         let commands: [(String, String, String, Selector, String?, UIKeyModifierFlags, UIMenu.Identifier)] = [
             ("addWallet", "Add Wallet", "plus.rectangle.on.folder", #selector(addWalletAction), "a", [.command, .shift], .file),
             ("importWallet", "Import Wallet", "square.and.arrow.down", #selector(importWalletAction), "i", .command, .file),
@@ -442,24 +508,97 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             ("backToWallets", "Back to Wallets", "wallet.pass", #selector(backToWalletsMenuAction), "w", [.command, .shift], .view),
             ("copyAddress", "Copy Address", "doc.on.doc", #selector(copyAddressMenuAction), "c", [.command, .shift], .edit),
             ("copyTransactionId", "Copy Transaction ID", "doc.on.doc", #selector(copyTransactionIdMenuAction), "c", [.command, .shift], .edit),
-            ("accelerateTransaction", "Speed up Transaction", "hare", #selector(accelerateTransactionMenuAction), "u", [.command, .shift], .view),
+            ("copyTransactionHex", "Copy Transaction Hex", "doc.on.doc", #selector(copyTransactionHexMenuAction), "c", [.command, .alternate, .shift], .edit),
+            ("editWalletName", "Edit Wallet Name", "pencil", #selector(walletDetailsMenuAction), "n", [.command, .alternate], .edit),
+            ("showAddresses", "Show Addresses", "list.bullet.rectangle", #selector(walletDetailsMenuAction), "a", [.command, .alternate], .view),
+            ("showXpub", "Show Extended Public Key", "key.horizontal", #selector(walletDetailsMenuAction), "x", [.command, .alternate], .view),
+            ("signVerify", "Sign/Verify Message", "signature", #selector(walletDetailsMenuAction), "v", [.command, .alternate], .view),
+            ("coin_control", "Coin Control", "switch.2", #selector(walletDetailsMenuAction), "o", [.command, .alternate], .view),
+            ("importWalletNotes", "Import Wallet Notes…", "square.and.arrow.down", #selector(walletDetailsMenuAction), "i", [.command, .alternate], .file),
+            ("exportWalletBackup", "Export Wallet Backup…", "archivebox", #selector(walletDetailsMenuAction), "e", [.command, .alternate], .file),
             ("keyboardShortcuts", "Keyboard Shortcuts…", "keyboard", #selector(keyboardShortcutsMenuAction), "/", .command, .help)
         ]
         for parent in [UIMenu.Identifier.file, .edit, .view, .help] {
             let identifier = UIMenu.Identifier("io.bluewallet.commands.\(parent.rawValue)")
             builder.remove(menu: identifier)
-            let children = commands.filter { actions.contains($0.0) && $0.6 == parent }.map { command -> UICommand in
+            let children = commands.filter {
+                actions.contains($0.0) && $0.6 == parent && !($0.0 == "coin_control" && isShowingSendDetails)
+            }.map { command -> UICommand in
                 let title = MenuActionsController.shared.title(for: command.0, fallback: command.1)
                 let image = UIImage(systemName: command.2)
                 if let input = command.4 {
-                    return UIKeyCommand(title: title, image: image, action: command.3, input: input, modifierFlags: command.5)
+                    return UIKeyCommand(title: title, image: image, action: command.3, input: input,
+                                        modifierFlags: command.5, propertyList: command.0)
                 }
-                return UICommand(title: title, image: image, action: command.3)
+                return UICommand(title: title, image: image, action: command.3, propertyList: command.0)
             }
             if !children.isEmpty {
                 builder.insertChild(UIMenu(title: "", identifier: identifier,
                                            options: .displayInline, children: children), atStartOfMenu: parent)
             }
+        }
+
+        // Keep commands that operate on the current transaction together. Each
+        // inline group gets a separator, matching the grouping conventions used
+        // throughout the macOS menu bar.
+        let transactionMenuID = UIMenu.Identifier("io.bluewallet.transaction")
+        builder.remove(menu: transactionMenuID)
+        typealias TransactionCommand = (action: String, fallback: String, input: String?, modifiers: UIKeyModifierFlags, needsMoreInput: Bool)
+        let transactionCommandGroups: [[TransactionCommand]] = [
+            [
+                ("bumpFeeRbf", "Speed Up with RBF", "u", [.command, .alternate], true),
+                ("bumpFeeCpfp", "Speed Up with CPFP", "u", [.command, .alternate, .shift], true),
+                ("accelerateTransaction", "Speed Up", "u", [.command, .shift], false),
+                ("cancelTransaction", "Cancel Transaction", "k", [.command, .alternate], true)
+            ],
+            [
+                ("openTransactionInExplorer", "View in Browser", "e", [.command, .alternate], false),
+                ("editTransactionNote", "Edit Note", "n", [.command, .alternate], true)
+            ],
+            [
+                ("toggleBlockDetails", "Block Details", "b", [.command, .alternate], false),
+                ("toggleAdvancedDetails", "Advanced", "a", [.command, .alternate], false)
+            ]
+        ]
+        let transactionGroups = transactionCommandGroups.compactMap { group -> UIMenu? in
+            let children = group.compactMap { item -> UICommand? in
+                guard actions.contains(item.action) else { return nil }
+                var title = MenuActionsController.shared.title(for: item.action, fallback: item.fallback)
+                if item.needsMoreInput && !title.hasSuffix("…") { title += "…" }
+                let command: UICommand
+                if let input = item.input {
+                    command = UIKeyCommand(title: title, action: #selector(transactionMenuAction),
+                                           input: input, modifierFlags: item.modifiers,
+                                           propertyList: item.action)
+                } else {
+                    command = UICommand(title: title, action: #selector(transactionMenuAction),
+                                        propertyList: item.action)
+                }
+                if let state = MenuActionsController.shared.actionStates[item.action] {
+                    command.attributes = state.disabled == true ? .disabled : []
+                    if let checked = state.checked {
+                        command.state = checked ? .on : .off
+                    }
+                }
+                return command
+            }
+            guard !children.isEmpty else { return nil }
+            return UIMenu(title: "", options: .displayInline, children: children)
+        }
+        if !transactionGroups.isEmpty {
+            let title = MenuActionsController.shared.title(for: "transactionMenu", fallback: "Transaction")
+            builder.insertSibling(UIMenu(title: title, identifier: transactionMenuID, children: transactionGroups), afterMenu: .view)
+        }
+
+        let shareTransactionMenuID = UIMenu.Identifier("io.bluewallet.shareTransaction")
+        builder.remove(menu: shareTransactionMenuID)
+        if actions.contains("shareTransaction") {
+            var title = MenuActionsController.shared.title(for: "shareTransaction", fallback: "Share Transaction")
+            if !title.hasSuffix("…") { title += "…" }
+            let command = UICommand(title: title, image: UIImage(systemName: "square.and.arrow.up"),
+                                    action: #selector(transactionMenuAction), propertyList: "shareTransaction")
+            builder.insertChild(UIMenu(title: "", identifier: shareTransactionMenuID,
+                                       options: .displayInline, children: [command]), atStartOfMenu: .share)
         }
 
         let sendDetailsMenuID = UIMenu.Identifier("io.bluewallet.sendDetails")
@@ -494,6 +633,36 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             builder.insertChild(UIMenu(title: MenuActionsController.shared.title(for: "send", fallback: "Send"),
                                        image: UIImage(systemName: "paperplane"), identifier: sendDetailsMenuID,
                                        children: availableSendCommands), atStartOfMenu: .file)
+        }
+
+        let historyExportActions: [(String, String, String, String, UIKeyModifierFlags)] = [
+            ("exportAccountingCsv", "Accounting CSV", "tablecells", "c", [.command, .alternate, .shift]),
+            ("exportBip329Backup", "BIP-329 JSONL", "bitcoinsign", "b", [.command, .alternate, .shift])
+        ]
+        let availableHistoryExports = historyExportActions.filter { actions.contains($0.0) }.map {
+            UIKeyCommand(title: MenuActionsController.shared.title(for: $0.0, fallback: $0.1),
+                         image: UIImage(systemName: $0.2), action: #selector(walletDetailsMenuAction),
+                         input: $0.3, modifierFlags: $0.4, propertyList: $0.0)
+        }
+        let historyExportMenuID = UIMenu.Identifier("io.bluewallet.walletDetails.historyExport")
+        builder.remove(menu: historyExportMenuID)
+        if !availableHistoryExports.isEmpty {
+            builder.insertChild(
+                UIMenu(title: MenuActionsController.shared.title(for: "exportHistory", fallback: "Export Transaction History"),
+                       image: UIImage(systemName: "square.and.arrow.up"), identifier: historyExportMenuID,
+                       children: availableHistoryExports),
+                atStartOfMenu: .file
+            )
+        }
+
+        let deleteWalletMenuID = UIMenu.Identifier("io.bluewallet.walletDetails.delete")
+        builder.remove(menu: deleteWalletMenuID)
+        if actions.contains("deleteWallet") {
+            let deleteWallet = UICommand(title: MenuActionsController.shared.title(for: "deleteWallet", fallback: "Delete Wallet"),
+                                         image: UIImage(systemName: "trash"), action: #selector(walletDetailsMenuAction),
+                                         propertyList: "deleteWallet", attributes: .destructive)
+            builder.insertChild(UIMenu(title: "", identifier: deleteWalletMenuID,
+                                       options: .displayInline, children: [deleteWallet]), atEndOfMenu: .file)
         }
 
         let recentItems: [UIMenuElement]
@@ -574,8 +743,9 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
         MenuActionsController.shared.perform("settings")
     }
 
-    @objc func accelerateTransactionMenuAction(_ command: UICommand) {
-        MenuActionsController.shared.perform("accelerateTransaction")
+    @objc func transactionMenuAction(_ command: UICommand) {
+        guard let action = command.propertyList as? String else { return }
+        MenuActionsController.shared.perform(action)
     }
 
     @objc func isItMyAddressMenuAction(_ command: UICommand) {
@@ -638,8 +808,9 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
         MenuActionsController.shared.perform("receive")
     }
 
-    @objc func walletDetailsMenuAction(_ keyCommand: UIKeyCommand) {
-        MenuActionsController.shared.perform("walletDetails")
+    @objc func walletDetailsMenuAction(_ command: UICommand) {
+        let action = command.propertyList as? String ?? "walletDetails"
+        MenuActionsController.shared.perform(action)
     }
 
     @objc func backToWalletsMenuAction(_ keyCommand: UIKeyCommand) {
@@ -652,6 +823,10 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
 
     @objc func copyTransactionIdMenuAction(_ keyCommand: UIKeyCommand) {
         MenuActionsController.shared.perform("copyTransactionId")
+    }
+
+    @objc func copyTransactionHexMenuAction(_ keyCommand: UIKeyCommand) {
+        MenuActionsController.shared.perform("copyTransactionHex")
     }
 
     @objc func keyboardShortcutsMenuAction(_ keyCommand: UIKeyCommand) {

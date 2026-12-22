@@ -1,6 +1,7 @@
 package io.bluewallet.bluewallet
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.Handler
@@ -20,6 +21,9 @@ import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.swmansion.rnscreens.fragment.restoration.RNScreensFragmentFactory
+import com.wix.reactnativenotifications.core.AppLifecycleFacadeHolder
+import com.wix.reactnativenotifications.core.NotificationIntentAdapter
+import com.wix.reactnativenotifications.core.notification.PushNotification
 
 class MainActivity : ReactActivity() {
 
@@ -48,7 +52,7 @@ class MainActivity : ReactActivity() {
             }
         }
 
-        availableActions.filter { it.group == WalletMenuAction.Group.GENERAL }.forEachIndexed { index, action ->
+        availableActions.filter { it.groupFor(availableActions) == WalletMenuAction.Group.GENERAL }.forEachIndexed { index, action ->
             addAction(menu, action, index)
         }
         val groupDetails = listOf(
@@ -56,16 +60,21 @@ class MainActivity : ReactActivity() {
             Triple(WalletMenuAction.Group.EDIT, R.id.wallet_menu_edit, R.string.wallet_menu_edit),
             Triple(WalletMenuAction.Group.VIEW, R.id.wallet_menu_view, R.string.wallet_menu_view),
             Triple(WalletMenuAction.Group.SEND, R.id.wallet_menu_send_actions, R.string.wallet_menu_send_actions),
+            Triple(WalletMenuAction.Group.EXPORT_HISTORY, R.id.wallet_menu_export_history, R.string.wallet_menu_export_history),
             Triple(WalletMenuAction.Group.TOOLS, R.id.wallet_menu_tools, R.string.wallet_menu_tools)
         )
         groupDetails.forEachIndexed { groupIndex, (group, itemId, titleId) ->
-            val groupActions = availableActions.filter { it.group == group }
+            val groupActions = availableActions.filter { it.groupFor(availableActions) == group }
             if (groupActions.isEmpty()) return@forEachIndexed
             val subMenu = menu.addSubMenu(
                 R.id.wallet_menu_group,
                 itemId,
                 WalletMenuAction.entries.size + groupIndex,
-                if (group == WalletMenuAction.Group.TOOLS) menuModule()?.titleFor("tools") ?: getString(titleId) else getString(titleId)
+                when (group) {
+                    WalletMenuAction.Group.TOOLS -> menuModule()?.titleFor("tools") ?: getString(titleId)
+                    WalletMenuAction.Group.EXPORT_HISTORY -> menuModule()?.titleFor("exportHistory") ?: getString(titleId)
+                    else -> getString(titleId)
+                }
             )
             groupActions.forEachIndexed { index, action -> addAction(subMenu, action, index) }
         }
@@ -135,7 +144,7 @@ class MainActivity : ReactActivity() {
         val actions = menuModule()?.availableActions().orEmpty()
         if (actions.isEmpty()) return
         WalletMenuAction.Group.entries.forEach { group ->
-            val shortcuts = actions.filter { it.group == group }.mapNotNull {
+            val shortcuts = actions.filter { it.groupFor(actions) == group }.mapNotNull {
                 it.keyCode?.let { keyCode -> KeyboardShortcutInfo(menuModule()?.titleFor(it.action) ?: getString(it.titleId), keyCode, it.modifiers) }
             }
             if (shortcuts.isNotEmpty()) {
@@ -145,6 +154,7 @@ class MainActivity : ReactActivity() {
                     WalletMenuAction.Group.VIEW -> getString(R.string.wallet_menu_view)
                     WalletMenuAction.Group.SEND -> getString(R.string.wallet_menu_send_actions)
                     WalletMenuAction.Group.TOOLS -> getString(R.string.wallet_menu_tools)
+                    WalletMenuAction.Group.EXPORT_HISTORY -> menuModule()?.titleFor("exportHistory") ?: getString(R.string.wallet_menu_export_history)
                     WalletMenuAction.Group.GENERAL -> getString(R.string.app_name)
                 }
                 data.add(KeyboardShortcutGroup(title, shortcuts))
@@ -166,9 +176,22 @@ class MainActivity : ReactActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // react-native-screens override
         supportFragmentManager.fragmentFactory = RNScreensFragmentFactory()
+        // restored after the process was killed or reopened from recents: the notification that once opened the task is not a new tap
+        if (savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) {
+            intent.removeExtra("google.message_id")
+            intent.removeExtra("pushNotification")
+        }
         super.onCreate(null)
         if (resources.getBoolean(R.bool.portrait_only)) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // a tap that restarts a killed process comes before React is up, keep it as the launching notification
+        if (!AppLifecycleFacadeHolder.get().isReactInitialized && NotificationIntentAdapter.canHandleIntent(intent)) {
+            PushNotification.get(applicationContext, NotificationIntentAdapter.extractPendingNotificationDataFromIntent(intent))?.onOpened()
         }
     }
 
@@ -207,5 +230,10 @@ class MainActivity : ReactActivity() {
      */
 
     override fun createReactActivityDelegate(): ReactActivityDelegate =
-        DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled)
+        object : DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled) {
+            // Detox launchArgs arrive as intent extras; e2eHideSecrets=1 makes JS draw seeds in transparent ink.
+            override fun getLaunchOptions(): Bundle = Bundle().apply {
+                putBoolean("hideSecretsOnScreen", intent.getBundleExtra("launchArgs")?.getString("e2eHideSecrets") == "1")
+            }
+        }
 }

@@ -43,6 +43,11 @@
       "matchPackageNames": ["*"],
       "groupName": "all dependencies",
       "groupSlug": "all"
+    },
+    {
+      "description": "Keep 4.4.x: our patch rewrites the podspec to use the bundled TSBackgroundFetch.xcframework for Mac Catalyst. 4.5.0 dropped that xcframework, so the patch no longer applies and postinstall fails.",
+      "matchPackageNames": ["react-native-background-fetch"],
+      "allowedVersions": "<4.5.0"
     }
   ],
   "lockFileMaintenance": {

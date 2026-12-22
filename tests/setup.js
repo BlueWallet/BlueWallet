@@ -246,6 +246,10 @@ jest.mock('react-native-fs', () => {
 });
 
 jest.mock('@react-native-documents/picker', () => ({
+  pick: jest.fn(),
+  keepLocalCopy: jest.fn(),
+  types: { allFiles: '*/*' },
+  errorCodes: { OPERATION_CANCELED: 'OPERATION_CANCELED' },
   saveDocuments: jest.fn(async ({ sourceUris }) => {
     const sourceUri = Array.isArray(sourceUris) && sourceUris.length > 0 ? sourceUris[0] : 'file:///mock/unknown';
     return [{ uri: sourceUri, name: 'mock', error: null }];
@@ -274,6 +278,7 @@ jest.mock('realm', () => {
   // Primary-key field per Realm object type. Used by create() to key the
   // in-memory store and by delete() to remove individual objects.
   const PK_FIELD = {
+    Cache: 'cache_key',
     ArkContract: 'script',
     ArkVtxo: 'pk',
     ArkUtxo: 'pk',

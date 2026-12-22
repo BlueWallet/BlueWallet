@@ -1,5 +1,7 @@
 import { CommonActions, NavigationAction, NavigationState, PartialState, Router, StackActions } from '@react-navigation/native';
 import { Chain } from '../models/bitcoinUnits';
+import { requestCameraAuthorization } from '../hooks/useScannerCameraPermission';
+import type { ScanQRCodeParamList } from './DetailViewStackParamList';
 import { getCompatibleShortcutWallets, getShortcutWalletDestination, ShortcutWalletSelectionMode } from './linking';
 
 export const navigationGuardPolicies = {
@@ -27,6 +29,11 @@ export type GuardedNavigationAction = NavigationAction & {
   navigationGuardValidated?: boolean;
 };
 
+export async function authorizeScannerNavigation(params: ScanQRCodeParamList): Promise<GuardedNavigationAction> {
+  await requestCameraAuthorization();
+  return { ...CommonActions.navigate('ScanQRCode', params), navigationGuardValidated: true };
+}
+
 type GuardWallet = {
   chain: Chain;
   getID: () => string;
@@ -37,13 +44,11 @@ type GuardWallet = {
 };
 
 export type NavigationGuardDependencies = {
-  currentRouteName?: string;
   isBiometricUseEnabled: () => Promise<boolean>;
   unlockWithBiometrics: () => Promise<boolean>;
   wallets: readonly GuardWallet[];
   saveToDisk: () => Promise<void>;
   presentWalletExportReminder: () => Promise<unknown>;
-  requestCameraAuthorization: () => Promise<unknown>;
 };
 
 export type NavigationValidationResult = {
@@ -166,8 +171,6 @@ export const validateGuardedRoute = async (
     }
   }
 
-  if (dependencies.currentRouteName === 'ScanQRCode') return { allowed: true };
-
   if ('biometrics' in policy && (await dependencies.isBiometricUseEnabled())) {
     if (!(await dependencies.unlockWithBiometrics())) return { allowed: false };
   }
@@ -182,12 +185,15 @@ export const validateGuardedRoute = async (
         wallet.setUserHasSavedExport(true);
         await dependencies.saveToDisk();
       } catch {
-        return { allowed: false, redirect: { name: 'WalletExport', params: { walletID } } };
+        // the export screen has a guard of its own (biometrics), which a redirect would otherwise skip
+        const redirect: GuardedRoute = { name: 'WalletExport', params: { walletID } };
+        const result = await validateGuardedRoute(redirect, dependencies);
+        return result.allowed ? { allowed: false, redirect } : result;
       }
     }
   }
 
-  if ('camera' in policy) await dependencies.requestCameraAuthorization();
+  if ('camera' in policy) return { allowed: false };
 
   return { allowed: true };
 };
@@ -198,10 +204,8 @@ export const findNavigatorKeyForRoute = (
 ): string | undefined => {
   if (!state) return undefined;
 
-  // The focused navigator chain wins over this navigator's own registration: a
-  // route registered both at the root (e.g. the modal ScanQRCode) and inside the
-  // focused stack must resolve to the in-stack one, so popTo/launchedBy flows
-  // return to the launching screen. Unfocused siblings are only a last resort.
+  // Prefer the focused navigator when a route is registered in multiple stacks.
+  // Unfocused siblings are only a last resort.
   const focusedRoute = state.routes[state.index ?? 0];
   const focusedKey = findNavigatorKeyForRoute(focusedRoute?.state, routeName);
   if (focusedKey) return focusedKey;
@@ -217,6 +221,9 @@ export const findNavigatorKeyForRoute = (
   return undefined;
 };
 
+// A nested navigator applies `params.params` of its parent route with an action of its own, which carries no flag.
+const validatedNestedParams = new WeakMap<object, unknown>();
+
 export const navigationGuardRouter = <State extends NavigationState, Action extends NavigationAction>(
   original: Router<State, Action>,
 ): Router<State, Action> => ({
@@ -224,8 +231,17 @@ export const navigationGuardRouter = <State extends NavigationState, Action exte
   getStateForAction(state, action, options) {
     const nextState = original.getStateForAction(state, action, options);
 
-    if (nextState !== null && getGuardedRoute(action) && !(action as GuardedNavigationAction).navigationGuardValidated) {
-      return null;
+    if (nextState !== null && getGuardedRoute(action)) {
+      const params = action.payload && 'params' in action.payload ? asParams(action.payload.params) : undefined;
+      if ((action as GuardedNavigationAction).navigationGuardValidated) {
+        for (let parent = params; typeof parent?.screen === 'string'; ) {
+          const nested = asParams(parent.params);
+          if (nested) validatedNestedParams.set(nested, parent.screen);
+          parent = nested;
+        }
+      } else if (!params || !('name' in action.payload!) || validatedNestedParams.get(params) !== action.payload.name) {
+        return null;
+      }
     }
 
     return nextState;

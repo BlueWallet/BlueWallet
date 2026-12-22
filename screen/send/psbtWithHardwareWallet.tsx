@@ -1,7 +1,8 @@
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { useNavigation, RouteProp, StackActions, useIsFocused, useRoute } from '@react-navigation/native';
 import * as bitcoin from 'bitcoinjs-lib';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as BlueElectrum from '../../blue_modules/BlueElectrum';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
@@ -13,6 +14,7 @@ import { DynamicQRCode } from '../../components/DynamicQRCode';
 import SaveFileButton from '../../components/SaveFileButton';
 import { SecondButton } from '../../components/SecondButton';
 import { useTheme } from '../../components/themes';
+import { secretInputProps, secretTextStyle } from '../../helpers/secretsOnScreen';
 import { useBiometrics, unlockWithBiometrics } from '../../hooks/useBiometrics';
 import loc from '../../loc';
 import { useStorage } from '../../hooks/context/useStorage';
@@ -24,14 +26,16 @@ import { SendDetailsStackParamList } from '../../navigation/SendDetailsStackPara
 import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
 
 const PsbtWithHardwareWallet = () => {
+  const scanQRCode = useScanQRCode();
   const { txMetadata, fetchAndSaveWalletTransactions, wallets } = useStorage();
   const { isElectrumDisabled } = useSettings();
   const { isBiometricUseCapableAndEnabled } = useBiometrics();
   const navigation = useNavigation();
   const route = useRoute<RouteProp<SendDetailsStackParamList, 'PsbtWithHardwareWallet'>>();
-  const { walletID, memo, psbt, deepLinkPSBT, launchedBy } = route.params;
+  const { walletID, memo, psbtBase64, deepLinkPSBT, launchedBy } = route.params;
   const wallet = wallets.find(w => w.getID() === walletID) as WatchOnlyWallet;
-  const routeParamsPSBT = useRef(route.params.psbt);
+  const psbt = useMemo(() => (psbtBase64 ? bitcoin.Psbt.fromBase64(psbtBase64) : undefined), [psbtBase64]);
+  const routeParamsPSBT = useRef(psbt);
   const routeParamsTXHex = route.params.txhex;
   const { colors } = useTheme();
   const [isLoading, setIsLoading] = useState(false);
@@ -87,13 +91,11 @@ const PsbtWithHardwareWallet = () => {
       try {
         const Tx = _combinePSBT(data);
         setTxHex(Tx?.toHex());
-        if (launchedBy) {
+        if (launchedBy && psbt) {
           // we must navigate back to the screen who requested psbt (instead of broadcasting it ourselves)
           // most likely for LN channel opening
-          const popToAction = StackActions.popTo(launchedBy, { psbt }, { merge: true });
+          const popToAction = StackActions.popTo(launchedBy, { psbtBase64: psbt.toBase64() }, { merge: true });
           navigation.dispatch(popToAction);
-          // ^^^ we just use `psbt` variable sinse it was finalized in the above _combinePSBT()
-          // (passed by reference)
         }
       } catch (Err) {
         console.log('error in _combinePSBT():', Err);
@@ -197,7 +199,14 @@ const PsbtWithHardwareWallet = () => {
       <View style={[styles.rootPadding, stylesHook.rootPadding]}>
         <BlueCard style={[styles.hexWrap, stylesHook.hexWrap]}>
           <BlueText style={[styles.hexLabel, stylesHook.hexLabel]}>{loc.send.create_this_is_hex}</BlueText>
-          <TextInput style={[styles.hexInput, stylesHook.hexInput]} multiline editable={false} value={txHex} />
+          {/* A signed transaction is broadcastable: e2e runs draw it in transparent ink like a seed. */}
+          <TextInput
+            style={[styles.hexInput, stylesHook.hexInput, secretTextStyle()]}
+            multiline
+            editable={false}
+            value={txHex}
+            {...secretInputProps()}
+          />
 
           <TouchableOpacity accessibilityRole="button" style={styles.hexTouch} onPress={copyHexToClipboard}>
             <Text style={[styles.hexText, stylesHook.hexText]}>{loc.send.create_copy}</Text>
@@ -230,17 +239,9 @@ const PsbtWithHardwareWallet = () => {
     file && onBarScanned({ data: file });
   };
 
-  useEffect(() => {
-    const data = route.params.onBarScanned;
-    if (data) {
-      onBarScanned({ data });
-      navigation.setParams({ onBarScanned: undefined });
-    }
-  }, [navigation, onBarScanned, route.params.onBarScanned]);
-
   const openScanner = async () => {
-    navigation.navigate('ScanQRCode', {
-      showFileImportButton: true,
+    scanQRCode({ showFileImportButton: true }).then(result => {
+      if (result.status === 'scanned') onBarScanned({ data: result.data });
     });
   };
 

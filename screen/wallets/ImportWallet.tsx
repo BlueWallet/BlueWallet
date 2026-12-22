@@ -28,8 +28,8 @@ const ImportWallet = () => {
   const navigation = useNavigation<NavigationProps>();
   const { colors } = useTheme();
   const route = useRoute<RouteProps>();
-  const label = route?.params?.label ?? '';
-  const triggerImport = route?.params?.triggerImport ?? false;
+  const label = route.params?.label ?? '';
+  const triggerImport = route.params?.triggerImport ?? false;
   const [importText, setImportText] = useState<string>(label);
   // Native caret is the source of truth. Do not bind selection={} on this Android
   // multiline field — a fully controlled cursor jumps. Chips use refs, onChangeText
@@ -39,6 +39,7 @@ const ImportWallet = () => {
     end: label.length,
   });
   const importTextRef = useRef(label);
+  const importWasBBQR = useRef(route.params?.importWasBBQR ?? false);
   const selectionRef = useRef({ start: label.length, end: label.length });
   const speedBackdoorTapCountRef = useRef(0);
   const inputRef = useRef<TextInput>(null);
@@ -72,6 +73,7 @@ const ImportWallet = () => {
   });
 
   const commitImportText = useCallback((text: string, cursor?: number) => {
+    if (text !== importTextRef.current) importWasBBQR.current = false;
     importTextRef.current = text;
     setImportText(text);
     if (cursor !== undefined) {
@@ -142,7 +144,7 @@ const ImportWallet = () => {
   );
 
   const importMnemonic = useCallback(
-    async (text: string) => {
+    async (text: string, isBBQR = false) => {
       if (clearClipboardMenuState) {
         try {
           if (await Clipboard.hasString()) {
@@ -159,6 +161,7 @@ const ImportWallet = () => {
         importText: text,
         askPassphrase: askPassphraseMenuState,
         searchAccounts: searchAccountsMenuState,
+        importWasBBQR: isBBQR,
       });
     },
 
@@ -166,30 +169,22 @@ const ImportWallet = () => {
   );
 
   const handleImport = useCallback(() => {
+    const isBBQR = importWasBBQR.current;
     const textToImport = onBlur();
     if (textToImport.trim().length === 0) {
       return;
     }
-    importMnemonic(textToImport);
+    importMnemonic(textToImport, isBBQR);
   }, [importMnemonic, onBlur]);
 
   const onBarScanned = useCallback(
-    (value: string | { data: string }) => {
-      // no objects here, only strings
-      const newValue: string = typeof value !== 'string' ? value.data + '' : value;
-      commitImportText(newValue, newValue.length);
-      setTimeout(() => importMnemonic(newValue), 500);
+    (value: string, isBBQR = false) => {
+      commitImportText(value, value.length);
+      importWasBBQR.current = isBBQR;
+      setTimeout(() => importMnemonic(value, isBBQR), 500);
     },
     [commitImportText, importMnemonic],
   );
-
-  useEffect(() => {
-    const data = route.params?.onBarScanned;
-    if (data) {
-      onBarScanned(data);
-      navigation.setParams({ onBarScanned: undefined });
-    }
-  }, [route.name, onBarScanned, route.params?.onBarScanned, navigation]);
 
   const speedBackdoorTap = () => {
     speedBackdoorTapCountRef.current += 1;

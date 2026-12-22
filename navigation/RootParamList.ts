@@ -9,7 +9,7 @@ import type { SignVerifyStackParamList } from './SignVerifyStack';
 
 /**
  * Every route of every navigator, flat. `navigate()` bubbles up to whichever navigator owns the name,
- * and screens like SelectWallet or ScanQRCode are mounted in several stacks, so a per-stack list
+ * and screens like SelectWallet are mounted in several stacks, so a per-stack list
  * cannot type the plain `useNavigation()`.
  */
 export type RootParamList = DetailViewStackParamList &

@@ -1,9 +1,8 @@
-import { useNavigation, CommonActions } from '@react-navigation/native';
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState, AppStateStatus, Linking } from 'react-native';
 import { reconcileArkBackgroundTaskResults } from '../blue_modules/arkade-background';
 import { updateExchangeRate } from '../blue_modules/currency';
-import { showFilePickerAndReadFile } from '../blue_modules/fs';
+import { readQRCodeFromImageFile, showFilePickerAndReadFile } from '../blue_modules/fs';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../blue_modules/hapticFeedback';
 import {
   clearStoredNotifications,
@@ -17,10 +16,9 @@ import { LightningArkWallet } from '../class/wallets/lightning-ark-wallet';
 import DeeplinkSchemaMatch from '../class/deeplink-schema-match';
 import loc from '../loc';
 import { Chain } from '../models/bitcoinUnits';
-import { navigationRef } from '../NavigationService';
+import { getCurrentWalletID, navigationRef } from '../NavigationService';
 import { useSettings } from './context/useSettings';
 import { useStorage } from './context/useStorage';
-import { detectQRCodeInImage } from 'react-native-camera-kit-no-google';
 import RNFS from 'react-native-fs';
 import presentAlert from '../components/Alert';
 import { setAvailableRecentWalletIDs, setHiddenRecentWalletIDs, setRecentMenuItemsEnabled } from '../components/Context/recentMenuItems';
@@ -28,12 +26,15 @@ import useWidgetCommunication from './useWidgetCommunication';
 import useHandoffListener from './useHandoffListener';
 import useMenuActions, { setNativeMenuWalletsInitialized, setNativeOpenFileHandler } from './useMenuActions';
 import useClipboardDetection from './useClipboardDetection';
+import usePendingSharedImage from './usePendingSharedImage';
 import { errorMessage } from '../helpers/errorMessage';
+import decodeURL from '../helpers/decodeURL';
+import { isSharedImageEvent, type OpenURLEvent } from '../helpers/sharedImage';
 
 /**
  * Hook that initializes all companion listeners and functionality without rendering a component
  */
-const useCompanionListeners = (skipIfNotInitialized = true) => {
+const useCompanionListeners = () => {
   const {
     wallets,
     addWallet,
@@ -46,11 +47,10 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
   } = useStorage();
   const appState = useRef<AppStateStatus>(AppState.currentState);
   const hasHandledInitialURL = useRef(false);
-  const navigation = useNavigation();
 
   // We need to call hooks unconditionally before any conditional logic
   // We'll use this check inside the effects to conditionally run logic
-  const shouldActivateListeners = !skipIfNotInitialized || walletsInitialized;
+  const shouldActivateListeners = walletsInitialized;
   const { isClipboardGetContentEnabled } = useSettings();
 
   const { onLeaveForeground, onEnterForeground } = useClipboardDetection(shouldActivateListeners && isClipboardGetContentEnabled);
@@ -79,9 +79,13 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
         }
       }, 5000);
 
-      // Process notifications
-      for (const payload of notifications2process) {
-        const wasTapped = payload.foreground === false || (payload.foreground === true && payload.userInteraction);
+      // a flow opened on top of the wallets (send, add wallet) is not left for a push
+      const rootState = navigationRef.getRootState();
+      const canNavigate = rootState?.routes[rootState.index].name === 'DrawerRoot';
+
+      // navigationRef, not useNavigation(): the wallet screens are in a stack below this hook, navigate() only bubbles up
+      for (const payload of [...notifications2process, ...deliveredNotifications]) {
+        const wasTapped = canNavigate && payload.userInteraction;
 
         console.log('processing push notification:', payload);
 
@@ -91,8 +95,8 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
         if (+payload.type === 100) {
           const arkWallet = wallets.find(w => w.getID() === payload.walletID);
           if (!arkWallet || !(arkWallet instanceof LightningArkWallet)) {
-            if (wasTapped && payload.walletID) {
-              navigation.navigate('WalletTransactions', { walletID: payload.walletID });
+            if (wasTapped && arkWallet) {
+              navigationRef.navigate('WalletTransactions', { walletID: arkWallet.getID() });
               return true;
             }
             continue;
@@ -113,9 +117,9 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
             const arkWalletID = arkWallet.getID();
             const row = arkWallet.getTransactions().find(tx => tx.txid === `swap-${payload.swapId}`);
             if (row) {
-              navigation.navigate('LNDViewInvoice', { invoice: row, walletID: arkWalletID });
+              navigationRef.navigate('LNDViewInvoice', { invoice: row, walletID: arkWalletID });
             } else {
-              navigation.navigate('WalletTransactions', { walletID: arkWalletID, walletType: arkWallet.type });
+              navigationRef.navigate('WalletTransactions', { walletID: arkWalletID, walletType: arkWallet.type });
             }
             return true;
           }
@@ -138,13 +142,13 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
           const walletID = wallet.getID();
           fetchAndSaveWalletTransactions(walletID);
           if (wasTapped) {
-            if (payload.type !== 3 || wallet.chain === Chain.OFFCHAIN) {
-              navigation.navigate('WalletTransactions', {
+            if (+payload.type !== 3 || wallet.chain === Chain.OFFCHAIN) {
+              navigationRef.navigate('WalletTransactions', {
                 walletID,
                 walletType: wallet.type,
               });
             } else {
-              navigation.navigate('ReceiveDetails', {
+              navigationRef.navigate('ReceiveDetails', {
                 walletID,
                 address: payload.address,
               });
@@ -158,155 +162,62 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
       }
 
       if (deliveredNotifications.length > 0) {
-        for (const payload of deliveredNotifications) {
-          const wasTapped = payload.foreground === false || (payload.foreground === true && payload.userInteraction);
-
-          console.log('processing push notification:', payload);
-
-          if (+payload.type === 100) {
-            const arkWallet = wallets.find(w => w.getID() === payload.walletID);
-            if (!arkWallet || !(arkWallet instanceof LightningArkWallet)) {
-              if (wasTapped) {
-                navigationRef.dispatch(
-                  CommonActions.navigate({
-                    name: 'WalletTransactions',
-                    params: { walletID: payload.walletID, walletType: arkWallet?.type },
-                  }),
-                );
-                return true;
-              }
-              continue;
-            }
-            try {
-              await arkWallet.fetchTransactions();
-              await saveToDisk();
-            } catch (e) {
-              console.warn('[useCompanionListeners] arkWallet.fetchTransactions failed:', errorMessage(e));
-            }
-
-            if (wasTapped) {
-              const arkWalletID = arkWallet.getID();
-              const row = arkWallet.getTransactions().find(tx => tx.txid === `swap-${payload.swapId}`);
-              if (row) {
-                navigationRef.dispatch(
-                  CommonActions.navigate({
-                    name: 'LNDViewInvoice',
-                    params: { invoice: row, walletID: arkWalletID },
-                  }),
-                );
-              } else {
-                navigationRef.dispatch(
-                  CommonActions.navigate({
-                    name: 'WalletTransactions',
-                    params: { walletID: arkWalletID, walletType: arkWallet.type },
-                  }),
-                );
-              }
-              return true;
-            }
-            continue;
-          }
-
-          let wallet;
-          switch (+payload.type) {
-            case 2:
-            case 3:
-              wallet = wallets.find(w => w.weOwnAddress(payload.address));
-              break;
-            case 1:
-            case 4:
-              wallet = wallets.find(w => w.weOwnTransaction(payload.txid || payload.hash));
-              break;
-          }
-
-          if (wallet) {
-            const walletID = wallet.getID();
-            fetchAndSaveWalletTransactions(walletID);
-            if (wasTapped) {
-              if (payload.type !== 3 || wallet.chain === Chain.OFFCHAIN) {
-                navigationRef.dispatch(
-                  CommonActions.navigate({
-                    name: 'WalletTransactions',
-                    params: {
-                      walletID,
-                      walletType: wallet.type,
-                    },
-                  }),
-                );
-              } else {
-                navigationRef.dispatch(
-                  CommonActions.navigate({
-                    name: 'ReceiveDetails',
-                    params: {
-                      walletID,
-                      address: payload.address,
-                    },
-                  }),
-                );
-              }
-
-              return true;
-            }
-          } else {
-            console.log('could not find wallet while processing push notification, NOP');
-          }
-        }
-      }
-
-      if (deliveredNotifications.length > 0) {
         refreshAllWalletTransactions();
       }
     } catch (error) {
       console.error('Failed to process push notifications:', error);
     }
     return false;
-  }, [shouldActivateListeners, wallets, fetchAndSaveWalletTransactions, saveToDisk, navigation, refreshAllWalletTransactions]);
+  }, [shouldActivateListeners, wallets, fetchAndSaveWalletTransactions, saveToDisk, refreshAllWalletTransactions]);
+
+  // the handler is registered once, the ref keeps it aware of wallets added later
+  const processPushNotificationsRef = useRef(processPushNotifications);
+  useEffect(() => {
+    processPushNotificationsRef.current = processPushNotifications;
+  }, [processPushNotifications]);
 
   useEffect(() => {
     if (!shouldActivateListeners) return;
 
-    initializeNotifications(processPushNotifications);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    initializeNotifications(() => processPushNotificationsRef.current());
   }, [shouldActivateListeners]);
 
   const handleOpenURL = useCallback(
-    async (event: { url: string }): Promise<void> => {
+    async (event: OpenURLEvent): Promise<void> => {
       if (!shouldActivateListeners) return;
 
       try {
         if (!event.url) return;
-        let decodedUrl: string;
-        try {
-          decodedUrl = decodeURIComponent(event.url);
-        } catch (e) {
-          console.error('Failed to decode URL, using original', e);
-          decodedUrl = event.url;
-        }
+        const decodedUrl = decodeURL(event.url);
         const fileName = decodedUrl.split('/').pop()?.toLowerCase() || '';
-        if (/\.(jpe?g|png)$/i.test(fileName)) {
-          let base64: string;
+        const isSharedImage = isSharedImageEvent(event);
+        if (isSharedImage || /\.(jpe?g|png|heic|heif|webp|gif|bmp|tiff?)$/i.test(fileName)) {
           try {
-            base64 = await RNFS.readFile(decodedUrl, 'base64');
-          } catch {
-            base64 = await RNFS.readFile(decodedUrl.replace(/^file:\/\//, ''), 'base64');
+            const qrValue = await readQRCodeFromImageFile(decodedUrl);
+            triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
+            DeeplinkSchemaMatch.navigationRouteFor({ url: qrValue }, value => navigationRef.navigate(...value), {
+              wallets,
+              addWallet,
+              saveToDisk,
+              setSharedCosigner,
+              preferredWalletID: getCurrentWalletID(),
+            });
+          } finally {
+            if (isSharedImage) {
+              try {
+                await RNFS.unlink(decodedUrl.replace(/^file:\/\//, ''));
+              } catch {
+                // The file may already have been removed by a later share or system cleanup.
+              }
+            }
           }
-          const qrValue = await detectQRCodeInImage(base64);
-          if (!qrValue) {
-            throw new Error(loc.send.qr_error_no_qrcode);
-          }
-          triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
-          DeeplinkSchemaMatch.navigationRouteFor({ url: qrValue }, value => navigationRef.navigate(...value), {
-            wallets,
-            addWallet,
-            saveToDisk,
-            setSharedCosigner,
-          });
         } else {
           DeeplinkSchemaMatch.navigationRouteFor(event, value => navigationRef.navigate(...value), {
             wallets,
             addWallet,
             saveToDisk,
             setSharedCosigner,
+            preferredWalletID: getCurrentWalletID(),
           });
         }
       } catch (err) {
@@ -317,6 +228,8 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
     },
     [wallets, addWallet, saveToDisk, setSharedCosigner, shouldActivateListeners],
   );
+
+  usePendingSharedImage(shouldActivateListeners, handleOpenURL);
 
   useEffect(() => {
     setNativeMenuWalletsInitialized(walletsInitialized);
@@ -352,11 +265,18 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
     if (!walletsInitialized) return;
     setNativeOpenFileHandler(async () => {
       const { data, uri } = await showFilePickerAndReadFile();
-      const fileUrl = uri && /\.(psbt|bwcosigner)$/i.test(uri) ? uri : data;
-      if (fileUrl) await handleOpenURL({ url: fileUrl });
+      if (!data) return;
+      // the copy of the picked file is already removed, so these two go by contents and not by path
+      if (uri && /\.psbt$/i.test(uri)) {
+        navigationRef.navigate('SendDetailsRoot', { screen: 'PsbtWithHardwareWallet', params: { deepLinkPSBT: data } });
+      } else if (uri && /\.bwcosigner$/i.test(uri)) {
+        if (DeeplinkSchemaMatch.hasNeededJsonKeysForMultiSigSharing(data)) setSharedCosigner(data);
+      } else {
+        await handleOpenURL({ url: data });
+      }
     });
     return () => setNativeOpenFileHandler(undefined);
-  }, [handleOpenURL, walletsInitialized]);
+  }, [handleOpenURL, setSharedCosigner, walletsInitialized]);
 
   const handleAppStateChange = useCallback(
     async (nextAppState: AppStateStatus) => {
@@ -407,7 +327,9 @@ const useCompanionListeners = (skipIfNotInitialized = true) => {
       hasHandledInitialURL.current = true;
       Linking.getInitialURL()
         .then(url => {
-          if (url && DeeplinkSchemaMatch.hasSchema(url)) {
+          if (!url) return;
+          const decodedUrl = decodeURL(url);
+          if (DeeplinkSchemaMatch.hasSchema(url) || /\.(?:jpe?g|png|heic|heif|webp|gif|bmp|tiff?)$/i.test(decodedUrl)) {
             return handleOpenURL({ url });
           }
         })

@@ -1,6 +1,6 @@
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import type { NavigatorScreenParams } from '@react-navigation/native';
-import { LightningTransaction, Transaction, TWallet } from '../class/wallets/types';
+import { LightningTransaction, Transaction } from '../class/wallets/types';
 import { PromptPasswordConfirmationParams } from '../screen/PromptPasswordConfirmationSheet.types';
 import { SelectWalletParams, SendDetailsParams, SendDetailsStackParamList, SuccessParams } from './SendDetailsStackParamList';
 import { ReceiveDetailsStackParamList } from './ReceiveDetailsStackParamList';
@@ -12,18 +12,7 @@ import type { LNDCreateInvoiceStackParamList, ScanLNDInvoiceStackParamList } fro
 import type { SignVerifyStackParamList } from './SignVerifyStack';
 import { ClipboardPaymentKind } from '../blue_modules/clipboardPayment';
 
-export type ScanQRCodeParamList = {
-  cameraStatusGranted?: boolean;
-  backdoorPressed?: boolean;
-  launchedBy?: string;
-  urTotal?: number;
-  urHave?: number;
-  backdoorText?: string;
-  onBarScanned?: (data: string, useBBQR: boolean) => void;
-  showFileImportButton?: boolean;
-  backdoorVisible?: boolean;
-  orientation?: 'portrait';
-};
+export type ScanQRCodeParamList = { requestId: string; showFileImportButton?: boolean };
 
 type VaultKeyData = {
   keyIndex: number;
@@ -34,34 +23,29 @@ type VaultKeyData = {
   path: string;
   cosignerXpubURv2: string;
   exportFilename: string;
-  exportString?: string;
+  exportString: string;
 };
 
-export type HeaderLeftRenderer = NonNullable<NativeStackNavigationOptions['headerLeft']>;
 export type HeaderRightRenderer = NonNullable<NativeStackNavigationOptions['headerRight']>;
 
 export type DetailViewStackParamList = {
   DrawerRoot: NavigatorScreenParams<DrawerParamList> | undefined;
   UnlockWithScreen: undefined;
   KeyboardShortcuts: undefined;
-  WalletsList: { onBarScanned?: string };
+  WalletsList: undefined;
   WalletTransactions: {
-    isLoading?: boolean;
     walletID: string;
     walletType?: string;
-    onBarScanned?: string;
     headerIsScrolled?: boolean;
     headerWalletLabel?: string;
     headerWalletBalance?: string;
+    refillWalletID?: string;
   };
   WalletDetails: { walletID: string };
   TransactionStatus: { hash: string; walletID: string; tx?: Transaction };
-  CPFP: {
-    wallet: TWallet | null;
-    txid: string;
-  };
-  RBFBumpFee: { txid: string; wallet: TWallet | null };
-  RBFCancel: { txid: string; wallet: TWallet | null };
+  CPFP: { txid: string; walletID: string };
+  RBFBumpFee: { txid: string; walletID: string };
+  RBFCancel: { txid: string; walletID: string };
   SelectWallet: SelectWalletParams;
   AppShortcut: { selectionMode: 'send' | 'receive' | 'scan' };
   LNDViewInvoice: { invoice: LightningTransaction | string; walletID: string };
@@ -75,7 +59,10 @@ export type DetailViewStackParamList = {
     justPaid: boolean;
     fromWalletID: string;
   };
-  LnurlAuth: { lnurl: string; walletID: string };
+  LnurlAuth: {
+    lnurl: string;
+    walletID?: string;
+  };
   Success: SuccessParams;
   WalletAddresses: { walletID: string };
   AddWalletRoot: NavigatorScreenParams<AddWalletStackParamList> | undefined;
@@ -93,7 +80,7 @@ export type DetailViewStackParamList = {
   About: undefined;
   // DefaultView: undefined; // Commented out - not accessible from UI
   // server: "host:port:t|s" as the setelectrumserver deeplink sends it
-  ElectrumSettings: { server?: string; onBarScanned?: string; headerRight?: HeaderRightRenderer | null } | undefined;
+  ElectrumSettings: { server?: string } | undefined;
   SettingsBlockExplorer: undefined;
   PlausibleDeniability: undefined;
   EncryptStorage: undefined;
@@ -101,7 +88,6 @@ export type DetailViewStackParamList = {
   LightningSettings:
     | {
         url?: string;
-        onBarScanned?: string;
       }
     | undefined;
   NotificationSettings: undefined;
@@ -110,9 +96,8 @@ export type DetailViewStackParamList = {
   SettingsTools: undefined;
   ViewEditMultisigCosigners: {
     walletID: string;
-    headerRight?: HeaderRightRenderer | null;
-    sheetAction?: string;
-    sheetImportText?: string;
+    sheetAction?: 'importMnemonic';
+    sheetImportResultId?: string;
     sheetAskPassphrase?: boolean;
     sheetCurrentlyEditingCosignerNum?: number;
   };

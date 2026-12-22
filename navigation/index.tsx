@@ -1,3 +1,4 @@
+import { scannerRemoved } from '../hooks/useScanQRCode';
 import { createNativeStackNavigator, NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import React, { lazy } from 'react';
 import { Platform } from 'react-native';
@@ -8,7 +9,7 @@ import { withLazySuspense } from './LazyLoadingIndicator';
 import { DetailViewStackParamList } from './DetailViewStackParamList';
 import { useStorage } from '../hooks/context/useStorage';
 import loc from '../loc';
-import navigationStyle, { CloseButtonPosition, withRouteParamHeaderOptions } from '../components/navigationStyle';
+import navigationStyle, { CloseButtonPosition, scannerPresentation, viewEditMultisigCosignersOptions } from '../components/navigationStyle';
 import { useTheme } from '../components/themes';
 import WalletXpub from '../screen/wallets/xpub';
 import WalletExport from '../screen/wallets/WalletExport';
@@ -17,6 +18,7 @@ import ViewEditMultisigProvideMnemonicsSheet from '../screen/wallets/ViewEditMul
 import ViewEditMultisigShareCosignerSheet from '../screen/wallets/ViewEditMultisigShareCosignerSheet';
 import ClipboardDetected from '../screen/ClipboardDetected';
 import { navigationGuardRouter } from './navigationGuard';
+import { ROOT_NAVIGATOR_ID } from './rootNavigatorId';
 import AppShortcut from '../screen/AppShortcut';
 import { isIOS26OrHigher } from '../blue_modules/environment';
 import { WatchOnlyWallet } from '../class/wallets/watch-only-wallet';
@@ -65,14 +67,13 @@ const LazyExportMultisigCoordinationSetupStack = withLazySuspense(ExportMultisig
 const LazyViewEditMultisigCosigners = withLazySuspense(ViewEditMultisigCosigners);
 const LazySignVerifyStackRoot = withLazySuspense(SignVerifyStackRoot);
 const LazyScanQRCodeComponent = withLazySuspense(ScanQRCode);
-const multisigSheetAllowedDetents = Platform.OS === 'ios' ? 'fitToContents' : [0.9];
 
 const MainRoot = () => {
   const { wallets, walletsInitialized } = useStorage();
   const theme = useTheme();
 
   return (
-    <DetailViewStack.Navigator UNSTABLE_router={navigationGuardRouter} screenOptions={{ headerShown: false }}>
+    <DetailViewStack.Navigator id={ROOT_NAVIGATOR_ID} UNSTABLE_router={navigationGuardRouter} screenOptions={{ headerShown: false }}>
       {!walletsInitialized ? (
         <DetailViewStack.Screen name="UnlockWithScreen" component={UnlockWith} />
       ) : (
@@ -84,7 +85,7 @@ const MainRoot = () => {
             name="KeyboardShortcuts"
             component={KeyboardShortcuts}
             options={navigationStyle({
-              title: 'Keyboard Shortcuts',
+              title: loc.menu.keyboard_shortcuts_title,
               presentation: 'modal',
               headerShown: true,
               headerBackVisible: false,
@@ -149,39 +150,47 @@ const MainRoot = () => {
           <DetailViewStack.Screen
             name="ViewEditMultisigCosigners"
             component={LazyViewEditMultisigCosigners}
-            options={navigationStyle(
-              {
-                title: loc.multisig.view_edit_cosigners,
-                presentation: 'modal',
-                headerShown: true,
-                gestureEnabled: false,
-                closeButtonPosition: CloseButtonPosition.Right,
-              },
-              withRouteParamHeaderOptions({ headerRight: true }),
-            )(theme)}
+            options={viewEditMultisigCosignersOptions(theme)}
           />
           <DetailViewStack.Screen
             name="ViewEditMultisigCosignerViewSheet"
             component={ViewEditMultisigCosignerViewSheet}
-            options={navigationStyle({
-              presentation: 'formSheet',
-              sheetAllowedDetents: multisigSheetAllowedDetents,
-              sheetGrabberVisible: true,
-              closeButtonPosition: CloseButtonPosition.Right,
-              headerShown: true,
-              headerTitle: '',
-            })(theme)}
+            options={navigationStyle<DetailViewStackParamList, 'ViewEditMultisigCosignerViewSheet'>(
+              {
+                presentation: 'formSheet',
+                // Content must not use flex:1 or Android fitToContents expands to full height.
+                sheetAllowedDetents: 'fitToContents',
+                sheetGrabberVisible: true,
+                // react-native-screens 4.30 still skips the toolbar on Android form sheets, same as ClipboardDetected. Title and close stay in the content.
+                headerShown: Platform.OS === 'ios',
+                headerBackVisible: false,
+                closeButtonPosition: CloseButtonPosition.Right,
+                headerStyle: { backgroundColor: theme.colors.elevated },
+                contentStyle: { backgroundColor: theme.colors.elevated },
+              },
+              (options, { route }) => ({
+                ...options,
+                headerTitle: loc.formatString(loc.multisig.vault_key, {
+                  number: route.params?.vaultKeyData.keyIndex ?? '',
+                }),
+              }),
+            )(theme)}
           />
           <DetailViewStack.Screen
             name="ViewEditMultisigProvideMnemonicsSheet"
             component={ViewEditMultisigProvideMnemonicsSheet}
             options={navigationStyle({
               presentation: 'formSheet',
-              sheetAllowedDetents: multisigSheetAllowedDetents,
+              // Content must not use flex:1 or Android fitToContents expands to full height.
+              sheetAllowedDetents: 'fitToContents',
               sheetGrabberVisible: true,
+              // react-native-screens 4.30 still skips the toolbar on Android form sheets, same as ClipboardDetected. Title and close stay in the content.
+              headerShown: Platform.OS === 'ios',
+              headerTitle: loc.wallets.import_title,
+              headerBackVisible: false,
               closeButtonPosition: CloseButtonPosition.Right,
-              headerShown: true,
-              headerTitle: '',
+              headerStyle: { backgroundColor: theme.colors.elevated },
+              contentStyle: { backgroundColor: theme.colors.elevated },
             })(theme)}
           />
           <DetailViewStack.Screen
@@ -189,11 +198,16 @@ const MainRoot = () => {
             component={ViewEditMultisigShareCosignerSheet}
             options={navigationStyle({
               presentation: 'formSheet',
-              sheetAllowedDetents: multisigSheetAllowedDetents,
+              // Content must not use flex:1 or Android fitToContents expands to full height.
+              sheetAllowedDetents: 'fitToContents',
               sheetGrabberVisible: true,
-              closeButtonPosition: CloseButtonPosition.Right,
-              headerShown: true,
+              // react-native-screens 4.30 still skips the toolbar on Android form sheets, same as ClipboardDetected. Close stays in the content.
+              headerShown: Platform.OS === 'ios',
               headerTitle: '',
+              headerBackVisible: false,
+              closeButtonPosition: CloseButtonPosition.Right,
+              headerStyle: { backgroundColor: theme.colors.elevated },
+              contentStyle: { backgroundColor: theme.colors.elevated },
             })(theme)}
           />
           <DetailViewStack.Screen
@@ -247,12 +261,10 @@ const MainRoot = () => {
           <DetailViewStack.Screen
             name="ScanQRCode"
             component={LazyScanQRCodeComponent}
-            options={{
-              headerShown: false,
-              statusBarHidden: true,
-              orientation: 'portrait',
-              presentation: 'fullScreenModal',
-            }}
+            listeners={({ route }) => ({
+              beforeRemove: () => scannerRemoved(route.params.requestId),
+            })}
+            options={{ headerShown: false, statusBarHidden: true, orientation: 'portrait', presentation: scannerPresentation }}
           />
         </>
       )}

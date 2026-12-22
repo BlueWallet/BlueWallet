@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import BigNumber from 'bignumber.js';
 import LottieView from 'lottie-react-native';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import BlueCard from '../../components/BlueCard';
 import Button from '../../components/Button';
 import SafeArea from '../../components/SafeArea';
@@ -55,7 +55,9 @@ const Success = () => {
 
   return (
     <SafeArea style={[styles.root, stylesHook.root]}>
-      <SuccessView amount={amount} amountUnit={amountUnit} fee={fee} invoiceDescription={invoiceDescription} />
+      <ScrollView contentContainerStyle={styles.grow} alwaysBounceVertical={false}>
+        <SuccessView amount={amount} amountUnit={amountUnit} fee={fee} invoiceDescription={invoiceDescription} centered />
+      </ScrollView>
       <View style={styles.buttonContainer}>
         <Button onPress={onDonePressed} title={loc.send.success_done} />
       </View>
@@ -78,10 +80,21 @@ interface SuccessViewParam {
   fee?: number;
   invoiceDescription?: string;
   shouldAnimate?: boolean;
+  centered?: boolean;
+  children?: React.ReactNode;
 }
 
-export const SuccessView = ({ amount, amountUnit, fee, invoiceDescription, shouldAnimate = true }: SuccessViewParam) => {
+export const SuccessView = ({
+  amount,
+  amountUnit,
+  fee,
+  invoiceDescription,
+  shouldAnimate = true,
+  centered = false,
+  children,
+}: SuccessViewParam) => {
   const { colors } = useTheme();
+  const hasAmount = Boolean(amount) || (fee ?? 0) > 0;
 
   let unit: string = '';
   switch (amountUnit) {
@@ -101,8 +114,8 @@ export const SuccessView = ({ amount, amountUnit, fee, invoiceDescription, shoul
   });
 
   return (
-    <View style={styles.root}>
-      {amount || (fee ?? 0) > 0 ? (
+    <View style={[styles.root, centered && !hasAmount && styles.centered]}>
+      {hasAmount ? (
         <BlueCard style={styles.amount}>
           <View style={styles.view}>
             {amount ? (
@@ -147,6 +160,7 @@ export const SuccessView = ({ amount, amountUnit, fee, invoiceDescription, shoul
           resizeMode="contain"
         />
       </View>
+      {children ? <View style={styles.children}>{children}</View> : null}
     </View>
   );
 };
@@ -155,6 +169,12 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     paddingTop: 19,
+  },
+  centered: {
+    justifyContent: 'center',
+  },
+  grow: {
+    flexGrow: 1,
   },
   buttonContainer: {
     paddingHorizontal: 58,
@@ -200,5 +220,9 @@ const styles = StyleSheet.create({
     height: 400,
     marginHorizontal: -175,
     marginVertical: -100,
+  },
+  children: {
+    // lottie (200px) is taller than `ready` with its margin (120 + 53), start below it so sparks do not cover the text
+    marginTop: 27,
   },
 });

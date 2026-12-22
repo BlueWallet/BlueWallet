@@ -28,7 +28,7 @@ type RouteProps = RouteProp<AddWalletStackParamList, 'ImportWalletDiscovery'>;
 type NavigationProp = NativeStackNavigationProp<AddWalletStackParamList, 'ImportWalletDiscovery'>;
 
 type WalletEntry = {
-  wallet: TWallet | THDWalletForWatchOnly;
+  wallet: TWallet;
   subtitle: string;
   id: string;
 };
@@ -37,7 +37,7 @@ const ImportWalletDiscovery: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
   const { colors } = useTheme();
   const route = useRoute<RouteProps>();
-  const { importText, askPassphrase, searchAccounts } = route.params;
+  const { importText, askPassphrase, searchAccounts, importWasBBQR } = route.params;
   const { isElectrumDisabled, isPrivacyBlurEnabled } = useSettings();
   const { enableScreenProtect, disableScreenProtect } = useScreenProtect();
   const task = useRef<TImport | null>(null);
@@ -74,13 +74,13 @@ const ImportWalletDiscovery: React.FC = () => {
   });
 
   const saveWallet = useCallback(
-    (wallet: TWallet | THDWalletForWatchOnly) => {
+    (wallet: TWallet) => {
       if (importing.current) return;
       importing.current = true;
-      addAndSaveWallet(wallet);
+      addAndSaveWallet(wallet, importWasBBQR);
       navigation.getParent()?.goBack();
     },
-    [addAndSaveWallet, navigation],
+    [addAndSaveWallet, importWasBBQR, navigation],
   );
 
   const handleSave = () => {
@@ -91,7 +91,7 @@ const ImportWalletDiscovery: React.FC = () => {
   useEffect(() => {
     const onProgress = (data: string) => setProgress(data);
 
-    const onWallet = (wallet: TWallet | THDWalletForWatchOnly) => {
+    const onWallet = (wallet: TWallet) => {
       const id = wallet.getID();
       let subtitle: string | undefined;
 
@@ -162,7 +162,7 @@ const ImportWalletDiscovery: React.FC = () => {
 
   const handleCustomDerivation = () => {
     task.current?.stop();
-    navigation.navigate('ImportCustomDerivationPath', { importText, password });
+    navigation.navigate('ImportCustomDerivationPath', { importText, password, importWasBBQR });
   };
 
   const renderItem = ({ item, index }: { item: WalletEntry; index: number }) => (
@@ -260,7 +260,7 @@ const ImportWalletDiscovery: React.FC = () => {
         )}
         <BlueSpacing10 />
         <View style={styles.buttonContainer}>
-          <Button disabled={wallets?.length === 0} title={loc.wallets.import_do_import} onPress={handleSave} />
+          <Button disabled={wallets.length === 0} title={loc.wallets.import_do_import} onPress={handleSave} />
         </View>
       </View>
     </SafeArea>

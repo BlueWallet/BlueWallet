@@ -44,7 +44,7 @@ type TItem = [type: string, typeReadable: string, STATUS | undefined];
 const ImportCustomDerivationPath: React.FC = () => {
   const navigation = useNavigation<NavigationProp>();
   const { colors } = useTheme();
-  const { importText, password } = useRoute<RouteProps>().params;
+  const { importText, password, importWasBBQR } = useRoute<RouteProps>().params;
   const { addAndSaveWallet } = useStorage();
   const watchOnlyImport = useMemo(() => {
     const fallback = { isWatchOnlyHd: false, defaultPath: "m/84'/0'/0'" };
@@ -68,7 +68,7 @@ const ImportCustomDerivationPath: React.FC = () => {
   const { isElectrumDisabled } = useSettings();
 
   const debouncedSavePath = useRef(
-    debounce(async newPath => {
+    debounce(async (newPath: string) => {
       if (!validateBip32(newPath)) {
         setWallets(ws => ({ ...ws, [newPath]: WRONG_PATH }));
         return;
@@ -164,7 +164,7 @@ const ImportCustomDerivationPath: React.FC = () => {
     if (importing.current) return;
     importing.current = true;
     if (wallets[path] === WRONG_PATH) return;
-    addAndSaveWallet(wallets[path][type]);
+    addAndSaveWallet(wallets[path][type], importWasBBQR);
     navigation.getParent()?.goBack();
   };
 

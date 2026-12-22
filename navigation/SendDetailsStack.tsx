@@ -2,7 +2,7 @@ import React, { lazy, useMemo } from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Platform } from 'react-native';
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
-import navigationStyle, { CloseButtonPosition, withRouteParamHeaderOptions } from '../components/navigationStyle';
+import navigationStyle, { CloseButtonPosition } from '../components/navigationStyle';
 import { isIOS26OrHigher } from '../blue_modules/environment';
 import { useTheme } from '../components/themes';
 import { Action } from '../components/types';
@@ -29,7 +29,6 @@ const Success = lazy(() => import('../screen/send/success'));
 const SelectWallet = lazy(() => import('../screen/wallets/SelectWallet'));
 const CoinControl = lazy(() => import('../screen/send/CoinControl'));
 const PaymentCodesList = lazy(() => import('../screen/wallets/PaymentCodesList'));
-const ScanQRCode = lazy(() => import('../screen/send/ScanQRCode'));
 
 const SendDetailsComponent = withLazySuspense(SendDetails);
 const ConfirmComponent = withLazySuspense(Confirm);
@@ -41,7 +40,6 @@ const SuccessComponent = withLazySuspense(Success);
 const SelectWalletComponent = withLazySuspense(SelectWallet);
 const CoinControlComponent = withLazySuspense(CoinControl);
 const PaymentCodesListComponent = withLazySuspense(PaymentCodesList);
-const ScanQRCodeComponent = withLazySuspense(ScanQRCode);
 
 const SendDetailsStack = () => {
   const theme = useTheme();
@@ -116,14 +114,11 @@ const SendDetailsStack = () => {
       <Stack.Screen
         name="SendDetails"
         component={SendDetailsComponent}
-        options={navigationStyle(
-          {
-            title: loc.send.header,
-            statusBarStyle: 'light',
-            closeButtonPosition: CloseButtonPosition.Left,
-          },
-          withRouteParamHeaderOptions({ headerRight: true }),
-        )(theme)}
+        options={navigationStyle({
+          title: loc.send.header,
+          statusBarStyle: 'light',
+          closeButtonPosition: CloseButtonPosition.Left,
+        })(theme)}
         initialParams={{ isEditable: true, feeUnit: BitcoinUnit.BTC, amountUnit: BitcoinUnit.BTC }} // Correctly typed now
       />
       <Stack.Screen
@@ -142,10 +137,7 @@ const SendDetailsStack = () => {
       <Stack.Screen
         name="Confirm"
         component={ConfirmComponent}
-        options={navigationStyle(
-          { title: loc.send.confirm_header, headerRight: () => DetailsButton },
-          withRouteParamHeaderOptions({ headerRight: true }),
-        )(theme)}
+        options={navigationStyle({ title: loc.send.confirm_header, headerRight: () => DetailsButton })(theme)}
       />
       <Stack.Screen
         name="PsbtWithHardwareWallet"
@@ -160,17 +152,25 @@ const SendDetailsStack = () => {
       <Stack.Screen
         name="CreateTransaction"
         component={CreateTransactionComponent}
-        options={navigationStyle({ title: loc.send.create_details }, withRouteParamHeaderOptions({ headerRight: true }))(theme)}
+        options={navigationStyle({ title: loc.send.create_details })(theme)}
       />
       <Stack.Screen
         name="PsbtMultisig"
         component={PsbtMultisigComponent}
-        options={navigationStyle({ title: loc.multisig.header })(theme)}
+        options={navigationStyle({
+          title: loc.multisig.header,
+          headerStyle: { backgroundColor: theme.colors.elevated },
+          contentStyle: { backgroundColor: theme.colors.elevated },
+        })(theme)}
       />
       <Stack.Screen
         name="PsbtMultisigQRCode"
         component={PsbtMultisigQRCodeComponent}
-        options={navigationStyle({ title: loc.multisig.header })(theme)}
+        options={navigationStyle({
+          title: loc.multisig.header,
+          headerStyle: { backgroundColor: theme.colors.elevated },
+          contentStyle: { backgroundColor: theme.colors.elevated },
+        })(theme)}
       />
       <Stack.Screen
         name="Success"
@@ -209,16 +209,6 @@ const SendDetailsStack = () => {
         name="PaymentCodeList"
         component={PaymentCodesListComponent}
         options={navigationStyle({ title: loc.bip47.contacts })(theme)}
-      />
-      <Stack.Screen
-        name="ScanQRCode"
-        component={ScanQRCodeComponent}
-        options={navigationStyle({
-          headerShown: false,
-          statusBarHidden: true,
-          presentation: 'fullScreenModal',
-          headerShadowVisible: false,
-        })(theme)}
       />
     </Stack.Navigator>
   );

@@ -7,7 +7,7 @@ import {
   NotificationCompletion,
   Notifications,
 } from 'react-native-notifications';
-import { checkNotifications, requestNotifications, RESULTS } from 'react-native-permissions';
+import { checkNotifications, PermissionStatus, requestNotifications, RESULTS } from 'react-native-permissions';
 import type { BoltzReverseSwap } from '@arkade-os/boltz-swap';
 import loc from '../loc';
 import { arkadePaymentPushUri, groundControlUri } from './constants';
@@ -20,7 +20,7 @@ const ANDROID_NOTIFICATION_CHANNEL_ID = 'channel_01';
 export const NOTIFICATIONS_NO_AND_DONT_ASK_FLAG = 'NOTIFICATIONS_NO_AND_DONT_ASK_FLAG';
 const baseURI = groundControlUri;
 let notificationSubscriptions: EmitterSubscription[] = [];
-let onProcessNotificationsHandler: undefined | (() => void | Promise<void>);
+let onProcessNotificationsHandler: undefined | (() => Promise<boolean>);
 const handledNotificationKeys = new Set<string>();
 let pendingRegistrationPromise: Promise<boolean> | null = null;
 let pendingRegistrationResolve: ((value: boolean) => void) | null = null;
@@ -103,6 +103,7 @@ const getNotificationKey = (payload: Partial<TPayload>, notification?: RNNotific
     txid: payload.txid ?? '',
     address: payload.address ?? '',
     message: payload.message ?? '',
+    tapped: !!payload.userInteraction, // a tap on a notification already received is not a duplicate
   });
 };
 
@@ -150,14 +151,16 @@ const storeIncomingNotification = async (
     }
     markNotificationHandled(notificationKey);
 
-    if (!payload.subText && !payload.message) {
+    // a notification tapped in the Android tray comes without its text
+    if (!payload.userInteraction && !payload.subText && !payload.message) {
       console.warn('Notification missing required fields:', payload);
       return;
     }
 
     await addNotification(payload);
 
-    if (payload.foreground && onProcessNotificationsHandler) {
+    // a tap with the app active has no return from background to wait for
+    if ((payload.foreground || (payload.userInteraction && AppState.currentState === 'active')) && onProcessNotificationsHandler) {
       await onProcessNotificationsHandler();
     }
   } catch (error) {
@@ -195,7 +198,7 @@ export const checkNotificationPermissionStatus = async () => {
 };
 
 // Listener to monitor notification permission status changes while app is running
-let currentPermissionStatus = 'unavailable';
+let currentPermissionStatus: PermissionStatus = 'unavailable';
 const handleAppStateChange = async (nextAppState: AppStateStatus) => {
   try {
     if (nextAppState === 'active') {
@@ -538,7 +541,6 @@ const postTokenConfig = async () => {
     });
   } catch (e) {
     console.error(e);
-    await AsyncStorage.setItem('lang', 'en');
     throw e;
   }
 };
@@ -557,7 +559,7 @@ const _setPushToken = async (token: TPushToken) => {
  *
  * @returns {Promise<boolean>} whether successfully registered for remote push notifications
  */
-const configureNotifications = async (onProcessNotifications?: () => void): Promise<boolean> => {
+const configureNotifications = async (onProcessNotifications?: () => Promise<boolean>): Promise<boolean> => {
   console.log('configureNotifications()');
   if (onProcessNotifications) {
     onProcessNotificationsHandler = onProcessNotifications;
@@ -614,14 +616,17 @@ const configureNotifications = async (onProcessNotifications?: () => void): Prom
       ];
     }
 
-    Notifications.getInitialNotification()
-      .then(async initialNotification => {
-        if (initialNotification) {
-          console.log('App was launched by a push notification:', initialNotification);
-          await storeIncomingNotification(initialNotification, { foreground: false, userInteraction: true });
-        }
-      })
-      .catch(error => console.error('Failed to retrieve initial notification:', error));
+    // the library gives it out once, so it waits for the handler that will process it
+    if (onProcessNotificationsHandler) {
+      Notifications.getInitialNotification()
+        .then(async initialNotification => {
+          if (initialNotification) {
+            console.log('App was launched by a push notification:', initialNotification);
+            await storeIncomingNotification(initialNotification, { foreground: false, userInteraction: true });
+          }
+        })
+        .catch(error => console.error('Failed to retrieve initial notification:', error));
+    }
 
     // waiting and returning actual result of remote pushes registration: success or failure
     return await waitForRemoteRegistration();
@@ -633,10 +638,10 @@ const configureNotifications = async (onProcessNotifications?: () => void): Prom
 
 export const isNotificationsCapable = hasGmsSync() || hasHmsSync() || Platform.OS !== 'android';
 
-export const getPushToken = async (): Promise<TPushToken> => {
+export const getPushToken = async (): Promise<TPushToken | null> => {
   try {
     const token = await AsyncStorage.getItem(PUSH_TOKEN);
-    return JSON.parse(String(token)) as TPushToken;
+    return JSON.parse(String(token)) as TPushToken | null;
   } catch (e) {
     console.error(e);
     AsyncStorage.removeItem(PUSH_TOKEN);
@@ -798,7 +803,7 @@ export const getStoredNotifications = async (): Promise<TPayload[]> => {
 };
 
 // on app launch (load module):
-export const initializeNotifications = async (onProcessNotifications?: () => void) => {
+export const initializeNotifications = async (onProcessNotifications?: () => Promise<boolean>) => {
   console.log('initializeNotifications: Starting initialization');
 
   try {

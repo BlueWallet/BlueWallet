@@ -3,7 +3,7 @@ import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Animated, AppState, View, Platform, Text, StyleSheet, Pressable, Image, useWindowDimensions } from 'react-native';
 import Share from 'react-native-share';
 import type { NativeStackHeaderItem, NativeStackNavigationOptions } from '@react-navigation/native-stack';
-import navigationStyle, { CloseButtonPosition, withRouteParamHeaderOptions, receiveSheetOptions } from '../components/navigationStyle';
+import navigationStyle, { CloseButtonPosition, receiveSheetOptions } from '../components/navigationStyle';
 import type { ScreenDeps } from '../components/navigationStyle';
 import { useTheme } from '../components/themes';
 import type { Theme } from '../components/themes';
@@ -67,6 +67,10 @@ import ReceiveAddressLabelSheet from '../screen/receive/ReceiveAddressLabelSheet
 import type { DetailViewStackParamList } from './DetailViewStackParamList';
 
 type HeaderRightItem = ReturnType<NonNullable<NativeStackNavigationOptions['unstable_headerRightItems']>>[number];
+
+const TransactionStatusByIdentity = ({ route }: { route: { params: { hash?: string; walletID?: string } } }) => (
+  <TransactionStatus key={`${route.params.walletID}:${route.params.hash}`} />
+);
 
 const PaymentCodesList = lazy(() => import('../screen/wallets/PaymentCodesList'));
 const PaymentCodesListComponent = withLazySuspense(PaymentCodesList);
@@ -239,7 +243,7 @@ const DetailViewStackScreensStack = () => {
   const RightBarButtons = useMemo(
     () =>
       isWideLayout ? (
-        <AddWalletButton onPress={navigateToAddWallet} />
+        <SettingsButton onPress={navigateToSettings} onManageWalletPress={navigateToManageWallets} />
       ) : (
         <>
           <AddWalletButton onPress={navigateToAddWallet} />
@@ -321,8 +325,9 @@ const DetailViewStackScreensStack = () => {
           if (isDesktop) {
             return [];
           }
-          const items: HeaderRightItem[] = [
-            {
+          const items: HeaderRightItem[] = [];
+          if (!isWideLayout) {
+            items.push({
               type: 'button',
               label: loc.wallets.add_title,
               icon: { type: 'sfSymbol', name: 'plus' },
@@ -331,18 +336,16 @@ const DetailViewStackScreensStack = () => {
               identifier: 'AddWalletButton',
               accessibilityLabel: 'AddWalletButton',
               onPress: navigateToAddWallet,
-            },
-          ];
-          if (!isWideLayout) {
-            items.push({
-              type: 'button',
-              label: loc.settings.default_title,
-              icon: { type: 'sfSymbol', name: 'ellipsis' },
-              identifier: 'SettingsButton',
-              accessibilityLabel: 'SettingsButton',
-              onPress: navigateToSettings,
             });
           }
+          items.push({
+            type: 'button',
+            label: loc.settings.default_title,
+            icon: { type: 'sfSymbol', name: 'ellipsis' },
+            identifier: 'SettingsButton',
+            accessibilityLabel: 'SettingsButton',
+            onPress: navigateToSettings,
+          });
           return items;
         },
       };
@@ -412,18 +415,19 @@ const DetailViewStackScreensStack = () => {
         />
         <DetailViewStack.Screen
           name="TransactionStatus"
-          component={TransactionStatus}
+          component={TransactionStatusByIdentity}
           initialParams={{
             hash: undefined,
             walletID: undefined,
           }}
-          options={navigationStyle({
-            headerStyle: {
-              backgroundColor: theme.colors.customHeader,
-            },
-            headerTitle: '',
-            headerBackButtonDisplayMode: 'default',
-          })(theme)}
+          options={({ route, navigation: transactionNavigation }) =>
+            navigationStyle({
+              title: loc.transactions.details_title,
+              headerStyle: {
+                backgroundColor: theme.colors.customHeader,
+              },
+            })(theme)({ route, navigation: transactionNavigation })
+          }
         />
         <DetailViewStack.Screen name="CPFP" component={CPFP} options={navigationStyle({ title: loc.transactions.cpfp_title })(theme)} />
         <DetailViewStack.Screen
@@ -529,10 +533,7 @@ const DetailViewStackScreensStack = () => {
         <DetailViewStack.Screen
           name="ElectrumSettings"
           component={ElectrumSettings}
-          options={navigationStyle(
-            getSettingsHeaderOptions(loc.settings.electrum_settings_server, theme),
-            withRouteParamHeaderOptions({ headerRight: true }),
-          )(theme)}
+          options={navigationStyle(getSettingsHeaderOptions(loc.settings.electrum_settings_server, theme))(theme)}
           initialParams={{ server: undefined }}
         />
         <DetailViewStack.Screen

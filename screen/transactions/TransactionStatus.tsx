@@ -1,3 +1,4 @@
+import Clipboard from '@react-native-clipboard/clipboard';
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -10,17 +11,14 @@ import {
   TouchableOpacity,
   useWindowDimensions,
   View,
-  StyleProp,
-  TextStyle,
 } from 'react-native';
 import { sha256 } from '@noble/hashes/sha256';
 import { useNavigation, RouteProp, useRoute } from '@react-navigation/native';
-import { NativeStackNavigationOptions, NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Icon from '../../components/Icon';
-import dayjs from 'dayjs';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import relativeTime from 'dayjs/plugin/relativeTime';
 import * as BlueElectrum from '../../blue_modules/BlueElectrum';
+import MenuActionsEmitter from '../../blue_modules/NativeMenuActionsEmitter';
 import type { ElectrumTransaction } from '../../blue_modules/BlueElectrum';
 import { satoshiToLocalCurrency } from '../../blue_modules/currency';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
@@ -47,21 +45,21 @@ import useWalletSubscribe from '../../hooks/useWalletSubscribe';
 import loc, { formatBalance, formatBalanceWithoutSuffix } from '../../loc';
 import { BitcoinUnit } from '../../models/bitcoinUnits';
 import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
+import getTransactionStatusOptions from '../../navigation/helpers/getTransactionStatusOptions';
 import { isOnChainTransaction, resolveTxDisplayState } from '../../blue_modules/transactionDisplayState';
 import { isWatchOnlySegwitBech32 } from '../../util/isWatchOnlySegwitBech32';
 import { AbstractHDElectrumWallet } from '../../class/wallets/abstract-hd-electrum-wallet';
 
-dayjs.extend(relativeTime);
-
 /** Mutates Electrum `vin` entries with `value` and `addresses` from previous outputs so fee = sum(inputs) − sum(outputs) works. */
 async function populateVinValuesFromPrevTxs(fetchedTx: ElectrumTransaction): Promise<void> {
   if (!fetchedTx?.vin?.length) return;
-  const vinTxids = fetchedTx.vin.map(vin => vin.txid).filter(tid => !!tid);
+  const vinTxids = fetchedTx.vin.map(vin => vin.txid).filter((tid): tid is string => !!tid);
   if (vinTxids.length === 0) return;
   try {
     const prevTransactions = await BlueElectrum.multiGetTransactionByTxid(vinTxids, true, 10);
     for (let i = 0; i < fetchedTx.vin.length; i++) {
       const vin = fetchedTx.vin[i];
+      if (vin.txid === undefined || vin.vout === undefined) continue;
       const prevOut = prevTransactions[vin.txid]?.vout?.[vin.vout];
       if (prevOut) {
         vin.value = prevOut.value;
@@ -81,10 +79,6 @@ enum ButtonStatus {
 
 type RouteProps = RouteProp<DetailViewStackParamList, 'TransactionStatus'>;
 type NavigationProps = NativeStackNavigationProp<DetailViewStackParamList, 'TransactionStatus'>;
-
-type TransactionStatusHeaderOptions = NativeStackNavigationOptions & {
-  headerTitleContainerStyle?: { flex: number; maxWidth: number };
-};
 
 enum ActionType {
   SetCPFPPossible,
@@ -128,14 +122,14 @@ type Action =
       type: ActionType.SetCPFPPossible | ActionType.SetRBFBumpFeePossible | ActionType.SetRBFCancelPossible | ActionType.SetAllButtonStatus;
       payload: ButtonStatus;
     }
-  | { type: ActionType.SetTransaction; payload: Transaction | undefined }
+  | { type: ActionType.SetTransaction; payload: Transaction }
   | {
       type: ActionType.SetLoading | ActionType.SetLoadingError;
       payload: boolean;
     }
   | { type: ActionType.SetEta; payload: string }
   | { type: ActionType.SetIntervalMs; payload: number }
-  | { type: ActionType.SetWallet; payload: TWallet | null };
+  | { type: ActionType.SetWallet; payload: TWallet };
 
 const reducer = (state: State, action: Action): State => {
   switch (action.type) {
@@ -164,26 +158,10 @@ const reducer = (state: State, action: Action): State => {
   }
 };
 
-type TransactionDetailHeaderTitleProps = {
-  direction: string;
-  date: string;
-  directionStyle: StyleProp<TextStyle>;
-  dateStyle: StyleProp<TextStyle>;
-};
-
-const TransactionDetailHeaderTitle: React.FC<TransactionDetailHeaderTitleProps> = ({ direction, date, directionStyle, dateStyle }) => (
-  <View style={styles.headerTitleContainer}>
-    <BlueText style={directionStyle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-      {direction}
-    </BlueText>
-    <BlueText style={dateStyle} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}>
-      {date}
-    </BlueText>
-  </View>
-);
-
 const TransactionStatus: React.FC = () => {
-  const { hash, walletID, tx: initialTx } = useRoute<RouteProps>().params;
+  const { hash, walletID, tx: routeTx } = useRoute<RouteProps>().params;
+  // Navigation may merge a previous transaction into params when opening a new hash.
+  const initialTx = routeTx && (routeTx.hash || routeTx.txid) === hash ? routeTx : undefined;
   const [state, dispatch] = useReducer(reducer, {
     ...initialState,
     tx: initialTx,
@@ -194,6 +172,7 @@ const TransactionStatus: React.FC = () => {
   const showLoadingError = loadingError && !tx;
   const transactionId = tx?.hash || tx?.txid;
   const transactionIdCopyRef = useRef<CopyTextToClipboardHandle>(null);
+  const transactionHexCopyRef = useRef<CopyTextToClipboardHandle>(null);
   const { wallets, txMetadata, counterpartyMetadata, addressMetadata, fetchAndSaveWalletTransactions, saveToDisk } = useStorage();
   const subscribedWallet = useWalletSubscribe(walletID);
   const recentOwningWallet = wallet ?? subscribedWallet ?? wallets.find(candidate => candidate.getID() === walletID);
@@ -216,7 +195,10 @@ const TransactionStatus: React.FC = () => {
     };
   }, [hash, hideBalanceInRecentMenu, recentBalanceUnit, recentWalletLabel, transactionId, tx?.value, txMetadata, walletID]);
   const showMempoolSpeedUp =
-    Boolean(tx?.hash) && isRBFBumpFeePossible === ButtonStatus.NotPossible && isCPFPPossible === ButtonStatus.NotPossible;
+    Boolean(tx?.hash) &&
+    resolveTxDisplayState(tx) === 'pending' &&
+    isRBFBumpFeePossible === ButtonStatus.NotPossible &&
+    isCPFPPossible === ButtonStatus.NotPossible;
   const handleOpenMempoolAccelerator = useCallback(() => {
     if (!tx?.hash) return;
     Linking.openURL(`https://mempool.space/tx/${tx.hash}#accelerate&partnerCode=bluewallet`).catch(e => {
@@ -224,17 +206,10 @@ const TransactionStatus: React.FC = () => {
       presentAlert({ message: e.message });
     });
   }, [tx?.hash]);
-  useScreenMenuActions(
-    {
-      copyTransactionId: transactionId && !showLoadingError ? () => transactionIdCopyRef.current?.copy() : undefined,
-      accelerateTransaction: showMempoolSpeedUp ? handleOpenMempoolAccelerator : undefined,
-    },
-    hideFromRecentMenu ? undefined : recentTransaction,
-  );
   const { navigate, goBack, setOptions } = useNavigation<NavigationProps>();
   const { colors } = useTheme();
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const { selectedBlockExplorer } = useSettings();
+  const { selectedBlockExplorer, language } = useSettings();
   const fetchTxInterval = useRef<NodeJS.Timeout | undefined>(undefined);
 
   const scaledStyles = useMemo(() => {
@@ -250,12 +225,6 @@ const TransactionStatus: React.FC = () => {
       localCurrency: {
         lineHeight: Math.round(20 * fontScale),
         marginTop: Math.round(6 * fontScale),
-      },
-      headerTitleDirection: {
-        lineHeight: Math.round(22 * fontScale),
-      },
-      headerTitleDate: {
-        lineHeight: Math.round(18 * fontScale),
       },
       stateLabel: {
         lineHeight: Math.round(22 * fontScale),
@@ -299,6 +268,10 @@ const TransactionStatus: React.FC = () => {
 
   // Advanced section state
   const [isAdvancedExpanded, setIsAdvancedExpanded] = useState(false);
+  const toggleAdvancedDetails = useCallback(() => {
+    triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
+    setIsAdvancedExpanded(expanded => !expanded);
+  }, []);
   const [txHex, setTxHex] = useState<string | null>(null);
   const [isLoadingHex, setIsLoadingHex] = useState(false);
   const [from, setFrom] = useState<string[]>([]);
@@ -310,13 +283,11 @@ const TransactionStatus: React.FC = () => {
   const stylesHook = StyleSheet.create({
     value: { color: colors.foregroundColor },
     valueUnit: { color: colors.foregroundColor },
-    titleDate: { color: colors.alternativeTextColor },
     localCurrency: { color: colors.alternativeTextColor },
     counterpartyContainer: { backgroundColor: colors.cardSectionHeaderBackground },
     counterpartyAvatar: { backgroundColor: colors.lightButton },
     counterpartyAvatarText: { color: colors.foregroundColor },
     counterpartyName: { color: colors.foregroundColor },
-    headerTitleDirection: { color: colors.foregroundColor },
     stateLabelPending: { color: colors.transactionPendingColor },
     stateLabelSent: { color: colors.transactionSentColor },
     stateLabelReceived: { color: colors.transactionReceivedColor },
@@ -352,10 +323,34 @@ const TransactionStatus: React.FC = () => {
 
   // mirrors tx state synchronously: the watchdog timeout and the fetch catch may run before the dispatch commits
   const txRef = useRef<Transaction | undefined>(undefined);
-  const setTX = (value: Transaction | undefined) => {
+  const setTX = (value: Transaction) => {
     txRef.current = value;
     dispatch({ type: ActionType.SetTransaction, payload: value });
   };
+
+  useEffect(() => {
+    setOptions(
+      getTransactionStatusOptions({
+        route: { key: '', name: 'TransactionStatus', params: { hash, walletID, tx } },
+        screenWidth: windowWidth,
+        fontScale,
+        foregroundColor: colors.foregroundColor,
+        secondaryTextColor: colors.alternativeTextColor,
+      }),
+    );
+  }, [
+    setOptions,
+    hash,
+    walletID,
+    tx,
+    tx?.value,
+    tx?.timestamp,
+    language,
+    windowWidth,
+    fontScale,
+    colors.foregroundColor,
+    colors.alternativeTextColor,
+  ]);
 
   const setIntervalMs = (ms: number) => {
     dispatch({ type: ActionType.SetIntervalMs, payload: ms });
@@ -578,13 +573,14 @@ const TransactionStatus: React.FC = () => {
 
           // Populate vin.value for fee calculation when transaction becomes confirmed
           if (fetchedTx.vin && fetchedTx.vin.length > 0) {
-            const vinTxids = fetchedTx.vin.map(vin => vin.txid).filter(tid => !!tid);
+            const vinTxids = fetchedTx.vin.map(vin => vin.txid).filter((tid): tid is string => !!tid);
             if (vinTxids.length > 0) {
               try {
                 const prevTxs = await BlueElectrum.multiGetTransactionByTxid(vinTxids, true, 10);
                 // Populate vin.value from previous transaction outputs
                 for (let i = 0; i < fetchedTx.vin.length; i++) {
                   const vin = fetchedTx.vin[i];
+                  if (vin.txid === undefined || vin.vout === undefined) continue;
                   if (prevTxs[vin.txid]?.vout?.[vin.vout]) {
                     vin.value = prevTxs[vin.txid].vout[vin.vout].value;
                   }
@@ -754,7 +750,7 @@ const TransactionStatus: React.FC = () => {
     if (!wallet || !tx?.hash) {
       return setIsCPFPPossible(ButtonStatus.Unknown);
     }
-    if (!wallet?.allowRBF() || isWatchOnlySegwitBech32(wallet)) {
+    if (!wallet.allowRBF() || isWatchOnlySegwitBech32(wallet)) {
       return setIsCPFPPossible(ButtonStatus.NotPossible);
     }
 
@@ -771,7 +767,7 @@ const TransactionStatus: React.FC = () => {
     if (!wallet || !tx?.hash) {
       return setIsRBFBumpFeePossible(ButtonStatus.Unknown);
     }
-    if (!wallet?.allowRBF()) {
+    if (!wallet.allowRBF()) {
       return setIsRBFBumpFeePossible(ButtonStatus.NotPossible);
     }
 
@@ -797,7 +793,7 @@ const TransactionStatus: React.FC = () => {
     if (!wallet || !tx?.hash) {
       return setIsRBFCancelPossible(ButtonStatus.Unknown);
     }
-    if (!wallet?.allowRBF()) {
+    if (!wallet.allowRBF()) {
       return setIsRBFCancelPossible(ButtonStatus.NotPossible);
     }
 
@@ -832,7 +828,7 @@ const TransactionStatus: React.FC = () => {
               await saveToDisk();
               navigate(route, {
                 txid: transaction.hash,
-                wallet: w,
+                walletID: w.getID(),
               });
             },
             style: 'default',
@@ -847,7 +843,7 @@ const TransactionStatus: React.FC = () => {
     } else {
       navigate(route, {
         txid: transaction.hash,
-        wallet: w,
+        walletID: w.getID(),
       });
     }
   };
@@ -855,7 +851,7 @@ const TransactionStatus: React.FC = () => {
   const navigateToCPFP = (transaction: Transaction, w: TWallet) => {
     navigate('CPFP', {
       txid: transaction.hash,
-      wallet: w,
+      walletID: w.getID(),
     });
   };
 
@@ -907,6 +903,19 @@ const TransactionStatus: React.FC = () => {
         triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
         presentAlert({ message: e.message });
       });
+  }, [tx?.hash, selectedBlockExplorer]);
+
+  const handleShareTransaction = useCallback(() => {
+    if (!tx?.hash || !selectedBlockExplorer) return;
+    if (!MenuActionsEmitter) {
+      presentAlert({ message: loc.transactions.share_error });
+      return;
+    }
+    MenuActionsEmitter.presentShare(
+      `${selectedBlockExplorer.url}/tx/${tx.hash}`,
+      `${loc.transactions.details_copy_txid}: ${tx.hash}`,
+      loc.transactions.details_share,
+    ).catch(() => presentAlert({ message: loc.transactions.share_error }));
   }, [tx?.hash, selectedBlockExplorer]);
 
   const shortenCounterpartyName = (addr: string): string => {
@@ -1024,9 +1033,41 @@ const TransactionStatus: React.FC = () => {
     toggleBlocksExpanded();
   }, [showBlocksAccordion, toggleBlocksExpanded]);
 
-  // Get transaction direction and date
-  const transactionDirection = txValue !== null && txValue < 0 ? loc.transactions.details_sent : loc.transactions.details_received;
-  const transactionDate = tx?.timestamp ? dayjs(tx.timestamp * 1000).format('LLL') : '-';
+  useScreenMenuActions(
+    {
+      copyTransactionId: transactionId && !showLoadingError ? () => transactionIdCopyRef.current?.copy() : undefined,
+      copyTransactionHex: txHex
+        ? () => {
+            if (isAdvancedExpanded && transactionHexCopyRef.current) {
+              transactionHexCopyRef.current.copy();
+            } else {
+              Clipboard.setString(txHex);
+              presentAlert({ message: loc._.copied, hapticFeedback: HapticFeedbackTypes.Selection });
+            }
+          }
+        : undefined,
+      bumpFeeRbf:
+        isPending && tx && wallet && isRBFBumpFeePossible === ButtonStatus.Possible
+          ? () => navigateToRBF('RBFBumpFee', tx, wallet)
+          : undefined,
+      bumpFeeCpfp: isPending && tx && wallet && isCPFPPossible === ButtonStatus.Possible ? () => navigateToCPFP(tx, wallet) : undefined,
+      accelerateTransaction: showMempoolSpeedUp ? handleOpenMempoolAccelerator : undefined,
+      cancelTransaction:
+        isPending && tx && wallet && isRBFCancelPossible === ButtonStatus.Possible
+          ? () => navigateToRBF('RBFCancel', tx, wallet)
+          : undefined,
+      openTransactionInExplorer: tx?.hash && selectedBlockExplorer ? handleOpenBlockExplorer : undefined,
+      shareTransaction: tx?.hash && selectedBlockExplorer ? handleShareTransaction : undefined,
+      editTransactionNote: tx ? handleNotePress : undefined,
+      toggleBlockDetails: showBlocksAccordion ? onBlocksHeaderPress : undefined,
+      toggleAdvancedDetails: tx ? toggleAdvancedDetails : undefined,
+    },
+    hideFromRecentMenu ? undefined : recentTransaction,
+    {
+      toggleBlockDetails: { checked: isBlocksExpanded },
+      toggleAdvancedDetails: { checked: isAdvancedExpanded },
+    },
+  );
 
   // Get memo
   const memo = tx?.hash ? txMetadata?.[tx.hash]?.memo || '' : '';
@@ -1092,30 +1133,6 @@ const TransactionStatus: React.FC = () => {
       return null;
     }
   }, [paymentCode]);
-
-  // Set header title with direction and date (inline component required by React Navigation API)
-  useEffect(() => {
-    if (tx) {
-      setOptions({
-        // eslint-disable-next-line react/no-unstable-nested-components -- React Navigation setOptions expects a render function
-        headerTitle: () => (
-          <TransactionDetailHeaderTitle
-            direction={transactionDirection}
-            date={transactionDate}
-            directionStyle={[styles.headerTitleDirection, stylesHook.headerTitleDirection, scaledStyles.headerTitleDirection]}
-            dateStyle={[styles.headerTitleDate, stylesHook.titleDate, scaledStyles.headerTitleDate]}
-          />
-        ),
-        headerTitleAlign: 'left',
-        headerTitleContainerStyle: {
-          flex: 1,
-          maxWidth: Math.max(0, windowWidth - 96),
-        },
-      } as TransactionStatusHeaderOptions);
-    }
-    // stylesHook is derived from colors; omitting to avoid unnecessary effect runs
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tx, transactionDirection, transactionDate, setOptions, colors, windowWidth, scaledStyles]);
 
   if (showLoadingError) {
     return (
@@ -1438,10 +1455,7 @@ const TransactionStatus: React.FC = () => {
       <SettingsSection
         title={loc.transactions.details_advanced}
         containerStyle={styles.sectionMargins}
-        onHeaderPress={() => {
-          triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
-          setIsAdvancedExpanded(!isAdvancedExpanded);
-        }}
+        onHeaderPress={toggleAdvancedDetails}
         headerRight={
           <Icon
             name={isAdvancedExpanded ? 'chevron-up' : 'chevron-down'}
@@ -1501,6 +1515,7 @@ const TransactionStatus: React.FC = () => {
               <View style={styles.detailValueContainer}>
                 {txHex ? (
                   <CopyTextToClipboard
+                    ref={transactionHexCopyRef}
                     text={txHex}
                     displayText={loc.transactions.details_copy}
                     style={StyleSheet.flatten([styles.detailValue, stylesHook.detailValue])}
@@ -1553,22 +1568,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     paddingTop: 42,
     paddingBottom: 42,
-  },
-  headerTitleContainer: {
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-    flex: 1,
-    minWidth: 0,
-  },
-  headerTitleDirection: {
-    fontSize: 17,
-    fontWeight: '600',
-    marginBottom: 2,
-    letterSpacing: 0.15,
-  },
-  headerTitleDate: {
-    fontSize: 13,
-    lineHeight: 18,
   },
   valueCard: {
     marginTop: 0,

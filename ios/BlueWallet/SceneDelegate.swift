@@ -34,8 +34,13 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 
+    // RCTLinkingManager's app delegate entry points ignore URLs in scene-based apps since RN 0.88,
+    // so deep links opened while the app is running must use its scene entry point.
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        RCTLinkingManager.scene(scene, openURLContexts: URLContexts)
+        // The scene entry point forwards only one URL; files opened together arrive as several contexts.
+        for context in URLContexts {
+            RCTLinkingManager.scene(scene, openURLContexts: [context])
+        }
     }
 
     func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
@@ -79,6 +84,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         if let shortcutItem = connectionOptions.shortcutItem,
            let url = appDelegate.appLinkURL(for: shortcutItem) {
             options[.url] = url
+        }
+
+        // react-native-notifications reads the notification that launched the app from launch options
+        if let response = connectionOptions.notificationResponse {
+            options[.remoteNotification] = response.notification.request.content.userInfo
         }
 
         return options.isEmpty ? nil : options

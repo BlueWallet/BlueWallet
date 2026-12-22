@@ -13,6 +13,7 @@ import * as BlueElectrum from '../../blue_modules/BlueElectrum';
 import { ElectrumHistory } from '../../blue_modules/BlueElectrum';
 import ecc from '../../blue_modules/noble_ecc';
 import { hexToUint8Array, uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
+import Lnurl from '../lnurl';
 import { randomBytes } from '../rng';
 import { AbstractHDWallet } from './abstract-hd-wallet';
 import { CreateTransactionResult, CreateTransactionTarget, CreateTransactionUtxo, Transaction, Utxo } from './types';
@@ -40,8 +41,7 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
   static finalRBFSequence = 4294967295; // 0xFFFFFFFF
   // @ts-ignore: override
   public readonly type = AbstractHDElectrumWallet.type;
-  // @ts-ignore: override
-  public readonly typeReadable = AbstractHDElectrumWallet.typeReadable;
+  public readonly typeReadable: string = AbstractHDElectrumWallet.typeReadable;
 
   _balances_by_external_index: Record<number, BalanceByIndex>;
   _balances_by_internal_index: Record<number, BalanceByIndex>;
@@ -362,7 +362,7 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
         const inpTxid = txdatas[txid].vin[inpNum].txid;
         const inpVout = txdatas[txid].vin[inpNum].vout;
         // got txid and output number of _previous_ transaction we shoud look into
-        if (vintxdatas[inpTxid]?.vout[inpVout]) {
+        if (inpTxid !== undefined && inpVout !== undefined && vintxdatas[inpTxid]?.vout[inpVout]) {
           // extracting amount & addresses from previous output and adding it to _our_ input:
           txdatas[txid].vin[inpNum].addresses = vintxdatas[inpTxid].vout[inpVout].scriptPubKey.addresses;
           txdatas[txid].vin[inpNum].value = vintxdatas[inpTxid].vout[inpVout].value;
@@ -1092,17 +1092,13 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
     }
 
     inputs.forEach(input => {
-      let keyPair;
       if (!skipSigning) {
         // skiping signing related stuff
-        keyPair = ECPair.fromWIF(this._getWifForAddress(String(input.address)));
-        keypairs[c] = keyPair;
+        const wif = input.address && this._getWifForAddress(input.address);
+        if (!wif) throw new Error('Internal error: no address or WIF to sign input');
+        keypairs[c] = ECPair.fromWIF(wif);
       }
       c++;
-      if (!skipSigning) {
-        // skiping signing related stuff
-        if (!input.address || !this._getWifForAddress(input.address)) throw new Error('Internal error: no address or WIF to sign input');
-      }
 
       psbt = this._addPsbtInput(psbt, input, sequence, masterFingerprintBuffer);
     });
@@ -1110,7 +1106,6 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
     outputs.forEach(output => {
       // if output has no address - this is change output or a custom script output
       let change = false;
-      // @ts-ignore
       if (!output.address && !output.script?.hex) {
         change = true;
         output.address = changeAddress;
@@ -1125,10 +1120,9 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
         // ^^^ trusting that notification transaction is in place
       }
 
+      const script = output.script?.hex ? hexToUint8Array(output.script.hex) : undefined;
       psbt.addOutput({
-        address: output.address,
-        // @ts-ignore types from bitcoinjs are not exported so we cant define outputData separately and add fields conditionally (either address or script should be present)
-        script: output.script?.hex ? hexToUint8Array(output.script.hex) : undefined,
+        ...(typeof output.address === 'string' || !script ? { address: String(output.address) } : { script }),
         value: BigInt(output.value),
         bip32Derivation:
           change && path && pubkey && this.segwitType !== 'p2tr'
@@ -1407,6 +1401,21 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
   }
 
   /**
+   * @returns BIP32 master node. Subclasses with non-BIP39 seed formats override this
+   */
+  _getBip32Root(): BIP32Interface {
+    return bip32.fromSeed(this._getSeed());
+  }
+
+  allowLnurlAuth(): boolean {
+    return !!this.secret;
+  }
+
+  getLnurlAuthLinkingKey(domain: string): Uint8Array {
+    return Lnurl.lud05LinkingKey(this._getBip32Root(), domain);
+  }
+
+  /**
    * @param seed {Uint8Array} Uint8Array with seed
    * @returns {string} Hex string of fingerprint derived from mnemonics. Always has length of 8 chars and correct leading zeroes. All caps
    */
@@ -1481,10 +1490,11 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
         this.getTransactions()
           .find(parent => parent.txid === firstInput.txid)
           ?.outputs.find(output => output.n === firstInput.vout)?.scriptPubKey?.addresses?.[0];
-      if (!inputAddress) continue;
+      if (!inputAddress || firstInput.txid === undefined || firstInput.vout === undefined) continue;
 
       try {
         const wif = this._getWifForAddress(inputAddress); // cached; throws if address is not ours
+        assert(wif, 'No WIF for ' + inputAddress);
         const outputNumber = new Uint8Array(4);
         new DataView(outputNumber.buffer).setUint32(0, firstInput.vout, true);
         const expectedBlinded = this.getBIP47FromSeed().getBlindedPaymentCode(

@@ -1,3 +1,4 @@
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import { useNavigation, RouteProp, useFocusEffect, useRoute, useLocale } from '@react-navigation/native';
 import * as RNLocalize from 'react-native-localize';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -29,7 +30,9 @@ import { LightningCustodianWallet } from '../../class/wallets/lightning-custodia
 import { MultisigHDWallet } from '../../class/wallets/multisig-hd-wallet';
 import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
 import presentAlert, { AlertType } from '../../components/Alert';
-import { BuyBitcoinButton, buyBitcoinButtonVariant, resolveBuyBitcoinReceiveAddress } from '../../components/BuyBitcoinButton';
+import { BitcoinRampButtons } from '../../components/BitcoinRampButtons';
+import { buyBitcoinButtonVariant, resolveBuyBitcoinReceiveAddress } from '../../components/BuyBitcoinButton';
+import { canOfferSellBitcoin } from '../../components/SellBitcoinButton';
 import { FButton, FContainer, FloatButtonsBottomFade, getFloatingButtonReservedHeight } from '../../components/FloatButtons';
 import { useTheme } from '../../components/themes';
 import { TransactionListItem } from '../../components/TransactionListItem';
@@ -46,7 +49,6 @@ import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamL
 import { Transaction, TWallet } from '../../class/wallets/types';
 import type { WalletTransactionsRouteProps } from '../../navigation/helpers/getWalletTransactionsOptions';
 import { presentWalletExportReminder } from '../../helpers/presentWalletExportReminder';
-import selectWallet from '../../helpers/select-wallet';
 import assert from 'assert';
 import useScreenMenuActions from '../../hooks/useScreenMenuActions';
 import { useSettings } from '../../hooks/context/useSettings';
@@ -70,17 +72,18 @@ type WalletTransactionsProps = NativeStackScreenProps<DetailViewStackParamList, 
 const SCROLLED_HEADER_SHOW_OFFSET = 180;
 
 const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { route: WalletTransactionsRouteProps }) => {
+  const scanQRCode = useScanQRCode();
   const { wallets, saveToDisk, sleep } = useStorage();
   const { isBiometricUseCapableAndEnabled } = useBiometrics();
   const { direction } = useLocale();
   const [isLoading, setIsLoading] = useState(false);
-  const { params, name } = useRoute<RouteProps>();
-  const { walletID } = params;
+  const { params } = useRoute<RouteProps>();
+  const { walletID, refillWalletID } = params;
   const wallet = useWalletSubscribe(walletID);
   const [limit, setLimit] = useState(15);
   const [pageSize] = useState(20);
   const navigation = useNavigation();
-  const { navigate } = navigation;
+  const { navigate, setParams } = navigation;
   const { colors } = useTheme();
   const { isElectrumDisabled } = useSettings();
   const insets = useSafeAreaInsets();
@@ -95,7 +98,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   const [displayUnit, setDisplayUnit] = useState(wallet.preferredBalanceUnit);
   const [isUnitSwitching, setIsUnitSwitching] = useState(false);
   const [isWatchOnlyWarningVisible, setIsWatchOnlyWarningVisible] = useState<boolean>(() => {
-    return wallet.type === WatchOnlyWallet.type && (wallet as WatchOnlyWallet).isWatchOnlyWarningVisible;
+    return wallet.type === WatchOnlyWallet.type && wallet.isWatchOnlyWarningVisible;
   });
   const MAX_FAILURES = 3;
   const flatListRef = useRef<FlatList<Transaction>>(null);
@@ -136,12 +139,12 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   });
 
   const onBarCodeRead = useCallback(
-    (ret?: { data?: string }) => {
+    (ret: { data?: string }) => {
       if (!isLoading) {
         setIsLoading(true);
         const parameters = {
           walletID,
-          uri: ret?.data,
+          uri: ret.data,
         };
         if (wallet.chain === Chain.ONCHAIN) {
           navigate('SendDetailsRoot', {
@@ -161,20 +164,12 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   );
 
   useEffect(() => {
-    const data = route.params?.onBarScanned;
-    if (data) {
-      onBarCodeRead({ data });
-      navigation.setParams({ onBarScanned: undefined });
-    }
-  }, [navigation, onBarCodeRead, route.params]);
-
-  useEffect(() => {
     // keep local display unit in sync when wallet changes (e.g., switching wallets)
     setDisplayUnit(wallet.preferredBalanceUnit);
   }, [wallet, walletID]);
 
   useEffect(() => {
-    setIsWatchOnlyWarningVisible(wallet.type === WatchOnlyWallet.type && (wallet as WatchOnlyWallet).isWatchOnlyWarningVisible);
+    setIsWatchOnlyWarningVisible(wallet.type === WatchOnlyWallet.type && wallet.isWatchOnlyWarningVisible);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [walletID]);
 
@@ -285,8 +280,8 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
     });
   };
 
-  const onWalletSelect = useCallback(
-    async (selectedWallet: TWallet) => {
+  const refillFromWallet = useCallback(
+    async (selectedWalletID: string) => {
       assert(
         wallet.type === LightningCustodianWallet.type || wallet.type === LightningArkWallet.type,
         `internal error, wallet is not ${LightningCustodianWallet.type} or ${LightningArkWallet.type}`,
@@ -314,12 +309,20 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
         params: {
           transactionMemo: loc.lnd.refill_lnd_balance,
           address: toAddress,
-          walletID: selectedWallet.getID(),
+          walletID: selectedWalletID,
         },
       });
     },
     [navigate, wallet],
   );
+
+  useEffect(() => {
+    if (!refillWalletID) return;
+    setParams({ refillWalletID: undefined });
+    if (wallets.some(w => w.getID() === refillWalletID)) {
+      refillFromWallet(refillWalletID).catch(error => presentAlert({ message: errorMessage(error), type: AlertType.Toast }));
+    }
+  }, [refillFromWallet, refillWalletID, setParams, wallets]);
 
   const navigateToViewEditCosigners = useCallback(() => {
     navigate('ViewEditMultisigCosigners', {
@@ -328,19 +331,19 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   }, [navigate, walletID]);
 
   const onManageFundsPressed = useCallback(
-    (id?: string) => {
+    (id: string) => {
       if (id === actionKeys.Refill) {
         const availableWallets = wallets.filter(item => item.chain === Chain.ONCHAIN && item.allowSend());
         if (availableWallets.length === 0) {
           presentAlert({ message: loc.lnd.refill_create });
         } else {
-          selectWallet(navigation, name, Chain.ONCHAIN).then(onWalletSelect);
+          navigate('SelectWallet', { chainType: Chain.ONCHAIN });
         }
       } else if (id === actionKeys.RefillWithExternalWallet) {
         navigate('ReceiveDetails', { walletID });
       }
     },
-    [name, navigate, navigation, onWalletSelect, walletID, wallets],
+    [navigate, walletID, wallets],
   );
 
   const txRowHeight = Math.round(TX_ROW_BASE_HEIGHT * fontScale);
@@ -365,12 +368,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
       // back to `txid` prevents multiple Ark rows from sharing
       // `key={undefined}`, which made React reuse stale memoized renders
       // across rows.
-      <TransactionListItem
-        key={item.hash ?? (item as { txid?: string }).txid}
-        item={item}
-        itemPriceUnit={displayUnit}
-        walletID={walletID}
-      />
+      <TransactionListItem key={item.hash ?? item.txid} item={item} itemPriceUnit={displayUnit} walletID={walletID} />
     ),
     [displayUnit, walletID],
   );
@@ -454,8 +452,8 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
             break;
           }
           case 2: {
-            navigate('ScanQRCode', {
-              showFileImportButton: true,
+            scanQRCode({ showFileImportButton: true }).then(result => {
+              if (result.status === 'scanned') onBarCodeRead({ data: result.data });
             });
             break;
           }
@@ -471,7 +469,10 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
 
   const receiveButtonPress = () => {
     if (wallet.chain === Chain.OFFCHAIN) {
-      navigate('LNDCreateInvoiceRoot', { screen: 'LNDCreateInvoice', params: { walletID } });
+      navigate('LNDCreateInvoiceRoot', {
+        screen: 'LNDCreateInvoice',
+        params: { walletID },
+      });
     } else {
       navigate('ReceiveDetails', { walletID });
     }
@@ -482,7 +483,12 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   const recentWallet = useMemo(() => {
     const formattedBalance = !hideBalanceInRecentMenu && Number.isFinite(balance) ? formatBalance(balance, displayUnit, true) : '';
     const title = formattedBalance ? `${wallet.getLabel()} — ${formattedBalance}` : wallet.getLabel();
-    return { id: `wallet:${walletID}`, kind: 'wallet' as const, title, walletID };
+    return {
+      id: `wallet:${walletID}`,
+      kind: 'wallet' as const,
+      title,
+      walletID,
+    };
   }, [balance, displayUnit, hideBalanceInRecentMenu, wallet, walletID]);
 
   useScreenMenuActions(
@@ -515,7 +521,11 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   }, [wallet, wallet.hideBalance, displayUnit, balance]);
 
   const walletLabel = wallet.getLabel();
-  const headerValuesRef = useRef({ walletID: '', walletLabel: '', balance: '' });
+  const headerValuesRef = useRef({
+    walletID: '',
+    walletLabel: '',
+    balance: '',
+  });
   useEffect(() => {
     const current = { walletID, walletLabel, balance: walletBalance };
     const previous = headerValuesRef.current;
@@ -523,7 +533,10 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
       return;
     }
     headerValuesRef.current = current;
-    navigation.setParams({ headerWalletLabel: walletLabel, headerWalletBalance: walletBalance });
+    navigation.setParams({
+      headerWalletLabel: walletLabel,
+      headerWalletBalance: walletBalance,
+    });
   }, [navigation, walletBalance, walletID, walletLabel]);
 
   const handleScroll = useCallback(
@@ -539,8 +552,14 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
 
   const buyBitcoinCountry = RNLocalize.getCountry();
   const buyBitcoinVariant = buyBitcoinButtonVariant(wallet.chain, sortedTransactions.length, buyBitcoinCountry);
+  const showSellBitcoin = canOfferSellBitcoin(
+    wallet.allowSend(),
+    wallet.type === WatchOnlyWallet.type,
+    balance,
+    wallet.useWithHardwareWalletEnabled(),
+  );
 
-  const getBuyBitcoinAddress = useCallback(async (): Promise<string | undefined> => {
+  const getRampReceiveAddress = useCallback(async (): Promise<string | undefined> => {
     return resolveBuyBitcoinReceiveAddress(wallet, {
       isElectrumDisabled,
       sleep,
@@ -550,7 +569,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
 
   // Element, not a component function. FlatList mounts a function header as its own
   // component type, and this screen builds a new function every render, which would
-  // remount the buy button and drop its in-flight lock when saveToDisk updates wallets.
+  // remount the buy and sell buttons and drop their in-flight locks when saveToDisk updates wallets.
   const listHeader = (
     <View
       ref={headerRef}
@@ -617,7 +636,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
       />
       {buyBitcoinVariant === 'list' ? (
         <View style={[styles.transactionsSection, stylesHook.backgroundContainer]}>
-          <BuyBitcoinButton variant="list" getReceiveAddress={getBuyBitcoinAddress} />
+          <BitcoinRampButtons variant="list" showSell={showSellBitcoin} getReceiveAddress={getRampReceiveAddress} />
         </View>
       ) : null}
       <View style={[styles.flex, buyBitcoinVariant === 'list' ? null : styles.transactionsSection, stylesHook.backgroundContainer]}>
@@ -659,7 +678,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
         onEndReached={loadMoreTransactions}
         ListFooterComponent={renderListFooterComponent}
         data={getTransactions(limit)}
-        extraData={[wallet, displayUnit, wallet.hideBalance, buyBitcoinVariant]}
+        extraData={[wallet, displayUnit, wallet.hideBalance, buyBitcoinVariant, showSellBitcoin]}
         keyExtractor={_keyExtractor}
         renderItem={renderItem}
         initialNumToRender={10}
@@ -677,7 +696,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
               <Text numberOfLines={0} style={styles.emptyTxs} testID="TransactionsListEmpty">
                 {loc.wallets.list_empty_txs1}
               </Text>
-              <BuyBitcoinButton variant="empty" getReceiveAddress={getBuyBitcoinAddress} />
+              <BitcoinRampButtons variant="empty" showSell={showSellBitcoin} getReceiveAddress={getRampReceiveAddress} />
             </View>
           ) : (
             <ScrollView style={[styles.emptyTxsContainer, stylesHook.backgroundContainer]} contentContainerStyle={styles.scrollViewContent}>

@@ -1,3 +1,4 @@
+import { scanNavigationFailed } from './hooks/useScanQRCode';
 import {
   CommonActions,
   NavigationAction,
@@ -18,7 +19,6 @@ import { StorageProvider } from './components/Context/StorageProvider';
 import { useStorage } from './hooks/context/useStorage';
 import { unlockWithBiometrics, useBiometrics } from './hooks/useBiometrics';
 import { presentWalletExportReminder } from './helpers/presentWalletExportReminder';
-import { requestCameraAuthorization } from './helpers/scan-qr';
 import presentAlert from './components/Alert';
 import triggerHapticFeedback, { HapticFeedbackTypes } from './blue_modules/hapticFeedback';
 import loc from './loc';
@@ -32,20 +32,18 @@ import {
 } from './navigation/navigationGuard';
 import { linking } from './navigation/linking';
 
-const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorScheme> }) => {
+export const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorScheme> }) => {
   const { wallets, walletsInitialized, saveToDisk } = useStorage();
   const { isBiometricUseEnabled } = useBiometrics();
 
   const validateNavigation = useCallback(
     (route: GuardedRoute) =>
       validateGuardedRoute(route, {
-        currentRouteName: navigationRef.getCurrentRoute()?.name,
         isBiometricUseEnabled,
         unlockWithBiometrics,
         wallets,
         saveToDisk,
         presentWalletExportReminder,
-        requestCameraAuthorization,
       }),
     [isBiometricUseEnabled, saveToDisk, wallets],
   );
@@ -55,6 +53,17 @@ const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorSc
       const guardedRoute = getGuardedRoute(action);
       if (!guardedRoute) {
         console.error('Unhandled navigation action', action);
+        return;
+      }
+      if (guardedRoute.name === 'ScanQRCode') {
+        const requestId = guardedRoute.params?.requestId;
+        if ((action as GuardedNavigationAction).navigationGuardValidated && typeof requestId === 'string') {
+          scanNavigationFailed(requestId);
+        }
+        return;
+      }
+      if ((action as GuardedNavigationAction).navigationGuardValidated) {
+        console.error('Unhandled validated navigation action', action);
         return;
       }
 
@@ -105,7 +114,11 @@ const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorSc
             return;
           }
 
-          if (!result.allowed && !result.redirect) return;
+          if (!result.allowed && !result.redirect) {
+            // a denied shortcut (e.g. cancelled biometrics) has no screen of its own to stay on
+            if (navigationRef.getCurrentRoute()?.name === 'AppShortcut') navigationRef.dispatch(StackActions.popTo('DrawerRoot'));
+            return;
+          }
 
           const nextActions = result.redirect
             ? getGuardRedirectActions(

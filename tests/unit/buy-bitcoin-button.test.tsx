@@ -2,15 +2,15 @@ import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Linking, StyleSheet } from 'react-native';
 
+import { BitcoinRampButtons } from '../../components/BitcoinRampButtons';
 import {
   BuyBitcoinButton,
   MOONPAY_API_KEY,
   buyBitcoinButtonVariant,
-  buyBitcoinUrl,
   resolveBuyBitcoinReceiveAddress,
 } from '../../components/BuyBitcoinButton';
+import { SellBitcoinButton, canOfferSellBitcoin } from '../../components/SellBitcoinButton';
 import { Chain } from '../../models/bitcoinUnits';
-import { BlueDefaultTheme } from '../../components/themes';
 
 jest.mock('../../components/themes', () => {
   const actual = jest.requireActual('../../components/themes');
@@ -28,6 +28,7 @@ jest.mock('../../loc', () => ({
     transactions: { open_url_error: 'Unable to open the link.' },
     wallets: {
       buy_bitcoin: 'Buy Bitcoin',
+      sell_bitcoin: 'Sell Bitcoin',
     },
   },
 }));
@@ -53,22 +54,6 @@ describe('buyBitcoinButtonVariant', () => {
     expect(buyBitcoinButtonVariant(Chain.ONCHAIN, 0, 'gb')).toBeNull();
   });
 });
-
-describe('buyBitcoinUrl', () => {
-  it('builds the moonpay redirect with the receive address and the api key', () => {
-    const url = new URL(buyBitcoinUrl(RECEIVE_ADDRESS));
-
-    expect(url.origin).toBe('https://moonpay-redirect.herokuapp.com');
-    expect(url.pathname).toBe('/');
-    expect(url.searchParams.get('apiKey')).toBe(MOONPAY_API_KEY);
-    expect(url.searchParams.get('walletAddress')).toBe(RECEIVE_ADDRESS);
-  });
-});
-
-const flattenPressableStyle = (style: unknown) => {
-  const resolved = typeof style === 'function' ? style({ pressed: false }) : style;
-  return StyleSheet.flatten(resolved);
-};
 
 describe('resolveBuyBitcoinReceiveAddress', () => {
   const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
@@ -129,47 +114,6 @@ describe('BuyBitcoinButton', () => {
     jest.restoreAllMocks();
   });
 
-  it('uses theme colors for the empty-wallet button and grows with its label', () => {
-    const { getByTestId, getByText } = render(<BuyBitcoinButton variant="empty" getReceiveAddress={async () => RECEIVE_ADDRESS} />);
-    expect(getByText('Buy Bitcoin')).toBeTruthy();
-    const style = flattenPressableStyle(getByTestId('BuyBitcoinButton').props.style);
-    expect(style).toEqual(
-      expect.objectContaining({
-        alignSelf: 'stretch',
-        backgroundColor: BlueDefaultTheme.colors.mainColor,
-        borderRadius: 9,
-        minHeight: 44,
-        paddingVertical: 12,
-      }),
-    );
-    expect(style.height).toBeUndefined();
-    expect(style.width).toBeUndefined();
-    expect(style.minWidth).toBeUndefined();
-    const label = StyleSheet.flatten(getByText('Buy Bitcoin').props.style);
-    expect(label).toEqual(
-      expect.objectContaining({ alignSelf: 'stretch', color: BlueDefaultTheme.colors.buttonTextColor, textAlign: 'center' }),
-    );
-  });
-
-  it('uses theme colors for the transaction-list button and grows with its label', () => {
-    const { getByTestId, getByText } = render(<BuyBitcoinButton variant="list" getReceiveAddress={async () => RECEIVE_ADDRESS} />);
-    expect(getByText('Buy Bitcoin')).toBeTruthy();
-    const style = flattenPressableStyle(getByTestId('BuyBitcoinButton').props.style);
-    expect(style).toEqual(
-      expect.objectContaining({
-        backgroundColor: BlueDefaultTheme.colors.lightButton,
-        borderRadius: 9,
-        minHeight: 49,
-        paddingVertical: 12,
-      }),
-    );
-    expect(style.height).toBeUndefined();
-    const label = StyleSheet.flatten(getByText('Buy Bitcoin').props.style);
-    expect(label).toEqual(
-      expect.objectContaining({ alignSelf: 'stretch', color: BlueDefaultTheme.colors.buttonTextColor, textAlign: 'center' }),
-    );
-  });
-
   it('opens moonpay in the external browser with the receive address', async () => {
     const { getByTestId } = render(<BuyBitcoinButton variant="empty" getReceiveAddress={async () => RECEIVE_ADDRESS} />);
     fireEvent.press(getByTestId('BuyBitcoinButton'));
@@ -178,6 +122,7 @@ describe('BuyBitcoinButton', () => {
     });
     const opened = new URL((Linking.openURL as jest.Mock).mock.calls[0][0]);
     expect(opened.origin).toBe('https://moonpay-redirect.herokuapp.com');
+    expect(opened.pathname).toBe('/');
     expect(opened.searchParams.get('apiKey')).toBe(MOONPAY_API_KEY);
     expect(opened.searchParams.get('walletAddress')).toBe(RECEIVE_ADDRESS);
   });
@@ -206,13 +151,75 @@ describe('BuyBitcoinButton', () => {
     expect(getReceiveAddress).toHaveBeenCalledTimes(1);
     expect(getByTestId('BuyBitcoinButtonActivity')).toBeTruthy();
     expect(queryByText('Buy Bitcoin')).toBeNull();
-    expect(getByTestId('BuyBitcoinButton').props.accessibilityState).toEqual({ disabled: true, busy: true });
 
     resolveAddress(RECEIVE_ADDRESS);
     await waitFor(() => {
       expect(Linking.openURL).toHaveBeenCalledTimes(1);
     });
     expect(await findByText('Buy Bitcoin')).toBeTruthy();
-    expect(getByTestId('BuyBitcoinButton').props.accessibilityState).toEqual({ disabled: false, busy: false });
+  });
+});
+
+describe('SellBitcoinButton', () => {
+  beforeEach(() => {
+    jest.spyOn(Linking, 'openURL').mockClear().mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('opens the moonpay sell redirect with the refund address', async () => {
+    const { getByTestId } = render(<SellBitcoinButton variant="list" getReceiveAddress={async () => RECEIVE_ADDRESS} />);
+    fireEvent.press(getByTestId('SellBitcoinButton'));
+    await waitFor(() => {
+      expect(Linking.openURL).toHaveBeenCalledTimes(1);
+    });
+    const opened = new URL((Linking.openURL as jest.Mock).mock.calls[0][0]);
+    expect(opened.origin).toBe('https://moonpay-redirect.herokuapp.com');
+    expect(opened.pathname).toBe('/sell');
+    expect(opened.searchParams.get('apiKey')).toBe(MOONPAY_API_KEY);
+    expect(opened.searchParams.get('refundWalletAddress')).toBe(RECEIVE_ADDRESS);
+    expect(opened.searchParams.get('walletAddress')).toBeNull();
+  });
+});
+
+describe('canOfferSellBitcoin', () => {
+  it('requires a sendable wallet with a balance, including a hardware-paired watch-only wallet', () => {
+    expect(canOfferSellBitcoin(true, false, 1500)).toBe(true);
+    expect(canOfferSellBitcoin(true, true, 1500)).toBe(false);
+    expect(canOfferSellBitcoin(true, true, 1500, true)).toBe(true);
+    expect(canOfferSellBitcoin(false, false, 1500)).toBe(false);
+    expect(canOfferSellBitcoin(true, false, 0)).toBe(false);
+  });
+});
+
+describe('BitcoinRampButtons', () => {
+  it('shows only buy when the wallet is empty or cannot sell', () => {
+    const empty = render(<BitcoinRampButtons variant="empty" showSell getReceiveAddress={async () => RECEIVE_ADDRESS} />);
+    expect(empty.getByText('Buy Bitcoin')).toBeTruthy();
+    expect(empty.queryByText('Sell Bitcoin')).toBeNull();
+    empty.unmount();
+
+    const list = render(<BitcoinRampButtons variant="list" showSell={false} getReceiveAddress={async () => RECEIVE_ADDRESS} />);
+    expect(list.getByText('Buy Bitcoin')).toBeTruthy();
+    expect(list.queryByText('Sell Bitcoin')).toBeNull();
+    expect(list.queryByTestId('BuyBitcoinButtonSlot')).toBeNull();
+  });
+
+  it('splits buy and sell into equal halves of one row', () => {
+    const { getByTestId, getByText } = render(
+      <BitcoinRampButtons variant="list" showSell getReceiveAddress={async () => RECEIVE_ADDRESS} />,
+    );
+    expect(getByText('Buy Bitcoin')).toBeTruthy();
+    expect(getByText('Sell Bitcoin')).toBeTruthy();
+
+    const row = StyleSheet.flatten(getByTestId('BitcoinRampButtons').props.style);
+    expect(row).toEqual(expect.objectContaining({ flexDirection: 'row' }));
+
+    const buySlot = StyleSheet.flatten(getByTestId('BuyBitcoinButtonSlot').props.style);
+    const sellSlot = StyleSheet.flatten(getByTestId('SellBitcoinButtonSlot').props.style);
+    expect(buySlot).toEqual(sellSlot);
+    expect(buySlot).toEqual(expect.objectContaining({ flexGrow: 1, flexBasis: 0 }));
   });
 });

@@ -19,8 +19,7 @@ export class AbstractHDWallet extends LegacyWallet {
   static readonly typeReadable = 'abstract';
   // @ts-ignore: override
   public readonly type = AbstractHDWallet.type;
-  // @ts-ignore: override
-  public readonly typeReadable = AbstractHDWallet.typeReadable;
+  public readonly typeReadable: string = AbstractHDWallet.typeReadable;
 
   next_free_address_index: number;
   next_free_change_address_index: number;
@@ -245,9 +244,9 @@ export class AbstractHDWallet extends LegacyWallet {
    * corresponding WIF
    *
    * @param address {String} In our HD hierarchy
-   * @return {String} WIF if found
+   * @return {String} WIF if found, false when the wallet has no keys for it
    */
-  _getWifForAddress(address: string): string {
+  _getWifForAddress(address: string): string | false {
     if (this._address_to_wif_cache[address]) return this._address_to_wif_cache[address]; // cache hit
 
     // fast approach, first lets iterate over all addressess we have in cache
@@ -298,7 +297,7 @@ export class AbstractHDWallet extends LegacyWallet {
     throw new Error('Not implemented');
   }
 
-  _getNodePubkeyByIndex(node: 0 | 1, index: number): Uint8Array | undefined {
+  _getNodePubkeyByIndex(node: 0 | 1, index: number): Uint8Array {
     throw new Error('Not implemented');
   }
 

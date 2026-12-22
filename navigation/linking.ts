@@ -57,7 +57,6 @@ export const getShortcutWalletDestination = (selectionMode: ShortcutWalletSelect
           params: {
             walletID,
             uri: undefined,
-            onBarScanned: undefined,
             openScanner: true,
           },
         },
@@ -75,11 +74,11 @@ export const linking: LinkingOptions<RootParamList> = {
           DetailViewStackScreensStack: {
             // DrawerParamList intentionally avoids NavigatorScreenParams to break
             // its type cycle, so React Navigation cannot infer this nested key.
-            initialRouteName: 'WalletsList' as never,
+            initialRouteName: 'WalletsList',
             screens: {
               ManageWallets: 'manage-wallets',
             },
-          },
+          } as never,
         },
       },
     },

@@ -39,7 +39,7 @@ import { useSettings } from '../../hooks/context/useSettings';
 import useScreenMenuActions from '../../hooks/useScreenMenuActions';
 import SafeAreaSectionList from '../../components/SafeAreaSectionList';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { scanQrHelper } from '../../helpers/scan-qr';
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import { errorMessage } from '../../helpers/errorMessage';
 
 const WalletsListSections = { CAROUSEL: 'CAROUSEL', TRANSACTIONS: 'TRANSACTIONS' };
@@ -56,9 +56,6 @@ type SectionData = {
 
 enum ActionTypes {
   SET_LOADING,
-  SET_WALLETS,
-  SET_CURRENT_INDEX,
-  SET_REFRESH_FUNCTION,
 }
 
 interface SetLoadingAction {
@@ -66,47 +63,20 @@ interface SetLoadingAction {
   payload: boolean;
 }
 
-interface SetWalletsAction {
-  type: ActionTypes.SET_WALLETS;
-  payload: TWallet[];
-}
-
-interface SetCurrentIndexAction {
-  type: ActionTypes.SET_CURRENT_INDEX;
-  payload: number;
-}
-
-interface SetRefreshFunctionAction {
-  type: ActionTypes.SET_REFRESH_FUNCTION;
-  payload: () => void;
-}
-
-type WalletListAction = SetLoadingAction | SetWalletsAction | SetCurrentIndexAction | SetRefreshFunctionAction;
+type WalletListAction = SetLoadingAction;
 
 interface WalletListState {
   isLoading: boolean;
-  wallets: TWallet[];
-  currentWalletIndex: number;
-  refreshFunction: () => void;
 }
 
 const initialState = {
   isLoading: false,
-  wallets: [],
-  currentWalletIndex: 0,
-  refreshFunction: () => {},
 };
 
 function reducer(state: WalletListState, action: WalletListAction) {
   switch (action.type) {
     case ActionTypes.SET_LOADING:
       return { ...state, isLoading: action.payload };
-    case ActionTypes.SET_WALLETS:
-      return { ...state, wallets: action.payload };
-    case ActionTypes.SET_CURRENT_INDEX:
-      return { ...state, currentWalletIndex: action.payload };
-    case ActionTypes.SET_REFRESH_FUNCTION:
-      return { ...state, refreshFunction: action.payload };
     default:
       return state;
   }
@@ -115,12 +85,13 @@ function reducer(state: WalletListState, action: WalletListAction) {
 type NavigationProps = NativeStackNavigationProp<RootParamList, 'WalletsList'>;
 
 const WalletsList: React.FC = () => {
+  const scanQRCode = useScanQRCode();
   const [state, dispatch] = useReducer(reducer, initialState);
   const { isLoading } = state;
   const walletsCarousel = useRef<CarouselListRefType>(null);
   const connectionPoll = useContext(ConnectionPollContext);
   const currentWalletIndex = useRef<number>(0);
-  const { wallets, getTransactions, refreshAllWalletTransactions } = useStorage();
+  const { wallets, getTransactions, refreshAllWalletTransactions, addWallet, saveToDisk, setSharedCosigner } = useStorage();
   const { isTotalBalanceEnabled, isElectrumDisabled } = useSettings();
   const { height, width, fontScale } = useWindowDimensions();
   const isWideLayout = shouldUseWideLayout(width, height);
@@ -224,18 +195,22 @@ const WalletsList: React.FC = () => {
   }, [isWideLayout, wallets]);
 
   const onBarScanned = useCallback(
-    (value: string | undefined) => {
+    (value: string | undefined, isBBQR = false) => {
       if (!value) return;
       try {
-        DeeplinkSchemaMatch.navigationRouteFor({ url: value }, completionValue => {
-          triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
-          navigation.navigate(...completionValue);
-        });
+        DeeplinkSchemaMatch.navigationRouteFor(
+          { url: value, isBBQR },
+          completionValue => {
+            triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
+            navigation.navigate(...completionValue);
+          },
+          { wallets, addWallet, saveToDisk, setSharedCosigner },
+        );
       } catch (e) {
         Alert.alert(loc.send.details_scan_error, errorMessage(e));
       }
     },
-    [navigation],
+    [navigation, wallets, addWallet, saveToDisk, setSharedCosigner],
   );
 
   const handleClick = useCallback(
@@ -298,7 +273,7 @@ const WalletsList: React.FC = () => {
       // Ark wallet rows have no on-chain `hash` — fall back to their
       // synthetic `txid` so each row gets a unique React key.
       <TransactionListItem
-        key={item.hash ?? (item as { txid?: string }).txid}
+        key={item.hash ?? item.txid}
         item={item}
         itemPriceUnit={item.walletPreferredBalanceUnit}
         walletID={item.walletID}
@@ -406,8 +381,10 @@ const WalletsList: React.FC = () => {
   );
 
   const onScanButtonPressed = useCallback(() => {
-    scanQrHelper().then(onBarScanned);
-  }, [onBarScanned]);
+    scanQRCode({ showFileImportButton: true }).then(result => {
+      if (result.status === 'scanned') onBarScanned(result.data, result.isBBQR);
+    });
+  }, [onBarScanned, scanQRCode]);
 
   const pasteFromClipboard = useCallback(async () => {
     onBarScanned(await getClipboardContent());
@@ -438,7 +415,9 @@ const WalletsList: React.FC = () => {
             });
           break;
         case 2:
-          scanQrHelper().then(onBarScanned);
+          scanQRCode({ showFileImportButton: true }).then(result => {
+            if (result.status === 'scanned') onBarScanned(result.data, result.isBBQR);
+          });
           break;
         case 3:
           if (!isClipboardEmpty) {
@@ -447,7 +426,7 @@ const WalletsList: React.FC = () => {
           break;
       }
     });
-  }, [onBarScanned, pasteFromClipboard]);
+  }, [onBarScanned, pasteFromClipboard, scanQRCode]);
 
   const renderScanButton = useCallback(() => {
     if (wallets.length > 0) {
@@ -472,8 +451,8 @@ const WalletsList: React.FC = () => {
 
   const sectionListKeyExtractor = useCallback((item: WalletsListItem, index: number) => {
     if (typeof item === 'string') return item;
-    const txKey = item?.hash || item?.txid;
-    if (txKey && item?.walletID) return `${txKey}_${item.walletID}`;
+    const txKey = item.hash || item.txid;
+    if (txKey && item.walletID) return `${txKey}_${item.walletID}`;
     return txKey || `${item}${index}`;
   }, []);
 

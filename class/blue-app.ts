@@ -32,7 +32,7 @@ import { HDTaprootWallet } from './wallets/hd-taproot-wallet';
 import { TaprootWallet } from './wallets/taproot-wallet';
 import { errorMessage } from '../helpers/errorMessage';
 
-let usedBucketNum: boolean | number = false;
+let usedBucketNum: false | number = false;
 let savingInProgress = 0; // its both a flag and a counter of attempts to write to disk
 
 function isRealmDecryptionError(error: unknown): boolean {
@@ -69,9 +69,13 @@ export type TAddressMetadata = {
 };
 
 type TRealmTransaction = {
-  internal: boolean;
-  index: number;
+  walletid: string;
   tx: string;
+} & ({ internal: boolean; index: number } | { internal: null; index: null });
+
+type TRealmKeyValue = {
+  key: string;
+  value: string;
 };
 
 type TBucketStorage = {
@@ -200,7 +204,7 @@ export class BlueApp {
    * Iterates through all values of `data` trying to
    * decrypt each one, and returns first one successfully decrypted
    */
-  decryptData(data: string, password: string): false | string {
+  decryptData(data: string, password: string): false | { decrypted: string; bucketIndex: number } {
     data = JSON.parse(data);
     let decrypted;
     let num = 0;
@@ -208,8 +212,7 @@ export class BlueApp {
       decrypted = encryption.decrypt(value, password);
 
       if (decrypted) {
-        usedBucketNum = num;
-        return decrypted;
+        return { decrypted, bucketIndex: num };
       }
       num++;
     }
@@ -225,6 +228,7 @@ export class BlueApp {
       this.tx_metadata = {};
       this.counterparty_metadata = {};
       this.address_metadata = {};
+      usedBucketNum = false;
       return this.loadFromDisk();
     } else {
       throw new Error('Incorrect password. Please, try again.');
@@ -242,6 +246,7 @@ export class BlueApp {
     this.cachedPassword = password;
     await this.setItem('data', JSON.stringify([encrypted])); // array as we might have many buckets with storages
     await this.setItem(BlueApp.FLAG_ENCRYPTED, '1');
+    usedBucketNum = 0;
   };
 
   /**
@@ -288,7 +293,7 @@ export class BlueApp {
     const fileName = this.hashIt(this.hashIt(password)) + '-wallettransactions.realm';
     const path = `${cacheFolderPath}/${fileName}`; // Use cache folder path
 
-    const schema = [
+    const schema: Realm.ObjectSchema[] = [
       {
         name: 'WalletTransactions',
         properties: {
@@ -299,9 +304,7 @@ export class BlueApp {
         },
       },
     ];
-    // @ts-ignore schema doesn't match Realm's schema type
     return Realm.open({
-      // @ts-ignore schema doesn't match Realm's schema type
       schema,
       path,
       encryptionKey,
@@ -331,7 +334,7 @@ export class BlueApp {
     const encryptionKey = Int8Array.from(buf);
     const path = this.keyValueRealmPath();
 
-    const schema = [
+    const schema: Realm.ObjectSchema[] = [
       {
         name: 'KeyValue',
         primaryKey: 'key',
@@ -341,9 +344,7 @@ export class BlueApp {
         },
       },
     ];
-    // @ts-ignore schema doesn't match Realm's schema type
     return Realm.open({
-      // @ts-ignore schema doesn't match Realm's schema type
       schema,
       path,
       encryptionKey,
@@ -358,7 +359,7 @@ export class BlueApp {
         {
           key,
           value,
-        },
+        } satisfies TRealmKeyValue,
         Realm.UpdateMode.Modified,
       );
     });
@@ -380,10 +381,14 @@ export class BlueApp {
     }
     let dataRaw: string | false | null = await this.getItemWithFallbackToRealm('data');
     if (password && dataRaw !== null) {
-      dataRaw = this.decryptData(dataRaw, password);
-      if (dataRaw) {
+      const result = this.decryptData(dataRaw, password);
+      if (result) {
+        dataRaw = result.decrypted;
+        usedBucketNum = result.bucketIndex;
         // password is good, cache it
         this.cachedPassword = password;
+      } else {
+        dataRaw = false;
       }
     }
     if (dataRaw !== null && dataRaw !== false) {
@@ -543,8 +548,8 @@ export class BlueApp {
   };
 
   inflateWalletFromRealm(realm: Realm, walletToInflate: TWallet) {
-    const transactions = realm.objects('WalletTransactions');
-    const transactionsForWallet = transactions.filtered(`walletid = "${walletToInflate.getID()}"`) as unknown as TRealmTransaction[];
+    const transactions = realm.objects<TRealmTransaction>('WalletTransactions');
+    const transactionsForWallet = transactions.filtered(`walletid = "${walletToInflate.getID()}"`);
     for (const tx of transactionsForWallet) {
       if (tx.internal === false) {
         if ('_hdWalletInstance' in walletToInflate && walletToInflate._hdWalletInstance) {
@@ -598,7 +603,7 @@ export class BlueApp {
                 internal: false,
                 index: parseInt(indexStr, 10),
                 tx: JSON.stringify(tx),
-              },
+              } satisfies TRealmTransaction,
               Realm.UpdateMode.Modified,
             );
           }
@@ -613,7 +618,7 @@ export class BlueApp {
                 internal: true,
                 index: parseInt(indexStr, 10),
                 tx: JSON.stringify(tx),
-              },
+              } satisfies TRealmTransaction,
               Realm.UpdateMode.Modified,
             );
           }
@@ -679,47 +684,27 @@ export class BlueApp {
         address_metadata: this.address_metadata,
       };
 
-      if (this.cachedPassword) {
-        // should find the correct bucket, encrypt and then save
-        const raw = await this.getItemWithFallbackToRealm('data');
+      // password and buckets are read only here, right before the write: both could have changed while this save was waiting
+      const raw = this.cachedPassword ? await this.getItemWithFallbackToRealm('data') : null;
+      const password = this.cachedPassword;
+      if (password) {
         if (raw === null) throw new Error(loc.settings.encrypt_storage_empty);
         const buckets: string[] = JSON.parse(raw);
-        const newData: string[] = []; // serialized buckets
-        let num = 0;
-        for (const bucket of buckets) {
-          let decrypted;
-          // if we had `usedBucketNum` during loadFromDisk(), no point to try to decode each bucket to find the one we
-          // need, we just to find bucket with the same index
-          if (usedBucketNum !== false) {
-            if (num === usedBucketNum) {
-              decrypted = true;
-            }
-            num++;
-          } else {
-            // we dont have `usedBucketNum` for whatever reason, so lets try to decrypt each bucket after bucket
-            // till we find the right one
-            decrypted = encryption.decrypt(bucket, this.cachedPassword);
-          }
-
-          if (!decrypted) {
-            // no luck decrypting, its not our bucket
-            newData.push(bucket);
-          } else {
-            // decrypted ok, this is our bucket
-            // we serialize our object's data, encrypt it, and add it to buckets
-            newData.push(encryption.encrypt(JSON.stringify(data), this.cachedPassword));
-          }
-        }
-
-        data = newData;
+        // `usedBucketNum` is a hint only: a bucket is replaced only if it opens with the current password
+        let num = typeof usedBucketNum === 'number' && encryption.decrypt(buckets[usedBucketNum] ?? '', password) ? usedBucketNum : -1;
+        if (num === -1) num = buckets.findIndex(bucket => encryption.decrypt(bucket, password));
+        if (num === -1) throw new Error(loc.settings.encrypt_storage_bucket_invalid);
+        usedBucketNum = num;
+        buckets[num] = encryption.encrypt(JSON.stringify(data), password);
+        data = buckets;
       }
 
       await this.setItem('data', JSON.stringify(data));
-      await this.setItem(BlueApp.FLAG_ENCRYPTED, this.cachedPassword ? '1' : '');
+      await this.setItem(BlueApp.FLAG_ENCRYPTED, password ? '1' : '');
       primaryStorageCommitted = true;
 
       // Realm copy is a backup of what was just committed to secure storage.
-      await this.backupToRealmKeyValue(JSON.stringify(data));
+      await this.backupToRealmKeyValue(JSON.stringify(data), password ? '1' : '');
     } catch (error) {
       console.error('save to disk exception:', errorMessage(error));
       presentAlert({ message: 'save to disk exception: ' + errorMessage(error) });
@@ -944,11 +929,11 @@ export class BlueApp {
    * fresh backup. The previous purge used a relative path, so the Caches file
    * survived and every later save raised the same alert.
    */
-  async backupToRealmKeyValue(payload: string): Promise<void> {
+  async backupToRealmKeyValue(payload: string, encrypted: string): Promise<void> {
     const write = (realmkeyValue: Realm) => {
       try {
         this.saveToRealmKeyValue(realmkeyValue, 'data', payload);
-        this.saveToRealmKeyValue(realmkeyValue, BlueApp.FLAG_ENCRYPTED, this.cachedPassword ? '1' : '');
+        this.saveToRealmKeyValue(realmkeyValue, BlueApp.FLAG_ENCRYPTED, encrypted);
       } finally {
         if (!realmkeyValue.isClosed) realmkeyValue.close();
       }

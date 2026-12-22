@@ -510,23 +510,26 @@ platform :ios do
     nil
   end
 
-  # The Preview extension reads the app's cached fiat rate from this group. App
-  # Groups are a Developer Portal capability, so they must be enabled before
-  # Match creates a profile for a newly-added extension identifier.
-  def ensure_quick_look_app_group!(developer_team_id)
+  # Extensions exchange data with the app through this group. App Groups are a
+  # Developer Portal capability, so they must be enabled before Match creates a
+  # profile for a newly-added extension identifier.
+  def ensure_extension_app_groups!(developer_team_id)
     group_identifier = "group.io.bluewallet.bluewallet"
-    extension_identifiers = ["io.bluewallet.bluewallet.QuickLookPreview"]
+    extension_identifiers = [
+      "io.bluewallet.bluewallet.QuickLookPreview",
+      "io.bluewallet.bluewallet.ShareExtension"
+    ]
 
     if !UI.interactive? && ENV["FASTLANE_SESSION"].to_s.empty? && ENV["FASTLANE_PASSWORD"].to_s.empty?
       UI.important(
-        "Skipping Quick Look App Group synchronization: legacy Developer Portal authentication is unavailable. " \
+        "Skipping extension App Group synchronization: legacy Developer Portal authentication is unavailable. " \
         "Provide FASTLANE_SESSION or FASTLANE_PASSWORD when creating the extension profile for the first time."
       )
       return
     end
 
     require "spaceship"
-    UI.message("Synchronizing Quick Look App Group capability in the Developer Portal")
+    UI.message("Synchronizing extension App Group capabilities in the Developer Portal")
     Spaceship::Portal.login(ENV["FASTLANE_USER"], ENV["FASTLANE_PASSWORD"])
     Spaceship::Portal.client.team_id = developer_team_id
 
@@ -545,8 +548,8 @@ platform :ios do
     end
   rescue => error
     UI.user_error!(
-      "Could not synchronize the Quick Look App Group capability: #{error.message}. " \
-      "Enable #{group_identifier} for QuickLookPreview in the Apple Developer portal and retry."
+      "Could not synchronize extension App Group capabilities: #{error.message}. " \
+      "Enable #{group_identifier} for QuickLookPreview and ShareExtension in the Apple Developer portal and retry."
     )
   end
 
@@ -825,7 +828,7 @@ platform :ios do
     ENV["GIT_URL"] = normalize_signing_git_url(certificates_git_url)
     developer_team_id = resolve_developer_team_id(options)
     api_authentication = ensure_match_apple_auth!(options)
-    ensure_quick_look_app_group!(developer_team_id)
+    ensure_extension_app_groups!(developer_team_id)
     resolve_signing_value(
       options: options,
       option_name: :match_password,
@@ -907,8 +910,46 @@ platform :ios do
   def catalyst_app_identifiers
     [
       "io.bluewallet.bluewallet",
-      "io.bluewallet.bluewallet.MarketWidget"
+      "io.bluewallet.bluewallet.MarketWidget",
+      "io.bluewallet.bluewallet.ShareExtension"
     ]
+  end
+
+  desc "Fetch the Developer ID identity and the Catalyst E2E profile from Match"
+  lane :fetch_e2e_profiles_catalyst do
+    bundle_id = ENV.fetch('CATALYST_BUNDLE_ID', 'io.bluewallet.bluewallet.e2e')
+    UI.user_error!('E2E bundle identifier must end in .e2e') unless bundle_id.end_with?('.e2e')
+    # UI tests run directly on the Mac that builds them. A Developer ID ("Direct") profile
+    # provisions every Mac, which hosted Apple silicon runners need: each VM boots with a
+    # random Provisioning UDID, so no development profile can list it.
+    # Keep CI read-only: the certificate and this profile are created once in Match.
+    match(
+      type: 'developer_id',
+      platform: 'catalyst',
+      app_identifier: [bundle_id],
+      git_basic_authorization: normalize_git_basic_authorization(ENV.fetch('GIT_ACCESS_TOKEN')),
+      team_id: ENV.fetch('CATALYST_TEAM_ID'),
+      readonly: true,
+      keychain_name: ENV.fetch('KEYCHAIN_NAME'),
+      keychain_password: ENV.fetch('KEYCHAIN_PASSWORD')
+    )
+    profile = lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING].fetch(bundle_id)
+    profile_path = ENV.fetch(Match::Utils.environment_variable_name_profile_path(
+      app_identifier: bundle_id, type: 'developer_id', platform: 'catalyst'
+    ))
+    contents = FastlaneCore::ProvisioningProfile.parse(profile_path)
+    UI.user_error!('The Catalyst Developer ID profile from Match does not provision all devices') unless contents['ProvisionsAllDevices']
+    require 'digest'
+    # Part of the signed app cache key (tests/e2e-appium/app-cache-key.rb).
+    fingerprint = Digest::SHA256.file(profile_path).hexdigest
+    ENV['CATALYST_PROVISIONING_PROFILE'] = profile
+    ENV['CATALYST_PROFILE_FINGERPRINT'] = fingerprint
+    if ENV['GITHUB_ENV']
+      File.open(ENV['GITHUB_ENV'], 'a') do |file|
+        file.puts("CATALYST_PROVISIONING_PROFILE=#{profile}")
+        file.puts("CATALYST_PROFILE_FINGERPRINT=#{fingerprint}")
+      end
+    end
   end
 
   desc "Fetch development certificates and provisioning profiles for Mac Catalyst"
@@ -999,7 +1040,7 @@ platform :ios do
       clean_install: true)
   end
 
-  desc "Build Mac Catalyst app, handle code signing, create DMG with multilingual README, and set GitHub outputs"
+  desc "Build the Mac Catalyst archive and set GitHub outputs"
   lane :build_catalyst_app_lane do
     Dir.chdir(project_root) do
       UI.message("Building Mac Catalyst application from: #{Dir.pwd}")
@@ -1019,11 +1060,7 @@ platform :ios do
       FileUtils.mkdir_p(derived_data_path)
       FileUtils.mkdir_p(output_dir)
 
-      # Only these targets support Mac Catalyst
-      catalyst_identifiers = [
-        "io.bluewallet.bluewallet",
-        "io.bluewallet.bluewallet.MarketWidget"
-      ]
+      catalyst_identifiers = catalyst_app_identifiers
 
       has_signing_creds = ENV['CATALYST_SIGNING_IDENTITY'] && !ENV['CATALYST_SIGNING_IDENTITY'].empty? &&
                           ENV['CATALYST_TEAM_ID'] && !ENV['CATALYST_TEAM_ID'].empty?
@@ -1032,7 +1069,7 @@ platform :ios do
       should_sign = has_signing_creds && has_match_creds && ENV['CATALYST_SKIP_CODESIGNING'] != '1'
       signing_identity = ENV['CATALYST_SIGNING_IDENTITY'] || "Apple Distribution"
 
-      xcargs_str = "ARCHS=arm64 ONLY_ACTIVE_ARCH=YES"
+      xcargs_str = 'ARCHS=arm64 ONLY_ACTIVE_ARCH=YES ENABLE_HARDENED_RUNTIME=YES OTHER_CODE_SIGN_FLAGS="--options runtime"'
       if should_sign
         UI.message("Setting up Mac Catalyst provisioning profiles via match...")
         team_id = ENV['CATALYST_TEAM_ID']
@@ -1096,7 +1133,8 @@ platform :ios do
       archived_app = File.join(archive_path, "Products/Applications/BlueWallet.app")
       sandboxed_executables = [
         File.join(archived_app, "Contents/MacOS/BlueWallet"),
-        File.join(archived_app, "Contents/PlugIns/WidgetsExtension.appex/Contents/MacOS/WidgetsExtension")
+        File.join(archived_app, "Contents/PlugIns/WidgetsExtension.appex/Contents/MacOS/WidgetsExtension"),
+        File.join(archived_app, "Contents/PlugIns/ShareExtension.appex/Contents/MacOS/ShareExtension")
       ]
       sandboxed_executables.each do |executable|
         next unless should_sign
@@ -1106,7 +1144,7 @@ platform :ios do
           UI.user_error!("App Sandbox entitlement is missing from #{executable}")
         end
       end
-      UI.success("Verified App Sandbox entitlement on the Catalyst app and widget archive") if should_sign
+      UI.success("Verified App Sandbox entitlement on the Catalyst app and extension archives") if should_sign
 
       candidate_paths = []
       candidate_paths << File.join(archive_path, "Products/Applications/BlueWallet.app") if archive_path
@@ -1118,140 +1156,18 @@ platform :ios do
       UI.success("Mac Catalyst app found at: #{catalyst_app_path}")
 
       # Preserve the archive's Xcode signatures. Re-signing here without the
-      # original entitlements strips App Sandbox from the app and widget.
+      # original entitlements strips App Sandbox from the app and extensions.
       sh("codesign", "--verify", "--deep", "--strict", catalyst_app_path) if should_sign
 
-      dmg_path = File.join(output_dir, "BlueWallet-Mac-Catalyst.dmg")
-      UI.message("Creating DMG at: #{dmg_path}")
-
-      dmg_staging = File.join(output_dir, "dmg-staging")
-      FileUtils.rm_rf(dmg_staging)
-      FileUtils.mkdir_p(dmg_staging)
-      FileUtils.cp_r(catalyst_app_path, dmg_staging)
-
-      sh("ln", "-s", "/Applications", "#{dmg_staging}/Applications")
-
-      # Add README with first-launch instructions
-      readme_path = File.join(dmg_staging, "README - Read Before Opening.txt")
-      File.write(readme_path, <<~README)
-        ╔══════════════════════════════════════════════════════════════╗
-        ║                     BlueWallet for macOS                     ║
-        ╚══════════════════════════════════════════════════════════════╝
-
-        ═══ ENGLISH ═══════════════════════════════════════════════════
-
-        INSTALLATION: Drag "BlueWallet.app" into "Applications".
-
-        FIRST LAUNCH — macOS may show a warning. To open:
-          • Right-click the app → Open → click "Open" in the dialog.
-          • Or: System Settings → Privacy & Security → Open Anyway.
-          • Or (Terminal): xattr -cr /Applications/BlueWallet.app
-        You only need to do this once.
-
-        ═══ ESPAÑOL ════════════════════════════════════════════════════
-
-        INSTALACIÓN: Arrastra "BlueWallet.app" a "Aplicaciones".
-
-        PRIMER INICIO — macOS puede mostrar una advertencia. Para abrir:
-          • Haz clic derecho en la app → Abrir → clic en "Abrir".
-          • O: Ajustes del Sistema → Privacidad y Seguridad → Abrir igualmente.
-          • O (Terminal): xattr -cr /Applications/BlueWallet.app
-        Solo necesitas hacerlo una vez.
-
-        ═══ 中文 ═══════════════════════════════════════════════════════
-
-        安装：将 "BlueWallet.app" 拖入 "应用程序" 文件夹。
-
-        首次启动 — macOS 可能会显示警告。打开方法：
-          • 右键点击应用 → 打开 → 在对话框中点击"打开"。
-          • 或：系统设置 → 隐私与安全性 → 仍要打开。
-          • 或（终端）：xattr -cr /Applications/BlueWallet.app
-        只需操作一次。
-
-        ═══ PORTUGUÊS ══════════════════════════════════════════════════
-
-        INSTALAÇÃO: Arraste "BlueWallet.app" para "Aplicativos".
-
-        PRIMEIRA ABERTURA — o macOS pode exibir um aviso. Para abrir:
-          • Clique com o botão direito → Abrir → clique em "Abrir".
-          • Ou: Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim.
-          • Ou (Terminal): xattr -cr /Applications/BlueWallet.app
-        Você só precisa fazer isso uma vez.
-
-        ═══ РУССКИЙ ════════════════════════════════════════════════════
-
-        УСТАНОВКА: Перетащите "BlueWallet.app" в "Программы".
-
-        ПЕРВЫЙ ЗАПУСК — macOS может показать предупреждение. Чтобы открыть:
-          • Нажмите правой кнопкой → Открыть → нажмите «Открыть».
-          • Или: Системные настройки → Конфиденциальность → Подтвердить открытие.
-          • Или (Терминал): xattr -cr /Applications/BlueWallet.app
-        Это нужно сделать только один раз.
-
-        ═══ 日本語 ═════════════════════════════════════════════════════
-
-        インストール：「BlueWallet.app」を「アプリケーション」にドラッグ。
-
-        初回起動 — macOS が警告を表示する場合があります。開くには：
-          • アプリを右クリック →「開く」→ ダイアログで「開く」をクリック。
-          • または：システム設定 → プライバシーとセキュリティ →「このまま開く」。
-          • または（ターミナル）：xattr -cr /Applications/BlueWallet.app
-        この操作は一度だけ必要です。
-
-        ═══ DEUTSCH ════════════════════════════════════════════════════
-
-        INSTALLATION: Ziehe „BlueWallet.app" in den Ordner „Programme".
-
-        ERSTER START — macOS zeigt möglicherweise eine Warnung. Zum Öffnen:
-          • Rechtsklick auf die App → Öffnen → „Öffnen" klicken.
-          • Oder: Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen.
-          • Oder (Terminal): xattr -cr /Applications/BlueWallet.app
-        Dies ist nur beim ersten Mal nötig.
-
-        ═══ FRANÇAIS ═══════════════════════════════════════════════════
-
-        INSTALLATION : Glissez « BlueWallet.app » dans « Applications ».
-
-        PREMIER LANCEMENT — macOS peut afficher un avertissement. Pour ouvrir :
-          • Clic droit sur l'app → Ouvrir → cliquez sur « Ouvrir ».
-          • Ou : Réglages Système → Confidentialité et sécurité → Ouvrir quand même.
-          • Ou (Terminal) : xattr -cr /Applications/BlueWallet.app
-        Cette opération n'est nécessaire qu'une seule fois.
-
-        ═══ العربية ════════════════════════════════════════════════════
-
-        التثبيت: اسحب "BlueWallet.app" إلى مجلد "التطبيقات".
-
-        التشغيل الأول — قد يعرض macOS تحذيرًا. لفتح التطبيق:
-          • انقر بزر الماوس الأيمن → افتح → انقر "فتح" في مربع الحوار.
-          • أو: إعدادات النظام → الخصوصية والأمان → فتح على أي حال.
-          • أو (الطرفية): xattr -cr /Applications/BlueWallet.app
-        تحتاج للقيام بذلك مرة واحدة فقط.
-
-        ────────────────────────────────────────────────────────────────
-        https://bluewallet.io
-      README
-      UI.message("Added multilingual README with first-launch instructions to DMG")
-
-      FileUtils.rm_f(dmg_path)
-      sh("hdiutil", "create", "-volname", "BlueWallet", "-srcfolder", dmg_staging, "-ov", "-format", "UDZO", dmg_path)
-      UI.user_error!("DMG was not created at #{dmg_path}") unless File.exist?(dmg_path)
-      UI.success("DMG created at: #{dmg_path}")
-
-      FileUtils.rm_rf(dmg_staging)
-
       ENV['CATALYST_APP_PATH'] = catalyst_app_path
-      ENV['CATALYST_DMG_PATH'] = dmg_path
       if ENV['GITHUB_OUTPUT']
         File.open(ENV['GITHUB_OUTPUT'], 'a') do |f|
           f.puts "catalyst_archive_path=#{archive_path}"
           f.puts "catalyst_app_path=#{catalyst_app_path}"
-          f.puts "catalyst_dmg_path=#{dmg_path}"
         end
       end
 
       UI.success("macOS app built at: #{catalyst_app_path}")
-      UI.success("macOS DMG at: #{dmg_path}")
     end
   end
 
@@ -1269,7 +1185,13 @@ platform :ios do
       # entitlements. Package it without modifying either executable signature.
       archived_app = File.join(archive_path, "Products/Applications/BlueWallet.app")
       UI.user_error!("No signed Catalyst app found in #{archive_path}") unless File.directory?(archived_app)
-      [archived_app, File.join(archived_app, "Contents/PlugIns/WidgetsExtension.appex")].each do |bundle|
+      catalyst_bundles = [
+        archived_app,
+        File.join(archived_app, "Contents/PlugIns/WidgetsExtension.appex"),
+        File.join(archived_app, "Contents/PlugIns/ShareExtension.appex")
+      ]
+      catalyst_bundles.each do |bundle|
+        UI.user_error!("Required signed Catalyst bundle not found at #{bundle}") unless File.directory?(bundle)
         sh("codesign", "--verify", "--strict", bundle)
         entitlements = sh("codesign", "-d", "--entitlements", ":-", bundle, log: false)
         unless entitlements.match?(%r{<key>com\.apple\.security\.app-sandbox</key>\s*<true\s*/>})
@@ -1705,6 +1627,93 @@ end
       "17.5"
     end
   end
+end
+
+platform :mac do
+  desc "Export the TestFlight archive with Developer ID and notarize a signed DMG"
+  lane :notarize_catalyst_dmg do
+    require 'tempfile'
+    require 'plist'
+    require 'find'
+    require 'open3'
+
+    Dir.chdir(project_root) do
+      ensure_env_vars(%w[CATALYST_ARCHIVE_PATH CATALYST_TEAM_ID GIT_URL GIT_ACCESS_TOKEN KEYCHAIN_NAME KEYCHAIN_PASSWORD APP_STORE_CONNECT_API_KEY_PATH])
+      archive = ENV.fetch('CATALYST_ARCHIVE_PATH')
+      UI.user_error!("Catalyst archive not found: #{archive}") unless File.directory?(archive)
+      UI.user_error!("App Store Connect API key JSON not found") unless File.file?(ENV.fetch('APP_STORE_CONNECT_API_KEY_PATH'))
+
+      match(
+        type: 'developer_id', platform: 'catalyst',
+        app_identifier: catalyst_app_identifiers, team_id: ENV.fetch('CATALYST_TEAM_ID'),
+        git_url: normalize_signing_git_url(ENV.fetch('GIT_URL')),
+        git_basic_authorization: normalize_git_basic_authorization(ENV.fetch('GIT_ACCESS_TOKEN')),
+        readonly: true, clone_branch_directly: true,
+        keychain_name: ENV.fetch('KEYCHAIN_NAME'), keychain_password: ENV.fetch('KEYCHAIN_PASSWORD')
+      )
+      profiles = lane_context[SharedValues::MATCH_PROVISIONING_PROFILE_MAPPING]
+      UI.user_error!('Match did not return Developer ID profiles for every Catalyst target') unless profiles && catalyst_app_identifiers.all? { |id| profiles[id] }
+
+      output = File.join(project_root, 'ios', 'build', 'catalyst-output')
+      export_dir = File.join(output, 'developer-id-export')
+      FileUtils.rm_rf(export_dir)
+      FileUtils.mkdir_p(output)
+      export_options = {
+        'method' => 'developer-id', 'destination' => 'export', 'signingStyle' => 'manual',
+        'signingCertificate' => 'Developer ID Application', 'teamID' => ENV.fetch('CATALYST_TEAM_ID'),
+        'provisioningProfiles' => profiles
+      }
+      # Gym packages Mac exports as installer packages; xcodebuild exports the
+      # Developer ID .app needed for a drag-to-Applications DMG.
+      Tempfile.create(['catalyst-export', '.plist']) do |plist|
+        plist.write(Plist::Emit.dump(export_options))
+        plist.flush
+        sh('xcodebuild', '-exportArchive', '-archivePath', archive,
+           '-exportPath', export_dir, '-exportOptionsPlist', plist.path)
+      end
+      app = File.join(export_dir, 'BlueWallet.app')
+      UI.user_error!("Developer ID export did not produce #{app}") unless File.directory?(app)
+      sh('codesign', '--verify', '--deep', '--strict', '--verbose=2', app)
+
+      # Verify every signed Mach-O, including nested extensions and frameworks.
+      # Signature validity alone does not establish the hardened runtime flag.
+      mach_o_count = 0
+      Find.find(app) do |path|
+        next unless File.file?(path) && !File.symlink?(path)
+        kind, status = Open3.capture2('file', '-b', path)
+        UI.user_error!("Could not inspect #{path}") unless status.success?
+        next unless kind.include?('Mach-O')
+        mach_o_count += 1
+        _out, details, sign_status = Open3.capture3('codesign', '-d', '--verbose=4', path)
+        unless sign_status.success? && details.match?(/flags=0x[0-9a-f]+\([^)]*\bruntime\b/i)
+          UI.user_error!("Hardened runtime is missing from #{path}")
+        end
+      end
+      UI.user_error!('No Mach-O executables found in the exported app') if mach_o_count.zero?
+
+      build_number = ENV.fetch('NEW_BUILD_NUMBER', '')
+      UI.user_error!('A numeric build number is required for a DMG') unless build_number.match?(/\A[0-9]+\z/)
+      volume_name = 'BlueWallet'
+      staging = File.join(output, 'notarized-dmg-staging')
+      dmg = File.join(output, "BlueWallet-#{build_number}-Mac-Catalyst-notarized.dmg")
+      FileUtils.rm_rf(staging)
+      FileUtils.mkdir_p(staging)
+      sh('ditto', app, File.join(staging, 'BlueWallet.app'))
+      FileUtils.ln_s('/Applications', File.join(staging, 'Applications'))
+      FileUtils.rm_f(dmg)
+      # Configure Finder's install window and volume icon before signing.
+      sh('bash', File.join(project_root, 'scripts', 'macos', 'create-install-dmg.sh'), staging, dmg, volume_name)
+      FileUtils.rm_rf(staging)
+      sh('codesign', '--force', '--sign', ENV.fetch('DEVELOPER_ID_SIGNING_IDENTITY', 'Developer ID Application'), '--timestamp', dmg)
+      sh('codesign', '--verify', '--verbose=2', dmg)
+      notarize(package: dmg, api_key_path: ENV.fetch('APP_STORE_CONNECT_API_KEY_PATH'), print_log: true)
+      sh('xcrun', 'stapler', 'validate', dmg)
+      sh('spctl', '--assess', '--type', 'open', '--context', 'context:primary-signature', '--verbose=2', dmg)
+      File.open(ENV['GITHUB_OUTPUT'], 'a') { |f| f.puts "catalyst_dmg_path=#{dmg}" } if ENV['GITHUB_OUTPUT']
+      UI.success("Signed and notarized DMG: #{dmg}")
+    end
+  end
+
 end
 
 # ===========================

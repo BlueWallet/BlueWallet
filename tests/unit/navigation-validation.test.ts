@@ -1,8 +1,10 @@
 import { CommonActions, StackActions, StackRouter } from '@react-navigation/native';
 import { readFileSync, readdirSync } from 'fs';
 import path from 'path';
+import { request, RESULTS } from 'react-native-permissions';
 import { Chain } from '../../models/bitcoinUnits';
 import {
+  authorizeScannerNavigation,
   findNavigatorKeyForRoute,
   getGuardRedirectActions,
   getGuardedRoute,
@@ -18,7 +20,6 @@ const createDependencies = (): NavigationGuardDependencies => ({
   wallets: [],
   saveToDisk: jest.fn(async () => {}),
   presentWalletExportReminder: jest.fn(async () => {}),
-  requestCameraAuthorization: jest.fn(async () => {}),
 });
 
 const createWallet = (overrides: Partial<NavigationGuardDependencies['wallets'][number]> = {}) => ({
@@ -38,15 +39,7 @@ describe('navigation validation', () => {
       .filter(file => file.endsWith('.tsx'))
       .filter(file => readFileSync(path.join(navigationDirectory, file), 'utf8').includes('name="ScanQRCode"'));
 
-    expect(scannerStacks).toEqual(
-      expect.arrayContaining([
-        'AddWalletStack.tsx',
-        'LNDCreateInvoiceStack.tsx',
-        'ScanLNDInvoiceStack.tsx',
-        'SendDetailsStack.tsx',
-        'index.tsx',
-      ]),
-    );
+    expect(scannerStacks).toEqual(['index.tsx']);
 
     for (const file of scannerStacks) {
       expect(readFileSync(path.join(navigationDirectory, file), 'utf8')).toContain('UNSTABLE_router={navigationGuardRouter}');
@@ -295,38 +288,68 @@ describe('navigation validation', () => {
     expect(dependencies.saveToDisk).not.toHaveBeenCalled();
   });
 
-  it('waits for camera authorization before allowing scanner navigation', async () => {
-    let authorizeCamera = () => {};
+  it('blocks scanner navigation until the camera guard validates the action', () => {
+    const original = StackRouter({});
+    const router = { ...original, ...navigationGuardRouter(original) };
+    const options = {
+      routeNames: ['Home', 'ScanQRCode'],
+      routeParamList: { Home: undefined, ScanQRCode: undefined },
+      routeGetIdList: { Home: undefined, ScanQRCode: undefined },
+    };
+    const state = original.getInitialState(options);
+    const action = CommonActions.navigate('ScanQRCode', { requestId: 'scan-1' });
+    expect(router.getStateForAction(state, action, options)).toBeNull();
+    const validated = { ...action, navigationGuardValidated: true };
+    expect(router.getStateForAction(state, validated, options)?.routes.at(-1)?.name).toBe('ScanQRCode');
+  });
+
+  it.each([
+    { name: 'ReceiveDetails', params: { walletID: 'wallet-1' } },
+    { name: 'AppShortcut', params: { selectionMode: 'receive' } },
+  ] as const)('does not redirect $name to wallet export when the reminder is rejected and biometric authentication fails', async route => {
     const dependencies = createDependencies();
-    dependencies.requestCameraAuthorization = jest.fn(
+    dependencies.isBiometricUseEnabled = jest.fn(async () => true);
+    dependencies.unlockWithBiometrics = jest.fn(async () => false);
+    dependencies.presentWalletExportReminder = jest.fn(async () => {
+      throw new Error('Show export');
+    });
+    dependencies.wallets = [createWallet({ getUserHasSavedExport: () => false })];
+
+    await expect(validateGuardedRoute(route, dependencies)).resolves.toEqual({ allowed: false });
+    expect(dependencies.unlockWithBiometrics).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the camera permission request before creating the scanner action', async () => {
+    let authorizeCamera!: () => void;
+    jest.mocked(request).mockImplementationOnce(
       () =>
-        new Promise<void>(resolve => {
-          authorizeCamera = resolve;
+        new Promise(resolve => {
+          authorizeCamera = () => resolve(RESULTS.GRANTED);
         }),
     );
-
-    const validation = validateGuardedRoute({ name: 'ScanQRCode' }, dependencies);
+    const validation = authorizeScannerNavigation({ requestId: 'scan-1' });
     let settled = false;
-    validation.finally(() => {
+    validation.then(() => {
       settled = true;
     });
     await Promise.resolve();
-
-    expect(dependencies.requestCameraAuthorization).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(1);
     expect(settled).toBe(false);
-
     authorizeCamera();
-    await expect(validation).resolves.toEqual({ allowed: true });
+    await expect(validation).resolves.toEqual({
+      ...CommonActions.navigate('ScanQRCode', { requestId: 'scan-1' }),
+      navigationGuardValidated: true,
+    });
   });
 
-  it('bypasses all validation when navigating from the scanner', async () => {
-    const dependencies = createDependencies();
-    dependencies.currentRouteName = 'ScanQRCode';
-    dependencies.isBiometricUseEnabled = jest.fn(async () => true);
+  it('lets the scanner show its settings and file options when camera access is denied', async () => {
+    jest.mocked(request).mockResolvedValueOnce(RESULTS.DENIED);
+    await expect(authorizeScannerNavigation({ requestId: 'scan-1' })).resolves.toMatchObject({ navigationGuardValidated: true });
+  });
 
-    await expect(validateGuardedRoute({ name: 'WalletExport' }, dependencies)).resolves.toEqual({ allowed: true });
-    expect(dependencies.isBiometricUseEnabled).not.toHaveBeenCalled();
-    expect(dependencies.unlockWithBiometrics).not.toHaveBeenCalled();
+  it('rejects scanner validation when requesting camera permission fails', async () => {
+    jest.mocked(request).mockRejectedValueOnce(new Error('permission failed'));
+    await expect(authorizeScannerNavigation({ requestId: 'scan-1' })).rejects.toThrow('permission failed');
   });
 
   it('prefers the focused nested navigator over the root when both register the route', () => {
@@ -398,6 +421,56 @@ describe('navigation validation', () => {
     const validatedAction = { ...action, navigationGuardValidated: true } as GuardedNavigationAction;
     const nextState = router.getStateForAction(state, validatedAction as any, options);
     expect(nextState?.routes[nextState.index ?? 0].name).toBe('WalletExport');
+  });
+
+  it('lets a nested navigator apply the params of a validated parent action', () => {
+    const rootOriginal = StackRouter({});
+    const rootRouter = navigationGuardRouter(rootOriginal);
+    const rootOptions = {
+      routeNames: ['Home', 'SendDetailsRoot'],
+      routeParamList: { Home: undefined, SendDetailsRoot: undefined },
+      routeGetIdList: { Home: undefined, SendDetailsRoot: undefined },
+    };
+    const nestedOriginal = StackRouter({});
+    const nestedRouter = navigationGuardRouter(nestedOriginal);
+    const nestedOptions = {
+      routeNames: ['SendDetails', 'WalletExport'],
+      routeParamList: { SendDetails: undefined, WalletExport: undefined },
+      routeGetIdList: { SendDetails: undefined, WalletExport: undefined },
+    };
+    const nestedState = nestedOriginal.getInitialState(nestedOptions);
+    const action = CommonActions.navigate('SendDetailsRoot', { screen: 'SendDetails', params: { uri: 'bitcoin:bc1qexample' } });
+    const nestedAction = (params: object) => CommonActions.navigate('SendDetails', params) as any;
+
+    expect(nestedRouter.getStateForAction(nestedState, nestedAction({ uri: 'bitcoin:bc1qexample' }), nestedOptions)).toBeNull();
+
+    const rootState = rootRouter.getStateForAction(
+      rootOriginal.getInitialState(rootOptions),
+      { ...action, navigationGuardValidated: true } as any,
+      rootOptions,
+    );
+    const rootParams = rootState?.routes[rootState.index ?? 0].params as { params: object };
+    const updated = nestedRouter.getStateForAction(nestedState, nestedAction(rootParams.params), nestedOptions);
+    expect(updated?.routes[0].params).toEqual({ uri: 'bitcoin:bc1qexample' });
+
+    expect(nestedRouter.getStateForAction(nestedState, nestedAction({ uri: 'bitcoin:bc1qother' }), nestedOptions)).toBeNull();
+    expect(
+      nestedRouter.getStateForAction(nestedState, CommonActions.navigate('WalletExport', rootParams.params) as any, nestedOptions),
+    ).toBeNull();
+
+    const smuggled = { walletID: 'wallet-1' };
+    rootRouter.getStateForAction(
+      rootOriginal.getInitialState(rootOptions),
+      {
+        ...CommonActions.navigate('SendDetailsRoot', {
+          screen: 'SendDetails',
+          params: { params: { screen: 'WalletExport', params: smuggled } },
+        }),
+        navigationGuardValidated: true,
+      } as any,
+      rootOptions,
+    );
+    expect(nestedRouter.getStateForAction(nestedState, CommonActions.navigate('WalletExport', smuggled) as any, nestedOptions)).toBeNull();
   });
 
   it('holds shortcut actions until the guard resolves their destination', () => {

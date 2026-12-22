@@ -1,6 +1,31 @@
-import { CommonActions, createNavigationContainerRef, NavigationAction, StackActions } from '@react-navigation/native';
+import {
+  CommonActions,
+  createNavigationContainerRef,
+  NavigationAction,
+  NavigationState,
+  PartialState,
+  StackActions,
+} from '@react-navigation/native';
 
 export const navigationRef = createNavigationContainerRef();
+
+export function getCurrentWalletID(): string | undefined {
+  if (!navigationRef.isReady()) return undefined;
+  let state: NavigationState | PartialState<NavigationState> | undefined = navigationRef.getRootState();
+  let index = state?.index ?? 0;
+  // The scanner is a root modal above the navigator that owns the wallet.
+  if (state?.routes[index]?.name === 'ScanQRCode') index--;
+  while (state?.routes[index]?.state) {
+    state = state.routes[index].state;
+    index = state?.index ?? 0;
+  }
+  // A picker can cover the route that owns the wallet.
+  for (let i = index; i >= 0; i--) {
+    const walletID = (state?.routes[i]?.params as { walletID?: unknown } | undefined)?.walletID;
+    if (typeof walletID === 'string') return walletID;
+  }
+  return undefined;
+}
 
 export function dispatch(action: NavigationAction) {
   if (navigationRef.isReady()) {
