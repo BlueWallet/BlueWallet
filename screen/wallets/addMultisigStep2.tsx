@@ -8,7 +8,7 @@ import { encodeUR } from '../../blue_modules/ur';
 import { MultisigCosigner } from '../../class/multisig-cosigner';
 import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-wallet';
 import { MultisigHDWallet } from '../../class/wallets/multisig-hd-wallet';
-import presentAlert from '../../components/Alert';
+import presentAlert, { runAfterAlertDismissed } from '../../components/Alert';
 import Button from '../../components/Button';
 import { useTheme } from '../../components/themes';
 import confirm from '../../helpers/confirm';
@@ -46,6 +46,7 @@ const WalletsAddMultisigStep2 = () => {
   const confirmingLeave = useRef(false);
   usePreventRemove(isCreating, ({ data: event }) => {
     if (allowRemoval.current) {
+      leftDuringCreation.current = true;
       navigation.dispatch(event.action);
       return;
     }
@@ -108,6 +109,10 @@ const WalletsAddMultisigStep2 = () => {
       await sleep(100);
       await _onCreate(); // this can fail with "Duplicate fingerprint" error or other
     } catch (e) {
+      if (allowRemoval.current) {
+        console.warn('Post-save wallet update failed:', e);
+        return;
+      }
       setIsCreating(false);
       setIsLoading(false);
       const message = e instanceof Error ? e.message : String(e);
@@ -147,15 +152,23 @@ const WalletsAddMultisigStep2 = () => {
       await w.fetchBalance();
     }
 
-    await addAndSaveWallet(w);
-
-    triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
-    allowRemoval.current = true;
-    if (leftDuringCreation.current) {
+    await addAndSaveWallet(w, () => {
+      triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
+      allowRemoval.current = true;
+      if (leftDuringCreation.current) {
+        setIsCreating(false);
+        setIsLoading(false);
+      } else {
+        const close = () => {
+          if (!leftDuringCreation.current) navigation.getParent()?.goBack();
+        };
+        if (!runAfterAlertDismissed(close)) close();
+      }
+    });
+    // A duplicate wallet is reported by storage without saving it.
+    if (!allowRemoval.current) {
       setIsCreating(false);
       setIsLoading(false);
-    } else {
-      navigation.getParent()?.goBack();
     }
   };
 

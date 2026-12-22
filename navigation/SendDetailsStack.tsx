@@ -69,7 +69,7 @@ export const createConfirmOptions = (theme: ReturnType<typeof useTheme>, isBiome
         <HeaderRightButton testID="TransactionDetailsButton" disabled={false} title={loc.send.create_details} onPress={onPress} />
       ),
       unstable_headerRightItems: () => [
-        { type: 'button', label: loc.send.create_details, identifier: 'TransactionDetailsButton', onPress },
+        { type: 'button', label: loc.send.create_details, accessibilityLabel: loc.send.create_details, identifier: 'TransactionDetailsButton', onPress },
       ],
     };
   })(theme);

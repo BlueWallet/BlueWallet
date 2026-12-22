@@ -3,6 +3,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import WalletsAddMultisigStep2 from '../../screen/wallets/addMultisigStep2';
 import prompt from '../../helpers/prompt';
 import confirm from '../../helpers/confirm';
+import { runAfterAlertDismissed } from '../../components/Alert';
 
 let preventRemove = false;
 let removeCallback: (event: any) => void = () => {};
@@ -44,7 +45,7 @@ jest.mock('../../components/Button', () => {
 });
 jest.mock('../../helpers/confirm', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../helpers/prompt', () => ({ __esModule: true, default: jest.fn() }));
-jest.mock('../../components/Alert', () => ({ __esModule: true, default: jest.fn() }));
+jest.mock('../../components/Alert', () => ({ __esModule: true, default: jest.fn(), runAfterAlertDismissed: jest.fn(() => false) }));
 jest.mock('../../components/AnimatedCollapsible', () => () => null);
 jest.mock('../../components/MultipleStepsListItem', () => ({
   __esModule: true,
@@ -88,9 +89,9 @@ describe('multisig creation removal guard', () => {
   it('blocks back during save and replays the successful close', async () => {
     let finishSave: () => void = () => {};
     addAndSaveWallet.mockImplementation(
-      () =>
+      (_wallet: unknown, onSaved: () => void) =>
         new Promise<void>(resolve => {
-          finishSave = resolve;
+          finishSave = () => { onSaved(); resolve(); };
         }),
     );
     const screen = render(<WalletsAddMultisigStep2 />);
@@ -109,12 +110,37 @@ describe('multisig creation removal guard', () => {
     expect(dispatch).toHaveBeenCalledWith(action);
   });
 
+  it('closes after the save even if background wallet refresh is still running', async () => {
+    let markSaved: () => void = () => {};
+    addAndSaveWallet.mockImplementation((_wallet: unknown, onSaved: () => void) => {
+      markSaved = onSaved;
+      return new Promise<void>(() => {});
+    });
+    const screen = render(<WalletsAddMultisigStep2 />);
+    await act(async () => { fireEvent.press(screen.getByTestId('CreateButton')); });
+    await waitFor(() => expect(addAndSaveWallet).toHaveBeenCalled());
+    expect(parentGoBack).not.toHaveBeenCalled();
+    act(() => markSaved());
+    expect(parentGoBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for the success alert to close before leaving', async () => {
+    let dismissAlert: () => void = () => {};
+    (runAfterAlertDismissed as jest.Mock).mockImplementationOnce(callback => { dismissAlert = callback; return true; });
+    addAndSaveWallet.mockImplementation(async (_wallet: unknown, onSaved: () => void) => { onSaved(); });
+    const screen = render(<WalletsAddMultisigStep2 />);
+    await act(async () => { fireEvent.press(screen.getByTestId('CreateButton')); });
+    expect(parentGoBack).not.toHaveBeenCalled();
+    act(() => dismissAlert());
+    expect(parentGoBack).toHaveBeenCalledTimes(1);
+  });
+
   it('allows a confirmed exit while saving is stuck without navigating again after completion', async () => {
     let finishSave: () => void = () => {};
     addAndSaveWallet.mockImplementation(
-      () =>
+      (_wallet: unknown, onSaved: () => void) =>
         new Promise<void>(resolve => {
-          finishSave = resolve;
+          finishSave = () => { onSaved(); resolve(); };
         }),
     );
     (confirm as jest.Mock).mockResolvedValue(true);

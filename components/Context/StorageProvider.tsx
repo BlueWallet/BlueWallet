@@ -33,7 +33,7 @@ interface StorageContextType {
   addWallet: (wallet: TWallet) => void;
   currentSharedCosigner: string;
   setSharedCosigner: (cosigner: string) => void;
-  addAndSaveWallet: (wallet: TWallet) => Promise<void>;
+  addAndSaveWallet: (wallet: TWallet, onSaved?: () => void) => Promise<void>;
   fetchAndSaveWalletTransactions: (walletID: string) => Promise<void>;
   walletsInitialized: boolean;
   setWalletsInitialized: (initialized: boolean) => void;
@@ -393,7 +393,7 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
   );
 
   const addAndSaveWallet = useCallback(
-    async (w: TWallet) => {
+    async (w: TWallet, onSaved?: () => void) => {
       if (wallets.some(i => i.getID() === w.getID())) {
         triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
         presentAlert({ message: 'This wallet has been previously imported.' });
@@ -420,6 +420,7 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
         hapticFeedback: HapticFeedbackTypes.ImpactHeavy,
         message: w.type === WatchOnlyWallet.type ? loc.wallets.import_success_watchonly : loc.wallets.import_success,
       });
+      onSaved?.();
 
       await w.fetchBalance();
       try {

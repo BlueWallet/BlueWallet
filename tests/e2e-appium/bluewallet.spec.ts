@@ -388,7 +388,7 @@ catalystSuite('BlueWallet UI Tests - no wallets', test => {
 
       // created. verifying; never tap Send now
       await waitForText(driver, '0.00005');
-      await tapId(driver, 'TransactionDetailsButton');
+      await tapButtonWithLabel(driver, 'Details');
       const tx = Transaction.fromHex(await getText(driver, 'TxhexInput'));
       assert.strictEqual(tx.ins.length, 1);
       assert.strictEqual(tx.outs.length, 2);
