@@ -41,10 +41,16 @@ actor HostManager {
         guard !availableHosts.isEmpty else {
             return nil
         }
-        // Rotate the first host to the end
-        let currentHost = availableHosts.removeFirst()
-        availableHosts.append(currentHost)
-        return currentHost
+        // Rotate through the hosts, and return nil once every host has used up its retries.
+        // Without this, connectToNextAvailable looped forever when no server was reachable.
+        for _ in 0..<availableHosts.count {
+            let currentHost = availableHosts.removeFirst()
+            availableHosts.append(currentHost)
+            if !shouldSkipHost(currentHost.host) {
+                return currentHost
+            }
+        }
+        return nil
     }
 
     func shouldSkipHost(_ host: String) -> Bool {
