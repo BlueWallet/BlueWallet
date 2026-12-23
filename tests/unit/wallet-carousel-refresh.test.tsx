@@ -149,6 +149,7 @@ describe('wallet carousel refresh publish', () => {
     const onPress = jest.fn();
     const screen = render(<WalletsCarousel data={[wallet]} onPress={onPress} {...props} />);
 
+    assert.strictEqual(screen.getByLabelText(loc.wallets.list_title).props.accessibilityRole, 'list');
     assert.ok(screen.getByText('Old Label'));
     assert.ok(screen.getByText('1 BTC'));
     assert.strictEqual(screen.queryByText(loc.transactions.pending), null);
