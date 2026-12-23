@@ -277,12 +277,13 @@ class SwiftTCPClient {
                 let timeoutWorkItem = DispatchWorkItem { [weak self] in
                     guard let self = self else { return }
                     
-                    syncQueue.sync {
-                        if !isContinuationResolved {
-                            self.connectionState = .failed(SwiftTCPClientError.readTimedOut)
-                            print("Connection to \(host):\(port) timed out after \(self.readTimeout) seconds")
-                            completeOnce(.failure(SwiftTCPClientError.readTimedOut))
-                        }
+                    // completeOnce takes syncQueue itself. Calling it from inside syncQueue.sync
+                    // re-entered the same serial queue and crashed the extension on every timeout.
+                    let alreadyResolved = syncQueue.sync { isContinuationResolved }
+                    if !alreadyResolved {
+                        self.connectionState = .failed(SwiftTCPClientError.readTimedOut)
+                        print("Connection to \(host):\(port) timed out after \(self.readTimeout) seconds")
+                        completeOnce(.failure(SwiftTCPClientError.readTimedOut))
                     }
                 }
                 
