@@ -160,7 +160,11 @@ class SwiftTCPClient {
 
         parameters.prohibitExpensivePaths = false
         parameters.expiredDNSBehavior = .allow
+        #if !targetEnvironment(macCatalyst)
+        // Multipath TCP is refused inside the macOS app sandbox ("Operation not permitted"),
+        // which left Mac widgets waiting forever. Keep it for iOS only.
         parameters.multipathServiceType = .handover
+        #endif
         
         let tcpOptions = parameters.defaultProtocolStack.internetProtocol as? NWProtocolTCP.Options
         tcpOptions?.enableFastOpen = false  
