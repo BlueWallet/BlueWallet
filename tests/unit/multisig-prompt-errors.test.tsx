@@ -3,7 +3,6 @@ import { act, render, waitFor } from '@testing-library/react-native';
 import AddMultisigStep2 from '../../screen/wallets/addMultisigStep2';
 import ViewEditMultisigCosigners from '../../screen/wallets/ViewEditMultisigCosigners';
 import prompt from '../../helpers/prompt';
-import { retainScanResult } from '../../hooks/useScanQRCode';
 import presentAlert from '../../components/Alert';
 import loc from '../../loc';
 
@@ -17,6 +16,7 @@ const navigation = {
   goBack: jest.fn(),
 };
 
+jest.mock('../../hooks/useScanQRCode', () => ({ takeScanResult: jest.fn(() => mnemonic) }));
 jest.mock('../../helpers/prompt', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../components/Alert', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../components/themes', () => ({ useTheme: () => ({ colors: {} }) }));
@@ -54,7 +54,7 @@ describe('multisig prompt failures', () => {
       walletID: 'test',
       sheetAction: 'importMnemonic',
       sheetImportText: mnemonic,
-      sheetImportResultId: retainScanResult(mnemonic),
+      sheetImportResultId: 'scan-result-id',
       sheetAskPassphrase: true,
     });
     jest.clearAllMocks();
