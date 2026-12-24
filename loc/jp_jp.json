@@ -249,8 +249,6 @@
     "currency_source": "レート参照元：",
     "currency_fetch_error": "選択した通貨のレートを得るときにエラーが発生しました。",
     "default_title": "起動時",
-    "donate": "寄付",
-    "donate_description": "Blueが無料であり続けるためにご協力ください！",
     "electrum_connected": "接続済",
     "electrum_connected_not": "未接続",
     "electrum_error_connect": "指定されたElectrumサーバーに接続できません",

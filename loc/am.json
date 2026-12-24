@@ -236,8 +236,6 @@
     "currency_source": "ተመኑ የሚገኘው ከ",
     "currency_fetch_error": "ለተመረጠው ምንዛሬ ዋጋውን በማግኘት ላይ ሳለ ስህተት ተፈጥሯል።",
     "default_title": "በሚጀምርበት ጊዜ",
-    "donate": "ይለግሱ",
-    "donate_description": "Blue ነጻ ሆኖ እንዲቆይ ይርዱን!",
     "electrum_connected": "ተገናኝቷል",
     "electrum_connected_not": "አልተገናኘም",
     "electrum_error_connect": "ከቀረበው Electrum አገልጋይ ጋር መገናኘት አልተቻለም",

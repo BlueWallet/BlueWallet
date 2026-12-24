@@ -1,7 +1,9 @@
 # patches
 
 Local patches applied to `node_modules` by [`patch-package`](https://github.com/ds300/patch-package)
-on `postinstall` (see `package.json` → `scripts.patches`).
+on `postinstall` (see `package.json` → `scripts.patches`). Each patched package
+has a section here; its file is `<package>+<version>.patch`, with `+` for the
+`/` of a scoped name.
 
 When upstream ships an equivalent fix, drop the patch here and bump the dependency.
 
@@ -44,7 +46,7 @@ frameworks; the hook depends on CocoaPods' generated embedding script structure.
 
 ---
 
-## `@bugsnag+react-native+9.1.0.patch`
+## `@bugsnag/react-native`
 
 Removes the package's Android `consumerProguardFiles 'proguard-rules.pro'`
 declaration. The published package does not include that file, and Android
@@ -56,7 +58,7 @@ upgrade.
 
 ---
 
-## `react-native-notifications+5.2.2.patch`
+## `react-native-notifications`
 
 **What:** updates the Android library for React Native 0.88 and AGP 9:
 
@@ -84,7 +86,7 @@ ships New-Architecture-safe token delivery.
 
 ---
 
-## `react-native-context-menu-view+1.21.0.patch`
+## `react-native-context-menu-view`
 
 **What:** Android-only changes to `ContextMenuView.java`:
 
@@ -128,7 +130,7 @@ version and re-confirm the hunks still apply (`npx patch-package`).
 
 ---
 
-## `react-native-reanimated+4.7.1.patch`
+## `react-native-reanimated`
 
 Guards the AppKit import in `REAReducedMotion.h` so it is used only when UIKit
 accessibility is unavailable. Mac Catalyst exposes AppKit headers as well as
@@ -142,7 +144,7 @@ it while Reanimated's Android `.cxx` build cache exists under `node_modules`.
 
 ---
 
-## `react-native-screens+4.30.0.patch`
+## `react-native-screens`
 
 **What:** two hunks in `RNSBarButtonItem.mm`:
 
@@ -153,14 +155,35 @@ it while Reanimated's Android `.cxx` build cache exists under `node_modules`.
   `[UIAction actionWithTitle:image:identifier:handler:]` instead of `nil`, so
   menu actions carry their JS `identifier` too.
 
+And in `RNSScreen.mm` the three `RNS_IPHONE_OS_VERSION_AVAILABLE(26_1)` blocks
+of the sheet background effect also exclude `TARGET_OS_MACCATALYST`:
+`UISheetPresentationController.backgroundEffect` is an iOS-only API and does
+not build for Mac Catalyst
+(https://github.com/BlueWallet/BlueWallet/pull/9193).
+
 **Why:** the iOS 26 glass header builds nav-bar buttons through
 `unstable_headerRightItems`. The native `identifier` is not exposed as an
 accessibility identifier, so Detox/XCUITest could not target those bar
 buttons. Mirroring it onto `accessibilityIdentifier` makes them reachable
 from e2e tests.
 
-**Upstream:** no issue filed yet — local accessibility enhancement.
+**Upstream:** no issue filed yet. The identifiers are a local accessibility
+enhancement; the `RNSScreen.mm` hunks can go when upstream guards
+`backgroundEffect` for Catalyst itself.
 
 Added in BlueWallet PR https://github.com/BlueWallet/BlueWallet/pull/8508.
 When bumping `react-native-screens`, rename this patch to the new version
 and re-confirm the hunks still apply (`npx patch-package`).
+
+---
+
+## `react-native-prompt-android+1.0.0.patch`
+
+Adds an iOS and Mac Catalyst native module that presents a UIKit prompt from
+the active view controller instead of React Native's separate alert window,
+so prompts can appear over native-stack modals. It uses UIKit transition-coordinator callbacks before presenting, observes
+dismissal through a standard view-controller container, and reports presentation
+failures to the prompt helper. Concurrent prompt requests are presented in order. Android retains the package's
+existing path. The module is autolinked through its podspec; run `pod install`
+after applying the patch. Recheck iOS and Catalyst modal presentation, secure
+input and cancellation when upgrading React Native or the prompt package.

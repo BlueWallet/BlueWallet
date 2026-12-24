@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigation, CommonActions, RouteProp, useFocusEffect, useLocale, useRoute } from '@react-navigation/native';
 import { navigationRef, pop } from '../../NavigationService';
 import {
@@ -35,18 +35,18 @@ import { BlueLoading } from '../../components/BlueLoading';
 import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet';
 import { LightningCustodianWallet } from '../../class/wallets/lightning-custodian-wallet';
 import assert from 'assert';
-import { scanQrHelper } from '../../helpers/scan-qr.ts';
+import { useScanQRCode } from '../../hooks/useScanQRCode';
 import { LNDStackParamsList } from '../../navigation/LNDStackParamsList';
-import type { TWallet } from '../../class/wallets/types';
 import { errorMessage } from '../../helpers/errorMessage';
 
 const LNDCreateInvoice = () => {
+  const scanQRCode = useScanQRCode();
   const { wallets, saveToDisk, fetchAndSaveWalletTransactions } = useStorage();
   const { uri, walletID } = useRoute<RouteProp<LNDStackParamsList, 'LNDCreateInvoice'>>().params;
-  const wallet = useRef(wallets.find(item => item.getID() === walletID));
+  const wallet = wallets.find(item => item.getID() === walletID);
   const { colors } = useTheme();
-  const { navigate, goBack, setParams, isFocused } = useNavigation();
-  const [unit, setUnit] = useState(wallet.current?.getPreferredBalanceUnit() || BitcoinUnit.BTC);
+  const { navigate, goBack, isFocused } = useNavigation();
+  const [unit, setUnit] = useState(wallet?.getPreferredBalanceUnit() || BitcoinUnit.BTC);
   const [amount, setAmount] = useState<string>();
   const { direction } = useLocale();
   const [renderWalletSelectionButtonHidden, setRenderWalletSelectionButtonHidden] = useState(false);
@@ -59,7 +59,7 @@ const LNDCreateInvoice = () => {
   const [receiveLimits, setReceiveLimits] = useState<{ min: number; max: number } | null | undefined>(undefined);
   const [unifiedAddress, setUnifiedAddress] = useState<{ lightningAddress?: string; lnurl: string }>();
   const { height } = useWindowDimensions();
-  const isArk = wallet.current instanceof LightningArkWallet;
+  const isArk = wallet instanceof LightningArkWallet;
 
   const styleHooks = StyleSheet.create({
     scanRoot: {
@@ -112,7 +112,7 @@ const LNDCreateInvoice = () => {
         return;
       }
 
-      if (!wallet.current) {
+      if (!wallet) {
         triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
         presentAlert({ message: loc.wallets.no_ln_wallet_error });
         return goBack();
@@ -183,41 +183,47 @@ const LNDCreateInvoice = () => {
         presentAlert({ message: errorMessage(Err) });
       }
     },
-    [goBack, navigate, unit, walletID],
+    [goBack, navigate, unit, wallet, walletID],
   );
 
   useEffect(() => {
     const showSubscription = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', _keyboardDidShow);
     const hideSubscription = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', _keyboardDidHide);
-    let cancelled = false;
-    let stopWatching: (() => void) | undefined;
-    if (wallet.current instanceof LightningArkWallet) {
-      wallet.current.getReceiveLimits().then(limits => !cancelled && setReceiveLimits(limits));
-      wallet.current.getUnifiedAddress().then(address => !cancelled && setUnifiedAddress(address));
-      // A payment to the Unified address creates no invoice to poll, so watch the wallet itself
-      wallet.current
-        .subscribeToIncomingFunds(() => {
-          // once an invoice is created this screen sits under its view, which watches its own payment
-          if (!isFocused()) return;
-          triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
-          fetchAndSaveWalletTransactions(walletID);
-          goBack();
-        })
-        .then(stop => (cancelled ? stop() : (stopWatching = stop)))
-        .catch(error => console.log('[ARK] incoming funds watch failed:', errorMessage(error)));
-    }
     return () => {
-      cancelled = true;
-      stopWatching?.();
       showSubscription.remove();
       hideSubscription.remove();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    setReceiveLimits(undefined);
+    setUnifiedAddress(undefined);
+    if (!(wallet instanceof LightningArkWallet)) return;
+    let cancelled = false;
+    let stopWatching: (() => void) | undefined;
+    wallet.getReceiveLimits().then(limits => !cancelled && setReceiveLimits(limits));
+    wallet.getUnifiedAddress().then(address => !cancelled && setUnifiedAddress(address));
+    // A payment to the Unified address creates no invoice to poll, so watch the wallet itself
+    wallet
+      .subscribeToIncomingFunds(() => {
+        // once an invoice is created this screen sits under its view, which watches its own payment
+        if (!isFocused()) return;
+        triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
+        fetchAndSaveWalletTransactions(wallet.getID());
+        goBack();
+      })
+      .then(stop => (cancelled ? stop() : (stopWatching = stop)))
+      .catch(error => console.log('[ARK] incoming funds watch failed:', errorMessage(error)));
+    return () => {
+      cancelled = true;
+      stopWatching?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wallet]);
 
   const renderReceiveDetails = async () => {
     try {
-      wallet.current?.setUserHasSavedExport(true);
+      wallet?.setUserHasSavedExport(true);
       await saveToDisk();
       if (uri) {
         processLnurl(uri);
@@ -230,7 +236,7 @@ const LNDCreateInvoice = () => {
 
   useFocusEffect(
     useCallback(() => {
-      const currentWallet = wallet.current;
+      const currentWallet = wallet;
       if (currentWallet) {
         if (currentWallet.getUserHasSavedExport()) {
           renderReceiveDetails();
@@ -303,12 +309,12 @@ const LNDCreateInvoice = () => {
         }
       }
 
-      assert(wallet.current instanceof LightningArkWallet || wallet.current instanceof LightningCustodianWallet);
+      assert(wallet instanceof LightningArkWallet || wallet instanceof LightningCustodianWallet);
 
       // LNURL server bounds pre-check (Ark only): addInvoice() enforces the same,
       // but the screen owes a disabled-side message rather than a range error.
-      if (wallet.current instanceof LightningArkWallet && !lnurlParams) {
-        const limits = await wallet.current.getReceiveLimits();
+      if (wallet instanceof LightningArkWallet && !lnurlParams) {
+        const limits = await wallet.getReceiveLimits();
         if (!limits) {
           triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
           presentAlert({ message: loc.lnd.receiveUnavailable });
@@ -327,11 +333,11 @@ const LNDCreateInvoice = () => {
         }
       }
 
-      const invoiceRequest = await wallet.current.addInvoice(+invoiceAmount, description);
+      const invoiceRequest = await wallet.addInvoice(+invoiceAmount, description);
       triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
 
       // lets decode payreq and subscribe groundcontrol so we can receive push notification when our invoice is paid
-      const decoded = await wallet.current.decodeInvoice(invoiceRequest);
+      const decoded = await wallet.decodeInvoice(invoiceRequest);
       tryToObtainPermissions()
         .then(res => majorTomToGroundControl([], [decoded.payment_hash], []))
         .catch(err => console.error(err.message));
@@ -354,15 +360,14 @@ const LNDCreateInvoice = () => {
       }
 
       setTimeout(async () => {
-        assert(wallet.current instanceof LightningArkWallet || wallet.current instanceof LightningCustodianWallet);
         // wallet object doesnt have this fresh invoice in its internals, so we refetch it and only then save
-        await wallet.current.fetchUserInvoices();
+        await wallet.fetchUserInvoices();
         await saveToDisk();
       }, 1000);
 
       navigate('LNDViewInvoice', {
         invoice: invoiceRequest,
-        walletID: wallet.current.getID(),
+        walletID: wallet.getID(),
       });
     } catch (Err) {
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
@@ -384,7 +389,7 @@ const LNDCreateInvoice = () => {
   };
 
   const renderReceiveLimitsHint = () => {
-    if (!(wallet.current instanceof LightningArkWallet) || lnurlParams) return null;
+    if (!(wallet instanceof LightningArkWallet) || lnurlParams) return null;
     if (receiveLimits === undefined) return null;
     if (receiveLimits === null) return <Text style={styles.limitsHint}>{loc.lnd.receiveUnavailable}</Text>;
     return (
@@ -423,9 +428,9 @@ const LNDCreateInvoice = () => {
   };
 
   const navigateToScanQRCode = async () => {
-    const data = await scanQrHelper();
-    if (data) {
-      await processLnurl(data);
+    const result = await scanQRCode({ showFileImportButton: true });
+    if (result.status === 'scanned') {
+      await processLnurl(result.data);
     }
   };
 
@@ -446,7 +451,7 @@ const LNDCreateInvoice = () => {
   };
 
   const navigateToSelectWallet = () => {
-    navigate('SelectWallet', { onWalletSelect, chainType: Chain.OFFCHAIN });
+    navigate('SelectWallet', { chainType: Chain.OFFCHAIN });
   };
 
   const renderWalletSelectionButton = () => {
@@ -461,9 +466,9 @@ const LNDCreateInvoice = () => {
         )}
         <View style={styles.walletNameWrap}>
           <TouchableOpacity accessibilityRole="button" style={styles.walletNameTouch} onPress={navigateToSelectWallet}>
-            <Text style={[styles.walletNameText, styleHooks.walletNameText]}>{wallet.current?.getLabel()}</Text>
+            <Text style={[styles.walletNameText, styleHooks.walletNameText]}>{wallet?.getLabel()}</Text>
             <Text style={[styles.walletNameBalance, styleHooks.walletNameBalance]}>
-              {formatBalanceWithoutSuffix(wallet.current?.getBalance(), BitcoinUnit.SATS, false)}
+              {formatBalanceWithoutSuffix(wallet?.getBalance(), BitcoinUnit.SATS, false)}
             </Text>
             <Text style={[styles.walletNameSats, styleHooks.walletNameSats]}>{BitcoinUnit.SATS}</Text>
           </TouchableOpacity>
@@ -472,12 +477,7 @@ const LNDCreateInvoice = () => {
     );
   };
 
-  const onWalletSelect = (selectedWallet: TWallet) => {
-    setParams({ walletID: selectedWallet.getID() });
-    pop();
-  };
-
-  if (!wallet.current) {
+  if (!wallet) {
     return (
       <View style={[styles.root, styleHooks.root]}>
         <BlueLoading />

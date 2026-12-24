@@ -1,0 +1,172 @@
+name: Mac Catalyst Notarization
+
+on:
+  workflow_run:
+    workflows: [Release, Mac Catalyst TestFlight]
+    types: [completed]
+    branches: [master]
+
+permissions:
+  contents: read
+  actions: read
+
+# Waiting for environment approval here does not hold the Release concurrency group.
+concurrency:
+  group: catalyst-notarization-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    name: Find trusted master archive
+    if: >-
+      github.event.workflow_run.head_repository.id == github.repository_id &&
+      github.event.workflow_run.head_branch == 'master' &&
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      (github.event.workflow_run.path == '.github/workflows/build-ios-release-pullrequest.yml' ||
+      github.event.workflow_run.path == '.github/workflows/build-mac-catalyst.yml') &&
+      github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    outputs:
+      artifact_id: ${{ steps.archive.outputs.artifact_id }}
+      build_number: ${{ steps.archive.outputs.build_number }}
+    steps:
+      - name: Identify archive for this release attempt
+        id: archive
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const artifacts = await github.paginate(github.rest.actions.listWorkflowRunArtifacts, {
+              ...context.repo, run_id: run.id, per_page: 100,
+            });
+            const prefix = 'catalyst-archive-for-notarization-' + run.run_attempt + '-';
+            const archives = artifacts.filter(artifact => !artifact.expired && artifact.name.startsWith(prefix));
+            if (archives.length === 0) {
+              core.notice('No Catalyst archive was uploaded by this release attempt.');
+              return;
+            }
+            if (archives.length !== 1) {
+              core.setFailed('Expected exactly one Catalyst archive from this release attempt.');
+              return;
+            }
+            const buildNumber = archives[0].name.slice(prefix.length);
+            if (!/^\d{13}$/.test(buildNumber) || Number(buildNumber) < 6800000000000 || Number(buildNumber) > 6802100000000) {
+              core.setFailed('Invalid Catalyst archive build number.');
+              return;
+            }
+            core.setOutput('artifact_id', String(archives[0].id));
+            core.setOutput('build_number', buildNumber);
+
+  notarize:
+    name: Notarize DMG
+    needs: archive
+    if: needs.archive.outputs.artifact_id != ''
+    environment: developer-id-notarization
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - name: Authorize DMG notarization
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          ORG_MEMBERSHIP_TOKEN: ${{ secrets.ORG_MEMBERSHIP_TOKEN }}
+          ORIGINAL_ACTOR: ${{ github.event.workflow_run.actor.login }}
+          TRIGGERING_ACTOR: ${{ github.event.workflow_run.triggering_actor.login }}
+          RERUN_ACTOR: ${{ github.run_attempt > 1 && github.triggering_actor || '' }}
+        with:
+          github-token: ${{ secrets.ORG_MEMBERSHIP_TOKEN }}
+          script: |
+            const token = process.env.ORG_MEMBERSHIP_TOKEN;
+            if (!token) {
+              core.setFailed('ORG_MEMBERSHIP_TOKEN is required to check organization membership for DMG notarization.');
+              return;
+            }
+            const org = context.repo.owner;
+            if (!process.env.ORIGINAL_ACTOR || !process.env.TRIGGERING_ACTOR) {
+              core.setFailed('The release actor could not be verified.');
+              return;
+            }
+            const actors = [...new Set([process.env.ORIGINAL_ACTOR, process.env.TRIGGERING_ACTOR, process.env.RERUN_ACTOR].filter(Boolean))];
+            for (const username of actors) {
+              try {
+                await github.rest.orgs.checkMembershipForUser({ org, username });
+              } catch (error) {
+                core.setFailed(`Cannot authorize ${username} for DMG notarization: organization membership check failed (HTTP ${error.status || 'unknown'}).`);
+                return;
+              }
+            }
+
+      - name: Checkout trusted source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: latest
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        with:
+          ruby-version: 3.4.13
+
+      - name: Install Ruby dependencies
+        run: bundle install
+
+      - name: Download trusted archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.archive.outputs.artifact_id }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/catalyst-archive
+
+      - name: Prepare signing credentials and archive
+        env:
+          API_KEY_CONTENT: ${{ secrets.DEVELOPER_ID_APP_STORE_CONNECT_API_KEY_CONTENT }}
+        run: |
+          set -euo pipefail
+          test -n "$API_KEY_CONTENT"
+          printf '%s' "$API_KEY_CONTENT" > "$RUNNER_TEMP/notarization-api-key.json"
+          mkdir -p "$RUNNER_TEMP/archive"
+          tar -xzf "$RUNNER_TEMP/catalyst-archive/catalyst-archive.tar.gz" -C "$RUNNER_TEMP/archive"
+          archives=("$RUNNER_TEMP"/archive/*.xcarchive)
+          test "${#archives[@]}" -eq 1 && test -d "${archives[0]}"
+          echo "CATALYST_ARCHIVE_PATH=${archives[0]}" >> "$GITHUB_ENV"
+          password="$(openssl rand -hex 32)"
+          echo "::add-mask::$password"
+          echo "KEYCHAIN_PASSWORD=$password" >> "$GITHUB_ENV"
+
+      - name: Create temporary signing keychain
+        run: >-
+          bundle exec fastlane run create_keychain name:developer-id.keychain
+          default_keychain:true unlock:true timeout:7200 lock_when_sleeps:true
+          lock_after_timeout:true add_to_search_list:false require_create:true
+
+      - name: Export and notarize Developer ID DMG
+        id: notarize_dmg
+        env:
+          SKIP_APP_STORE_CONNECT_AUTH: '1'
+          CATALYST_TEAM_ID: ${{ secrets.DEVELOPER_ID_TEAM_ID }}
+          GIT_URL: ${{ secrets.DEVELOPER_ID_MATCH_GIT_URL }}
+          GIT_ACCESS_TOKEN: ${{ secrets.DEVELOPER_ID_MATCH_GIT_ACCESS_TOKEN }}
+          MATCH_PASSWORD: ${{ secrets.DEVELOPER_ID_MATCH_PASSWORD }}
+          KEYCHAIN_NAME: developer-id
+          APP_STORE_CONNECT_API_KEY_PATH: ${{ runner.temp }}/notarization-api-key.json
+          NEW_BUILD_NUMBER: ${{ needs.archive.outputs.build_number }}
+        run: bundle exec fastlane mac notarize_catalyst_dmg
+
+      - name: Upload notarized DMG
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.notarize_dmg.outputs.catalyst_dmg_path }}
+          if-no-files-found: error
+          archive: false
+          retention-days: 7
+
+      - name: Cleanup credentials
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/notarization-api-key.json"
+          bundle exec fastlane run delete_keychain name:developer-id.keychain || true

@@ -238,8 +238,6 @@
     "currency_source": "A taxa é obtida de",
     "currency_fetch_error": "Ocorreu um erro ao tentar obter o índice da moeda selecionada.",
     "default_title": "Ao abrir",
-    "donate": "Doar",
-    "donate_description": "Ajude-nos a manter o Blue gratuito!",
     "electrum_connected": "Conectado",
     "electrum_connected_not": "Não conectado",
     "electrum_error_connect": "Não foi possível conectar ao servidor Electrum fornecido",

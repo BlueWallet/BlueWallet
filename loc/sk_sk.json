@@ -236,8 +236,6 @@
     "currency_source": "Kurz je získavaný z",
     "currency_fetch_error": "Pri získavaní kurzu pre vybranú menu nastala chyba.",
     "default_title": "Pri spustení",
-    "donate": "Prispieť",
-    "donate_description": "Pomôžte nám udržať Blue zadarmo!",
     "electrum_connected": "Pripojené",
     "electrum_connected_not": "Nepripojené",
     "electrum_error_connect": "Nemožno sa pripojiť k zadanému Electrum serveru",

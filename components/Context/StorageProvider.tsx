@@ -13,7 +13,6 @@ import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/h
 import { startAndDecrypt } from '../../blue_modules/start-and-decrypt';
 import { majorTomToGroundControl, unsubscribe } from '../../blue_modules/notifications';
 import { navigationRef } from '../../NavigationService';
-import { getScanWasBBQR } from '../../helpers/scan-qr.ts';
 import { setWalletIdMustUseBBQR } from '../../blue_modules/ur';
 
 const BlueApp = BlueAppClass.getInstance();
@@ -32,7 +31,7 @@ interface StorageContextType {
   addWallet: (wallet: TWallet) => void;
   currentSharedCosigner: string;
   setSharedCosigner: (cosigner: string) => void;
-  addAndSaveWallet: (wallet: TWallet) => Promise<void>;
+  addAndSaveWallet: (wallet: TWallet, importWasBBQR?: boolean) => Promise<void>;
   fetchAndSaveWalletTransactions: (walletID: string) => Promise<void>;
   walletsInitialized: boolean;
   setWalletsInitialized: (initialized: boolean) => void;
@@ -415,7 +414,7 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
   );
 
   const addAndSaveWallet = useCallback(
-    async (w: TWallet) => {
+    async (w: TWallet, importWasBBQR = false) => {
       if (wallets.some(i => i.getID() === w.getID())) {
         triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
         presentAlert({ message: 'This wallet has been previously imported.' });
@@ -425,11 +424,7 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
       if (w.getLabel() === emptyWalletLabel) w.setLabel(loc.wallets.import_imported + ' ' + w.typeReadable);
       w.setUserHasSavedExport(true);
       addWallet(w);
-      if (getScanWasBBQR()) {
-        // to avoid proxying `useBBQR` through a bunch of screens during import procedure, we use a trick:
-        // on add-wallet screen we reset `lastScanWasBBQR` to false. then potentially user scans QR in BBQR format
-        // and saves his wallet to storage, in which case execution lands here, where we check last scan and save walletID
-        // internally as a marker that this wallet should display animated QR codes in this format
+      if (importWasBBQR) {
         await setWalletIdMustUseBBQR(w.getID());
       }
       triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);

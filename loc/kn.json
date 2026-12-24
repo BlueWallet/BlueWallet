@@ -236,8 +236,6 @@
     "currency_source": "ದರವನ್ನು ಪಡೆಯಲಾಗಿದೆ ಇಲ್ಲಿಂದ",
     "currency_fetch_error": "ಆಯ್ಕೆ ಮಾಡಿದ ಕರೆನ್ಸಿಗೆ ದರವನ್ನು ಪಡೆಯುವಾಗ ದೋಷ ಸಂಭವಿಸಿದೆ.",
     "default_title": "ಆರಂಭದಲ್ಲಿ",
-    "donate": "ದಾನ ಮಾಡಿ",
-    "donate_description": "Blue ಅನ್ನು ಉಚಿತವಾಗಿ ಇರಿಸಲು ಸಹಾಯ ಮಾಡಿ!",
     "electrum_connected": "ಸಂಪರ್ಕಗೊಂಡಿದೆ",
     "electrum_connected_not": "ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ",
     "electrum_error_connect": "ಒದಗಿಸಿದ Electrum ಸರ್ವರ್‌ಗೆ ಸಂಪರ್ಕಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ",

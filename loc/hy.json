@@ -236,8 +236,6 @@
     "currency_source": "Փոխարժեքը ստացվում է",
     "currency_fetch_error": "Ընտրված արժույթի փոխարժեքը ստանալիս սխալ առաջացավ։",
     "default_title": "Գործարկման ժամանակ",
-    "donate": "Նվիրաբերել",
-    "donate_description": "Օգնեք մեզ պահել Blue-ն անվճար։",
     "electrum_connected": "Միացված է",
     "electrum_connected_not": "Միացված չէ",
     "electrum_error_connect": "Հնարավոր չէ միանալ տրամադրված Electrum սերվերին",

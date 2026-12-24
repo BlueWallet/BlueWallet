@@ -236,8 +236,6 @@
     "currency_source": "අනුපාතය ලබා ගන්නා ස්ථානය",
     "currency_fetch_error": "තෝරාගත් මුදල් සඳහා ගාස්තුව ලබා ගැනීමේදී දෝෂයක් ඇති විය.",
     "default_title": "දියත් කිරීමේදී",
-    "donate": "පරිත්‍යාග කරන්න",
-    "donate_description": "Blue නොමිලේ තබා ගැනීමට අපට උදව් කරන්න!",
     "electrum_connected": "සම්බන්ධයි",
     "electrum_connected_not": "සම්බන්ධ නොවේ",
     "electrum_error_connect": "සපයා ඇති Electrum සේවාදායකය වෙත සම්බන්ධ විය නොහැක",

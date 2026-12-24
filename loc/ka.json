@@ -236,8 +236,6 @@
     "currency_source": "კურსი მიიღება",
     "currency_fetch_error": "არჩეული ვალუტის კურსის მიღებისას მოხდა შეცდომა.",
     "default_title": "გაშვებისას",
-    "donate": "შემოწირულობა",
-    "donate_description": "დაგვეხმარეთ Blue უფასოდ შენარჩუნებაში!",
     "electrum_connected": "დაკავშირებულია",
     "electrum_connected_not": "არ არის დაკავშირებული",
     "electrum_error_connect": "მითითებულ Electrum სერვერთან დაკავშირება ვერ ხერხდება",

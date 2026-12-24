@@ -236,8 +236,6 @@
     "currency_source": "Rate wordt opgehaald van",
     "currency_fetch_error": "Er is een fout opgetreden bij het ophalen van de koers voor de geselecteerde muntsoort.",
     "default_title": "Bij opstarten",
-    "donate": "Doneren",
-    "donate_description": "Help ons om Blue gratis te houden!",
     "electrum_connected": "Verbonden",
     "electrum_connected_not": "Niet verbonden",
     "electrum_error_connect": "Kan geen verbinding maken met de opgegeven Electrum-server",

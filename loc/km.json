@@ -236,8 +236,6 @@
     "currency_source": "អត្រាត្រូវបានទាញយកពី",
     "currency_fetch_error": "មានកំហុសក្នុងពេលទាញយកអត្រាសម្រាប់រូបិយប័ណ្ណដែលបានជ្រើសរើស។",
     "default_title": "ពេលបើកដំណើរការ",
-    "donate": "បរិច្ចាគ",
-    "donate_description": "ជួយយើងរក្សា Blue ឲ្យឥតគិតថ្លៃ!",
     "electrum_connected": "បានភ្ជាប់",
     "electrum_connected_not": "មិនបានភ្ជាប់",
     "electrum_error_connect": "មិនអាចភ្ជាប់ទៅម៉ាស៊ីនមេ Electrum ដែលបានផ្ដល់បានទេ",

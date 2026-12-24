@@ -57,8 +57,11 @@ jobs:
       - name: Install ccache
         run: brew install ccache
 
-      - name: Cache ccache
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      # Pull requests restore the newest master cache (restore-keys). Only a master push saves one: a cache
+      # a pull request saves is visible to that pull request alone.
+      - name: Restore ccache
+        id: ccache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.ccache
           key: ${{ runner.os }}-ccache-${{ github.sha }}
@@ -146,6 +149,14 @@ jobs:
         if: always()
         run: ccache -s || true
 
+      # A cache per pull request commit (390 MB each) filled the repository's 10 GB and evicted the other workflows' entries.
+      - name: Save ccache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.ccache
+          key: ${{ runner.os }}-ccache-${{ github.sha }}
+
       - name: Package simulator app
         run: |
           APP_DIR="ios/build/Build/Products/${BUILD_CONFIGURATION}-iphonesimulator/BlueWallet.app"
@@ -220,6 +231,18 @@ jobs:
           xcrun simctl boot "$UDID" 2>/dev/null || true
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl launch "$UDID" com.apple.springboard >/dev/null 2>&1 || true
+          echo "SIMULATOR_UDID=$UDID" >> "$GITHUB_ENV"
+
+      # XCTest of the native code: the test target is compiled here and run on the simulator that is already up,
+      # a few minutes in all, so no machine of its own. A broken test fails here and not after an hour of detox.
+      - name: Run native unit tests
+        run: >-
+          xcodebuild test
+          -project ios/BlueWallet.xcodeproj
+          -scheme ShareExtensionTests
+          -destination "id=$SIMULATOR_UDID"
+          -parallel-testing-enabled NO
+          CODE_SIGNING_ALLOWED=NO
 
       # Cut animations so detox sync stays steady on slow CI VMs; Reduce Motion makes reanimated skip to final value.
       - name: Disable simulator animations

@@ -1,3 +1,4 @@
+import { scannerRemoved } from '../hooks/useScanQRCode';
 import { createNativeStackNavigator, NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import React, { lazy } from 'react';
 import { Platform } from 'react-native';
@@ -8,7 +9,7 @@ import { withLazySuspense } from './LazyLoadingIndicator';
 import { DetailViewStackParamList } from './DetailViewStackParamList';
 import { useStorage } from '../hooks/context/useStorage';
 import loc from '../loc';
-import navigationStyle, { CloseButtonPosition, withRouteParamHeaderOptions } from '../components/navigationStyle';
+import navigationStyle, { CloseButtonPosition, scannerPresentation, viewEditMultisigCosignersOptions } from '../components/navigationStyle';
 import { useTheme } from '../components/themes';
 import WalletXpub from '../screen/wallets/xpub';
 import WalletExport from '../screen/wallets/WalletExport';
@@ -17,6 +18,7 @@ import ViewEditMultisigProvideMnemonicsSheet from '../screen/wallets/ViewEditMul
 import ViewEditMultisigShareCosignerSheet from '../screen/wallets/ViewEditMultisigShareCosignerSheet';
 import ClipboardDetected from '../screen/ClipboardDetected';
 import { navigationGuardRouter } from './navigationGuard';
+import { ROOT_NAVIGATOR_ID } from './rootNavigatorId';
 import AppShortcut from '../screen/AppShortcut';
 import { isIOS26OrHigher } from '../blue_modules/environment';
 import { WatchOnlyWallet } from '../class/wallets/watch-only-wallet';
@@ -71,7 +73,7 @@ const MainRoot = () => {
   const theme = useTheme();
 
   return (
-    <DetailViewStack.Navigator UNSTABLE_router={navigationGuardRouter} screenOptions={{ headerShown: false }}>
+    <DetailViewStack.Navigator id={ROOT_NAVIGATOR_ID} UNSTABLE_router={navigationGuardRouter} screenOptions={{ headerShown: false }}>
       {!walletsInitialized ? (
         <DetailViewStack.Screen name="UnlockWithScreen" component={UnlockWith} />
       ) : (
@@ -83,7 +85,7 @@ const MainRoot = () => {
             name="KeyboardShortcuts"
             component={KeyboardShortcuts}
             options={navigationStyle({
-              title: 'Keyboard Shortcuts',
+              title: loc.menu.keyboard_shortcuts_title,
               presentation: 'modal',
               headerShown: true,
               headerBackVisible: false,
@@ -148,19 +150,7 @@ const MainRoot = () => {
           <DetailViewStack.Screen
             name="ViewEditMultisigCosigners"
             component={LazyViewEditMultisigCosigners}
-            options={navigationStyle(
-              {
-                title: loc.multisig.view_edit_cosigners,
-                presentation: 'modal',
-                headerShown: true,
-                gestureEnabled: false,
-                // Android already shows the system back button for this modal.
-                closeButtonPosition: Platform.OS === 'android' ? CloseButtonPosition.None : CloseButtonPosition.Right,
-                headerStyle: { backgroundColor: theme.colors.elevated },
-                contentStyle: { backgroundColor: theme.colors.elevated },
-              },
-              withRouteParamHeaderOptions({ headerRight: true }),
-            )(theme)}
+            options={viewEditMultisigCosignersOptions(theme)}
           />
           <DetailViewStack.Screen
             name="ViewEditMultisigCosignerViewSheet"
@@ -271,12 +261,10 @@ const MainRoot = () => {
           <DetailViewStack.Screen
             name="ScanQRCode"
             component={LazyScanQRCodeComponent}
-            options={{
-              headerShown: false,
-              statusBarHidden: true,
-              orientation: 'portrait',
-              presentation: 'fullScreenModal',
-            }}
+            listeners={({ route }) => ({
+              beforeRemove: () => scannerRemoved(route.params.requestId),
+            })}
+            options={{ headerShown: false, statusBarHidden: true, orientation: 'portrait', presentation: scannerPresentation }}
           />
         </>
       )}

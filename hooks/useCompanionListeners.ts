@@ -1,4 +1,3 @@
-import { useNavigation, CommonActions } from '@react-navigation/native';
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState, AppStateStatus, Linking } from 'react-native';
 import { updateExchangeRate } from '../blue_modules/currency';
@@ -46,7 +45,6 @@ const useCompanionListeners = () => {
   } = useStorage();
   const appState = useRef<AppStateStatus>(AppState.currentState);
   const hasHandledInitialURL = useRef(false);
-  const navigation = useNavigation();
 
   // We need to call hooks unconditionally before any conditional logic
   // We'll use this check inside the effects to conditionally run logic
@@ -79,9 +77,13 @@ const useCompanionListeners = () => {
         }
       }, 5000);
 
-      // Process notifications
-      for (const payload of notifications2process) {
-        const wasTapped = payload.foreground === false || (payload.foreground === true && payload.userInteraction);
+      // a flow opened on top of the wallets (send, add wallet) is not left for a push
+      const rootState = navigationRef.getRootState();
+      const canNavigate = rootState?.routes[rootState.index].name === 'DrawerRoot';
+
+      // navigationRef, not useNavigation(): the wallet screens are in a stack below this hook, navigate() only bubbles up
+      for (const payload of [...notifications2process, ...deliveredNotifications]) {
+        const wasTapped = canNavigate && payload.userInteraction;
 
         console.log('processing push notification:', payload);
 
@@ -101,13 +103,13 @@ const useCompanionListeners = () => {
           const walletID = wallet.getID();
           fetchAndSaveWalletTransactions(walletID);
           if (wasTapped) {
-            if (payload.type !== 3 || wallet.chain === Chain.OFFCHAIN) {
-              navigation.navigate('WalletTransactions', {
+            if (+payload.type !== 3 || wallet.chain === Chain.OFFCHAIN) {
+              navigationRef.navigate('WalletTransactions', {
                 walletID,
                 walletType: wallet.type,
               });
             } else {
-              navigation.navigate('ReceiveDetails', {
+              navigationRef.navigate('ReceiveDetails', {
                 walletID,
                 address: payload.address,
               });
@@ -121,71 +123,24 @@ const useCompanionListeners = () => {
       }
 
       if (deliveredNotifications.length > 0) {
-        for (const payload of deliveredNotifications) {
-          const wasTapped = payload.foreground === false || (payload.foreground === true && payload.userInteraction);
-
-          console.log('processing push notification:', payload);
-
-          let wallet;
-          switch (+payload.type) {
-            case 2:
-            case 3:
-              wallet = wallets.find(w => w.weOwnAddress(payload.address));
-              break;
-            case 1:
-            case 4:
-              wallet = wallets.find(w => w.weOwnTransaction(payload.txid || payload.hash));
-              break;
-          }
-
-          if (wallet) {
-            const walletID = wallet.getID();
-            fetchAndSaveWalletTransactions(walletID);
-            if (wasTapped) {
-              if (payload.type !== 3 || wallet.chain === Chain.OFFCHAIN) {
-                navigationRef.dispatch(
-                  CommonActions.navigate({
-                    name: 'WalletTransactions',
-                    params: {
-                      walletID,
-                      walletType: wallet.type,
-                    },
-                  }),
-                );
-              } else {
-                navigationRef.dispatch(
-                  CommonActions.navigate({
-                    name: 'ReceiveDetails',
-                    params: {
-                      walletID,
-                      address: payload.address,
-                    },
-                  }),
-                );
-              }
-
-              return true;
-            }
-          } else {
-            console.log('could not find wallet while processing push notification, NOP');
-          }
-        }
-      }
-
-      if (deliveredNotifications.length > 0) {
         refreshAllWalletTransactions();
       }
     } catch (error) {
       console.error('Failed to process push notifications:', error);
     }
     return false;
-  }, [shouldActivateListeners, wallets, fetchAndSaveWalletTransactions, navigation, refreshAllWalletTransactions]);
+  }, [shouldActivateListeners, wallets, fetchAndSaveWalletTransactions, refreshAllWalletTransactions]);
+
+  // the handler is registered once, the ref keeps it aware of wallets added later
+  const processPushNotificationsRef = useRef(processPushNotifications);
+  useEffect(() => {
+    processPushNotificationsRef.current = processPushNotifications;
+  }, [processPushNotifications]);
 
   useEffect(() => {
     if (!shouldActivateListeners) return;
 
-    initializeNotifications(processPushNotifications);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    initializeNotifications(() => processPushNotificationsRef.current());
   }, [shouldActivateListeners]);
 
   const handleOpenURL = useCallback(
@@ -271,11 +226,18 @@ const useCompanionListeners = () => {
     if (!walletsInitialized) return;
     setNativeOpenFileHandler(async () => {
       const { data, uri } = await showFilePickerAndReadFile();
-      const fileUrl = uri && /\.(psbt|bwcosigner)$/i.test(uri) ? uri : data;
-      if (fileUrl) await handleOpenURL({ url: fileUrl });
+      if (!data) return;
+      // the copy of the picked file is already removed, so these two go by contents and not by path
+      if (uri && /\.psbt$/i.test(uri)) {
+        navigationRef.navigate('SendDetailsRoot', { screen: 'PsbtWithHardwareWallet', params: { deepLinkPSBT: data } });
+      } else if (uri && /\.bwcosigner$/i.test(uri)) {
+        if (DeeplinkSchemaMatch.hasNeededJsonKeysForMultiSigSharing(data)) setSharedCosigner(data);
+      } else {
+        await handleOpenURL({ url: data });
+      }
     });
     return () => setNativeOpenFileHandler(undefined);
-  }, [handleOpenURL, walletsInitialized]);
+  }, [handleOpenURL, setSharedCosigner, walletsInitialized]);
 
   const handleAppStateChange = useCallback(
     async (nextAppState: AppStateStatus) => {

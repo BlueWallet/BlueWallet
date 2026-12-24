@@ -236,8 +236,6 @@
     "currency_source": "दर यहाँबाट प्राप्त गरिएको छ",
     "currency_fetch_error": "चयन गरिएको मुद्राको लागि दर प्राप्त गर्दा एर्रोर भयो।",
     "default_title": "सुरुवातमा",
-    "donate": "दान गर्नुहोस्",
-    "donate_description": "Blue लाई निःशुल्क राख्न हामीलाई मद्दत गर्नुहोस्!",
     "electrum_connected": "जोडिएको",
     "electrum_connected_not": "जोडिएको छैन",
     "electrum_error_connect": "प्रदान गरिएको Electrum सर्भरमा जडान गर्न सकिएन",

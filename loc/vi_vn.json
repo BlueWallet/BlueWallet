@@ -236,8 +236,6 @@
     "currency_source": "Tỷ giá được lấy từ",
     "currency_fetch_error": "Có một lỗi trong khi truy xuất tỷ lệ cho tiền tệ đã chọn.",
     "default_title": "Khi khởi động",
-    "donate": "Quyên góp",
-    "donate_description": "Hãy giúp chúng tôi giữ cho Blue miễn phí!",
     "electrum_connected": "Đã kết nối",
     "electrum_connected_not": "Chưa kết nối",
     "electrum_error_connect": "Không thể kết nối đến máy chủ Electrum được cung cấp",

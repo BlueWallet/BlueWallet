@@ -86,6 +86,11 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             options[.url] = url
         }
 
+        // react-native-notifications reads the notification that launched the app from launch options
+        if let response = connectionOptions.notificationResponse {
+            options[.remoteNotification] = response.notification.request.content.userInfo
+        }
+
         return options.isEmpty ? nil : options
     }
 }

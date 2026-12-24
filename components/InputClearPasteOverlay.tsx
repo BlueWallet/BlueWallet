@@ -12,7 +12,7 @@ interface InputClearPasteOverlayChildProps {
 interface InputClearPasteOverlayProps {
   onClear: () => void;
   onPaste: (text: string) => void;
-  onScan: (text: string) => void;
+  onScan: (text: string, isBBQR?: boolean) => void;
   scanTestID?: string;
   children: React.ReactElement<InputClearPasteOverlayChildProps>;
 }

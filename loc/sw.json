@@ -236,8 +236,6 @@
     "currency_source": "Kiwango kinapatikana kutoka",
     "currency_fetch_error": "Kulikuwa na hitilafu wakati wa kupata kiwango cha sarafu iliyochaguliwa.",
     "default_title": "Wakati wa Kuanzisha",
-    "donate": "Changia",
-    "donate_description": "Tusaidie kuweka Blue ya bure!",
     "electrum_connected": "Imeunganishwa",
     "electrum_connected_not": "Haijaunganishwa",
     "electrum_error_connect": "Imeshindwa kuunganishwa na seva ya Electrum iliyotolewa",

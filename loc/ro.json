@@ -236,8 +236,6 @@
     "currency_source": "Rata este obținută de la",
     "currency_fetch_error": "A apărut o eroare la obținerea ratei pentru moneda selectată.",
     "default_title": "La pornire",
-    "donate": "Donează",
-    "donate_description": "Ajută-ne să păstrăm Blue gratuit!",
     "electrum_connected": "Conectat",
     "electrum_connected_not": "Nu e conectat",
     "electrum_error_connect": "Nu se poate conecta la serverul Electrum furnizat",

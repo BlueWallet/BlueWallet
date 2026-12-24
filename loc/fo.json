@@ -249,8 +249,6 @@
     "currency_source": "Gjaldoyrakostnaðurin er frá",
     "currency_fetch_error": "Vegna villu bar ikki til at fáa gjaldoyrakostnaðin fyri valda gjaldoyrað.",
     "default_title": "Byrjan",
-    "donate": "Stuðla",
-    "donate_description": "Stuðla sjálvbodnu menningini, so BlueWallet framhaldandi kann verða fræls og ókeypis!",
     "electrum_connected": "Sambundin",
     "electrum_connected_not": "Ósambundin",
     "electrum_error_connect": "Bar ikki til at sambinda við ásetta Electrum-ambætaran",

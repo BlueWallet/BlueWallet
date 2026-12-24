@@ -246,6 +246,9 @@ export class AbstractWallet {
       this.secret.startsWith('sh(') ||
       this.secret.startsWith('tr(')
     ) {
+      // a comma means more than one key, e.g. a tr() script tree, which we can't watch: leave it raw so it fails validation
+      if (this.secret.includes(',')) return this;
+
       const xpubIndex = Math.max(this.secret.indexOf('xpub'), this.secret.indexOf('ypub'), this.secret.indexOf('zpub'));
       let fpAndPath;
       if (this.secret.includes('[')) {

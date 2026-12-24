@@ -236,8 +236,6 @@
     "currency_source": "ریٹ حاصل کیا جاتا ہے بذریعہ",
     "currency_fetch_error": "منتخب کردہ کرنسی کا ریٹ حاصل کرتے ہوئے ایک خرابی پیش آئی۔",
     "default_title": "شروع ہونے پر",
-    "donate": "عطیہ دیں",
-    "donate_description": "Blue کو مفت رکھنے میں ہماری مدد کریں!",
     "electrum_connected": "منسلک",
     "electrum_connected_not": "غیر منسلک",
     "electrum_error_connect": "فراہم کردہ Electrum سرور سے منسلک نہیں ہو سکتا",
