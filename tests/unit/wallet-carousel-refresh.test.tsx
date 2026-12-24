@@ -3,7 +3,7 @@ import assert from 'assert';
 import { render } from '@testing-library/react-native';
 
 import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet';
-import WalletsCarousel, { walletHasPendingTransaction } from '../../components/WalletsCarousel';
+import WalletsCarousel, { WalletCarouselItem, walletHasPendingTransaction } from '../../components/WalletsCarousel';
 import { TWallet } from '../../class/wallets/types';
 import loc, { formatBalance } from '../../loc';
 
@@ -87,6 +87,14 @@ describe('walletHasPendingTransaction', () => {
 });
 
 describe('wallet carousel refresh publish', () => {
+  it('exposes wallet selection to assistive technology', () => {
+    const wallet = makeWallet();
+    const result = render(<WalletCarouselItem item={wallet} hideBalance={false} onPress={() => {}} isSelectedWallet />);
+    expect(result.getByTestId('Old Label').props.accessibilityState).toEqual({ selected: true });
+    expect(result.getByTestId('Old Label').props.focusable).toBe(true);
+    result.rerender(<WalletCarouselItem item={wallet} hideBalance={false} onPress={() => {}} isSelectedWallet={false} />);
+    expect(result.getByTestId('Old Label').props.accessibilityState).toEqual({ selected: false });
+  });
   it.each([
     { name: 'FlatList animateChanges', props: { animateChanges: true } },
     { name: 'FlatList default (no animateChanges)', props: {} },

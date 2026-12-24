@@ -35,7 +35,10 @@ jest.mock('react-native-drawer-layout', () => ({
   ),
 }));
 jest.mock('../../hooks/useCompanionListeners', () => () => {});
-jest.mock('../../blue_modules/layout', () => ({ shouldUseWideLayout: () => mockWideLayout }));
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ width: mockWideLayout ? 1024 : 390, height: 800, scale: 1, fontScale: 1 }),
+}));
 jest.mock('../../blue_modules/hapticFeedback', () => ({
   __esModule: true,
   default: jest.fn(),

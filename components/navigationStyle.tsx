@@ -3,7 +3,8 @@ import type { ParamListBase, RouteProp } from '@react-navigation/native';
 import React from 'react';
 import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 
-import { isDesktop, isHandset, isIOS26OrHigher } from '../blue_modules/environment';
+import { isDesktop, isIOS26OrHigher } from '../blue_modules/environment';
+import { isDrawerOpen } from '../navigation/drawerStatus';
 import loc from '../loc';
 import type { DetailViewStackParamList } from '../navigation/DetailViewStackParamList';
 import { Theme } from './themes';
@@ -150,9 +151,8 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
         },
       ];
 
-      // headerLeft/headerRight: iOS 17, iOS 18, Android, iPad, and Mac.
-      // unstable_header*Items is the liquid-glass button, and only an iOS 26 phone draws it. Setting it on iPad or Mac breaks the header.
-      const useIOS26HeaderItems = isIOS26OrHigher && isHandset;
+      // Screen options are callbacks, so use the drawer state helper instead of a React hook.
+      const useIOS26HeaderItems = isIOS26OrHigher && !isDrawerOpen(navigation);
 
       if (closeButton === CloseButtonPosition.Right) {
         if (useIOS26HeaderItems) {

@@ -27,7 +27,6 @@ import { LightningArkWallet } from '../class/wallets/lightning-ark-wallet';
 import { LightningCustodianWallet } from '../class/wallets/lightning-custodian-wallet';
 import { MultisigHDWallet } from '../class/wallets/multisig-hd-wallet';
 import WalletGradient from '../class/wallet-gradient';
-import { shouldUseWideLayout } from '../blue_modules/layout';
 import loc, { formatBalance, transactionTimeToReadable } from '../loc';
 import { BlurredBalanceView } from './BlurredBalanceView';
 import { withAlpha } from './color';
@@ -77,6 +76,7 @@ export const walletHasPendingTransaction = (item: TWallet): boolean => {
 
 interface NewWalletPanelProps {
   onPress: () => void;
+  horizontal: boolean;
 }
 
 const nStyles = StyleSheet.create({
@@ -106,13 +106,12 @@ const nStyles = StyleSheet.create({
   },
 });
 
-const NewWalletPanel: React.FC<NewWalletPanelProps> = ({ onPress }) => {
+const NewWalletPanel: React.FC<NewWalletPanelProps> = ({ onPress, horizontal }) => {
   const { colors } = useTheme();
-  const { height, width } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const itemWidth = getWalletCarouselItemWidth(width);
-  const isWideLayout = shouldUseWideLayout(width, height);
   const nStylesHooks = StyleSheet.create({
-    container: isWideLayout
+    container: !horizontal
       ? {
           paddingHorizontal: 24,
           marginVertical: 16,
@@ -144,7 +143,7 @@ const NewWalletPanel: React.FC<NewWalletPanelProps> = ({ onPress }) => {
         onPress={onPress}
         testID="CreateAWallet"
         style={({ pressed }) => [
-          isWideLayout ? {} : { width: itemWidth * 1.2 },
+          horizontal ? { width: itemWidth * 1.2 } : {},
           {
             opacity: pressed ? 0.9 : 1.0,
           },
@@ -157,7 +156,7 @@ const NewWalletPanel: React.FC<NewWalletPanelProps> = ({ onPress }) => {
             nStyles.container,
             nStylesHooks.container,
             { backgroundColor: colors.lightButton },
-            isWideLayout ? {} : { width: itemWidth },
+            horizontal ? { width: itemWidth } : {},
             animatedScaleStyle,
           ]}
         >
@@ -322,9 +321,8 @@ export const WalletCarouselItem: React.FC<WalletCarouselItemProps> = ({
   const balanceOpacity = useSharedValue(1);
   const balanceTranslateY = useSharedValue(0);
   const { colors } = useTheme();
-  const { height, width, fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const itemWidth = getWalletCarouselItemWidth(width);
-  const isWideLayout = shouldUseWideLayout(width, height);
   const isCompact = sizeVariant === 'compact';
   const { direction } = useLocale();
   const scaledCardStyles = useMemo(
@@ -454,13 +452,12 @@ export const WalletCarouselItem: React.FC<WalletCarouselItemProps> = ({
 
   return (
     <Animated.View
-      style={[
-        isWideLayout || !horizontal ? [iStyles.rootLargeDevice, customStyle] : [iStyles.root, { width: itemWidth }, customStyle],
-        animatedCardStyle,
-      ]}
+      style={[!horizontal ? [iStyles.rootLargeDevice, customStyle] : [iStyles.root, { width: itemWidth }, customStyle], animatedCardStyle]}
     >
       <Pressable
         accessibilityRole="button"
+        accessibilityState={isSelectedWallet === undefined ? undefined : { selected: isSelectedWallet }}
+        focusable
         testID={walletLabel}
         onPressIn={onPressedIn}
         onPressOut={onPressedOut}
@@ -590,7 +587,7 @@ const WalletsCarousel = forwardRef<CarouselListRefType, WalletsCarouselProps>((p
     animateChanges = false,
   } = props;
 
-  const { height, width, fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const itemWidth = React.useMemo(() => getWalletCarouselItemWidth(width), [width]);
   const snapInterval = React.useMemo(() => itemWidth, [itemWidth]);
   const snapOffsets = React.useMemo(() => {
@@ -612,8 +609,6 @@ const WalletsCarousel = forwardRef<CarouselListRefType, WalletsCarouselProps>((p
 
   const flatListRef = useRef<FlatList<TWallet>>(null);
   const walletRefs = useRef<Record<string, React.MutableRefObject<View | null>>>({});
-
-  const isWideLayout = shouldUseWideLayout(width, height);
 
   useImperativeHandle(ref, (): CarouselListRefType => {
     if (isFlatList) {
@@ -908,7 +903,7 @@ const WalletsCarousel = forwardRef<CarouselListRefType, WalletsCarouselProps>((p
       paddingBottom: scaleLayoutUp(WALLET_CAROUSEL_PADDING_BOTTOM, fontScale),
     },
     contentLargeScreen: {
-      paddingHorizontal: isWideLayout ? 16 : 12,
+      paddingHorizontal: 16,
     },
   });
 
@@ -937,7 +932,7 @@ const WalletsCarousel = forwardRef<CarouselListRefType, WalletsCarouselProps>((p
       scrollToOverflowEnabled
       style={{ minHeight: sliderHeight }}
       onScrollToIndexFailed={onScrollToIndexFailed}
-      ListFooterComponent={onNewWalletPress ? <NewWalletPanel onPress={onNewWalletPress} /> : null}
+      ListFooterComponent={onNewWalletPress ? <NewWalletPanel onPress={onNewWalletPress} horizontal={horizontal} /> : null}
       {...props}
       // After `{...props}` so a caller `extraData` cannot drop `data` from the list's update signal.
       extraData={[props.extraData, data, animateChanges, newWalletsMap.current, selectedWallet, lastAddedWalletId.current]}
@@ -945,7 +940,7 @@ const WalletsCarousel = forwardRef<CarouselListRefType, WalletsCarouselProps>((p
   ) : (
     <View style={cStyles.contentLargeScreen} testID={props.testID}>
       {renderNonFlatListWallets()}
-      {onNewWalletPress && <NewWalletPanel onPress={onNewWalletPress} />}
+      {onNewWalletPress && <NewWalletPanel onPress={onNewWalletPress} horizontal={horizontal} />}
     </View>
   );
 });

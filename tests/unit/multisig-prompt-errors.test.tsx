@@ -6,6 +6,8 @@ import prompt from '../../helpers/prompt';
 import presentAlert from '../../components/Alert';
 import loc from '../../loc';
 
+jest.mock('react-native-drawer-layout', () => ({ Drawer: () => null }));
+
 const mnemonic = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 const params: Record<string, any> = {};
 const navigation = {

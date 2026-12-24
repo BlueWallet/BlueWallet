@@ -4,6 +4,8 @@ import { createImportWalletOptions } from '../../navigation/AddWalletStack';
 import type { AddWalletStackParamList } from '../../navigation/AddWalletStack';
 import type { ScreenDeps } from '../../components/navigationStyle';
 
+jest.mock('react-native-drawer-layout', () => ({ Drawer: () => null }));
+
 type ImportWalletDeps = ScreenDeps<AddWalletStackParamList, 'ImportWallet'>;
 
 jest.mock('../../typings/CommonToolTipActions', () => ({
@@ -26,7 +28,8 @@ describe('createImportWalletOptions', () => {
       },
     } as any)({
       navigation: {
-        getState: () => ({ index: 0 }),
+        getState: () => ({ index: 0, routes: [] }),
+        getParent: () => undefined,
         goBack: jest.fn(),
         setParams,
       } as unknown as ImportWalletDeps['navigation'],

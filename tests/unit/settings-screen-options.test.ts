@@ -2,8 +2,10 @@ import { NativeStackNavigationOptions } from '@react-navigation/native-stack';
 
 import { BlueDefaultTheme } from '../../components/themes';
 
+jest.mock('react-native-drawer-layout', () => ({ Drawer: () => null }));
+
 const optionsContext = {
-  navigation: { getState: () => ({ index: 1 }), goBack: jest.fn() },
+  navigation: { getState: () => ({ index: 1, routes: [] }), getParent: () => undefined, goBack: jest.fn() },
   route: { params: {} },
 };
 
