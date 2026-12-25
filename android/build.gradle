@@ -12,7 +12,6 @@ buildscript {
         firebaseVersion = "21.1.0"
         ndkVersion = "28.2.13676358"
         kotlinVersion = '2.2.0'
-        backgroundFetchVersion = "4.1.1"
     }
     repositories {
         google()

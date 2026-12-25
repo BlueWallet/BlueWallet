@@ -26,7 +26,6 @@ import { CreateTransactionUtxo } from '../../class/wallets/types';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
 import { BlueLoading } from '../../components/BlueLoading';
 import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet';
-import { stopArkBackgroundTask } from '../../blue_modules/arkade-background';
 import { SettingsSection, SettingsScrollView, settingsCardContent } from '../../components/SettingsSection';
 
 const bip32 = BIP32Factory(ecc);
@@ -91,11 +90,6 @@ export default class SelfTest extends Component {
     let isOk = true;
 
     try {
-      // Drain any Ark background-fetch listener before running the self-test.
-      // A live background-fetch timer keeps Detox's FabricTimersIdlingResource
-      // busy and disconnects the JS bridge before SelfTestOk can be observed.
-      await stopArkBackgroundTask();
-
       await new Promise(resolve => setTimeout(resolve, 1_000)); // propagate ui
 
       if (typeof navigator !== 'undefined' && navigator.product === 'ReactNative') {
@@ -117,8 +111,8 @@ export default class SelfTest extends Component {
       if (typeof navigator !== 'undefined' && navigator.product === 'ReactNative') {
         // Offline Ark smoke check: derive identity + namespace from a fixed
         // mnemonic. No init() / SDK / network — those calls hang Detox on CI.
-        // The full Ark address regression (BIP86 path, DelegateVtxo wiring,
-        // delegatorProvider) is pinned in tests/unit/lightning-ark-derivation.test.ts.
+        // The full Ark address regression (BIP86 path, Executor wiring) is
+        // pinned in tests/unit/lightning-ark-derivation.test.ts.
         const spkw = new LightningArkWallet();
         spkw.setSecret('arkade://abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
         const pubkey = await spkw._getIdentity().xOnlyPublicKey();
@@ -129,6 +123,22 @@ export default class SelfTest extends Component {
         const namespace = spkw.getNamespace();
         if (namespace !== expectedNamespace) {
           throw new Error(`Arkade namespace regression: expected ${expectedNamespace}, got ${namespace}`);
+        }
+        // Hermes has no crypto.subtle: the SDK must sign without it.
+        const message = new Uint8Array(32).fill(7);
+        const identity = spkw._getIdentity();
+        if (!ecc.verify(message, await identity.compressedPublicKey(), await identity.signMessage(message, 'ecdsa'))) {
+          throw new Error('Arkade ECDSA message signature does not verify');
+        }
+        if (!ecc.verifySchnorr!(message, pubkey, await identity.signMessage(message, 'schnorr'))) {
+          throw new Error('Arkade Schnorr message signature does not verify');
+        }
+        const deterministic = await identity.signSchnorrDeterministic(message);
+        if (
+          uint8ArrayToHex(deterministic) !== uint8ArrayToHex(await identity.signSchnorrDeterministic(message)) ||
+          !ecc.verifySchnorr!(message, pubkey, deterministic)
+        ) {
+          throw new Error('Arkade deterministic Schnorr signature regression');
         }
       } else {
         // skipping RN-specific test
