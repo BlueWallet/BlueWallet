@@ -1,7 +1,8 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React, { lazy } from 'react';
-import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-native';
+import { Image, Keyboard, Platform, Pressable, StyleSheet, Text, TouchableOpacity } from 'react-native';
 
+import Icon from '../components/Icon';
 import { createEllipsisHeaderMenuOptions } from '../components/headerMenuOptions';
 import { Action } from '../components/types';
 import navigationStyle, { CloseButtonPosition } from '../components/navigationStyle';
@@ -124,6 +125,22 @@ const WalletsAddMultisigProvideMnemonicsSheetComponent = withLazySuspense(Wallet
 const WalletsAddMultisigCosignerXpubSheetComponent = withLazySuspense(WalletsAddMultisigCosignerXpubSheet);
 
 const styles = StyleSheet.create({
+  helpButton: {
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 17,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  helpButtonText: {
+    fontSize: 15,
+    fontWeight: '600',
+    marginLeft: 6,
+  },
+  helpButtonPressed: {
+    opacity: 0.75,
+  },
   closeButton: {
     padding: 10,
   },
@@ -241,7 +258,7 @@ const createAddWalletOptions = (theme: ReturnType<typeof useTheme>) =>
   )(theme);
 
 export const createImportWalletOptions = (theme: ReturnType<typeof useTheme>) =>
-  navigationStyle<AddWalletStackParamList, 'ImportWallet'>({ title: loc.wallets.import_title }, (options, { navigation, route }) => {
+  navigationStyle<AddWalletStackParamList, 'ImportWallet'>({ title: loc.wallets.import_title, closeButtonIfFirstInStack: CloseButtonPosition.Left }, (options, { navigation, route }) => {
     const askPassphraseMenuState = route.params?.askPassphraseMenuState ?? false;
     const searchAccountsMenuState = route.params?.searchAccountsMenuState ?? false;
     const clearClipboardMenuState = route.params?.clearClipboardMenuState ?? true;
@@ -271,7 +288,7 @@ export const createImportWalletOptions = (theme: ReturnType<typeof useTheme>) =>
       ...(isIOS26OrHigher ? { unstable_headerRightItems: headerMenuOptions.unstable_headerRightItems } : {}),
       headerLeft:
         navigation.getState().index === 0
-          ? () =>
+          ? options.headerLeft ?? (() =>
               React.createElement(
                 TouchableOpacity,
                 {
@@ -282,7 +299,7 @@ export const createImportWalletOptions = (theme: ReturnType<typeof useTheme>) =>
                   testID: 'NavigationCloseButton',
                 },
                 React.createElement(Image, { source: theme.closeImage }),
-              )
+              ))
           : options.headerLeft,
     };
   })(theme);
@@ -361,7 +378,32 @@ const AddWalletStack = () => {
       <Stack.Screen
         name="WalletsAddMultisigStep2"
         component={WalletsAddMultisigStep2Component}
-        options={navigationStyle({ title: '', gestureEnabled: false })(theme)}
+        options={navigationStyle<AddWalletStackParamList, 'WalletsAddMultisigStep2'>(
+          { title: '', gestureEnabled: false },
+          (options, { navigation }) => {
+            const onPress = () => navigation.navigate('WalletsAddMultisigHelp');
+            return {
+              ...options,
+              headerRight: () => (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onPress}
+                  style={({ pressed }) => [
+                    styles.helpButton,
+                    { backgroundColor: theme.colors.buttonDisabledBackgroundColor },
+                    pressed && styles.helpButtonPressed,
+                  ]}
+                >
+                  <Icon size={18} name="help-outline" type="material" color={theme.colors.foregroundColor} />
+                  <Text style={[styles.helpButtonText, { color: theme.colors.foregroundColor }]}>{loc.multisig.ms_help}</Text>
+                </Pressable>
+              ),
+              unstable_headerRightItems: () => [
+                { type: 'button', label: loc.multisig.ms_help, icon: { type: 'sfSymbol', name: 'questionmark.circle' }, onPress },
+              ],
+            };
+          },
+        )(theme)}
       />
       <Stack.Screen
         name="WalletsAddMultisigVaultKeySheet"

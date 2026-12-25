@@ -11,6 +11,7 @@ import type { ExportMultisigCoordinationSetupStackRootParamList } from './Export
 import type { LNDCreateInvoiceStackParamList, ScanLNDInvoiceStackParamList } from './LNDStackParamsList';
 import type { SignVerifyStackParamList } from './SignVerifyStack';
 import { ClipboardPaymentKind } from '../blue_modules/clipboardPayment';
+import type { Action } from '../components/types';
 
 export type ScanQRCodeParamList = { requestId: string; showFileImportButton?: boolean };
 
@@ -80,7 +81,7 @@ export type DetailViewStackParamList = {
   About: undefined;
   // DefaultView: undefined; // Commented out - not accessible from UI
   // server: "host:port:t|s" as the setelectrumserver deeplink sends it
-  ElectrumSettings: { server?: string } | undefined;
+  ElectrumSettings: { server?: string; headerActions?: Action[]; headerSelection?: string } | undefined;
   SettingsBlockExplorer: undefined;
   PlausibleDeniability: undefined;
   EncryptStorage: undefined;

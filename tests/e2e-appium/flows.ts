@@ -128,7 +128,7 @@ export const setCustomFeeRate = async (driver: Driver, rate: number) => {
 
 export const createTransaction = async (driver: Driver) => {
   await tapId(driver, 'CreateTransactionButton');
-  await tapId(driver, 'TransactionDetailsButton');
+  await tapButtonWithLabel(driver, 'Details');
   return Transaction.fromHex(await getText(driver, 'TxhexInput'));
 };
 

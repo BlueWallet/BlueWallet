@@ -16,7 +16,6 @@ import {
   DoneAndDismissKeyboardInputAccessory,
   DoneAndDismissKeyboardInputAccessoryViewID,
 } from '../../components/DoneAndDismissKeyboardInputAccessory';
-import HeaderMenuButton from '../../components/HeaderMenuButton';
 import {
   SettingsSection,
   SettingsListItem,
@@ -452,19 +451,18 @@ const ElectrumSettings: React.FC = () => {
     return actions;
   }, [config.connected, config.host, config.port, createServerAction, host, isPreferred, serverHistory]);
 
-  const HeaderRight = useMemo(
-    () => <HeaderMenuButton actions={generateToolTipActions()} onPressMenuItem={onPressMenuItem} />,
-    [onPressMenuItem, generateToolTipActions],
-  );
-
-  const renderHeaderRight = useCallback(() => HeaderRight, [HeaderRight]);
+  const headerActions = useMemo(() => generateToolTipActions(), [generateToolTipActions]);
+  useEffect(() => {
+    navigation.setParams({ headerActions });
+  }, [headerActions, navigation]);
 
   useEffect(() => {
-    const nextHeaderRight = isElectrumDisabled ? null : renderHeaderRight;
-    navigation.setOptions({
-      headerRight: nextHeaderRight,
-    });
-  }, [isElectrumDisabled, navigation, renderHeaderRight]);
+    const selection = params?.headerSelection;
+    if (selection) {
+      navigation.setParams({ headerSelection: undefined });
+      onPressMenuItem(selection);
+    }
+  }, [params?.headerSelection, navigation, onPressMenuItem]);
 
   const checkServer = async () => {
     setIsLoading(true);

@@ -1,17 +1,15 @@
 import { takeScanResult } from '../../hooks/useScanQRCode';
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { useNavigation, RouteProp, useFocusEffect, useRoute } from '@react-navigation/native';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigation, RouteProp, useFocusEffect, useRoute, usePreventRemove } from '@react-navigation/native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import AnimatedCollapsible from '../../components/AnimatedCollapsible';
-import Icon from '../../components/Icon';
-import { isIOS26OrHigher } from '../../blue_modules/environment';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import { encodeUR } from '../../blue_modules/ur';
 import { MultisigCosigner } from '../../class/multisig-cosigner';
 import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-wallet';
 import { MultisigHDWallet } from '../../class/wallets/multisig-hd-wallet';
-import presentAlert from '../../components/Alert';
+import presentAlert, { runAfterAlertDismissed } from '../../components/Alert';
 import Button from '../../components/Button';
 import { useTheme } from '../../components/themes';
 import confirm from '../../helpers/confirm';
@@ -44,6 +42,26 @@ const WalletsAddMultisigStep2 = () => {
   const importWasBBQR = useRef(false);
   const [cosigners, setCosigners] = useState<CosignerTuple[]>([]); // array of cosigners user provided. if format [cosigner, fp, path]
   const [isLoading, setIsLoading] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const allowRemoval = useRef(false);
+  const leftDuringCreation = useRef(false);
+  const confirmingLeave = useRef(false);
+  usePreventRemove(isCreating, ({ data: event }) => {
+    if (allowRemoval.current) {
+      leftDuringCreation.current = true;
+      navigation.dispatch(event.action);
+      return;
+    }
+    if (confirmingLeave.current) return;
+    confirmingLeave.current = true;
+    void confirm(loc.multisig.create_leave_title, loc.multisig.create_leave_message).then(leave => {
+      confirmingLeave.current = false;
+      if (leave && !allowRemoval.current) {
+        leftDuringCreation.current = true;
+        navigation.dispatch(event.action);
+      }
+    });
+  });
   const [vaultKeyData, setVaultKeyData] = useState({ keyIndex: 1, seed: '', isLoading: false }); // string rendered in modal
   const [importText, setImportText] = useState('');
   const [askPassphrase, setAskPassphrase] = useState(false);
@@ -78,49 +96,27 @@ const WalletsAddMultisigStep2 = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentSharedCosigner]);
 
-  const handleOnHelpPress = useCallback(() => {
-    navigation.navigate('WalletsAddMultisigHelp');
-  }, [navigation]);
-
-  const renderHeaderRight = useCallback(
-    () => (
-      <Pressable
-        accessibilityRole="button"
-        style={({ pressed }) => [
-          styles.helpButton,
-          !isIOS26OrHigher && { backgroundColor: colors.buttonDisabledBackgroundColor },
-          pressed && styles.helpButtonPressed,
-        ]}
-        onPress={handleOnHelpPress}
-      >
-        <Icon size={18} name="help-outline" type="material" color={colors.foregroundColor} />
-        <Text style={[styles.helpButtonText, { color: colors.foregroundColor }]}>{loc.multisig.ms_help}</Text>
-      </Pressable>
-    ),
-    [colors.buttonDisabledBackgroundColor, colors.foregroundColor, handleOnHelpPress],
-  );
-
   const stylesHook = StyleSheet.create({
     root: {
       backgroundColor: colors.elevated,
     },
   });
 
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: renderHeaderRight,
-    });
-  }, [navigation, renderHeaderRight]);
-
   const onCreate = async () => {
+    allowRemoval.current = false;
+    leftDuringCreation.current = false;
+    setIsCreating(true);
     setIsLoading(true);
-    navigation.setOptions({ headerBackVisible: false });
-    await sleep(100);
     try {
+      await sleep(100);
       await _onCreate(); // this can fail with "Duplicate fingerprint" error or other
     } catch (e) {
+      if (allowRemoval.current) {
+        console.warn('Post-save wallet update failed:', e);
+        return;
+      }
+      setIsCreating(false);
       setIsLoading(false);
-      navigation.setOptions({ headerBackVisible: true });
       const message = e instanceof Error ? e.message : String(e);
       presentAlert({ message });
       console.log('create MS wallet error', e);
@@ -158,10 +154,24 @@ const WalletsAddMultisigStep2 = () => {
       await w.fetchBalance();
     }
 
-    addAndSaveWallet(w, importWasBBQR.current);
-
-    triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
-    navigation.getParent()?.goBack();
+    await addAndSaveWallet(w, importWasBBQR.current, () => {
+      triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
+      allowRemoval.current = true;
+      if (leftDuringCreation.current) {
+        setIsCreating(false);
+        setIsLoading(false);
+      } else {
+        const close = () => {
+          if (!leftDuringCreation.current) navigation.getParent()?.goBack();
+        };
+        if (!runAfterAlertDismissed(close)) close();
+      }
+    });
+    // A duplicate wallet is reported by storage without saving it.
+    if (!allowRemoval.current) {
+      setIsCreating(false);
+      setIsLoading(false);
+    }
   };
 
   const getPath = useCallback(() => {
@@ -308,9 +318,15 @@ const WalletsAddMultisigStep2 = () => {
         //  do nothing, it's already set
       } else {
         try {
-          path = await prompt(loc.multisig.input_path, loc.formatString(loc.multisig.input_path_explain, { default: getPath() }), {
-            type: 'plain-text',
-          });
+          path = await prompt(
+            loc.multisig.input_path,
+            loc.formatString(loc.multisig.input_path_explain, {
+              default: getPath(),
+            }),
+            {
+              type: 'plain-text',
+            },
+          );
           if (!MultisigHDWallet.isPathValid(path)) path = getPath();
         } catch {
           return setIsLoading(false);
@@ -632,22 +648,6 @@ const styles = StyleSheet.create({
     flex: 0.12,
     marginBottom: 40,
     justifyContent: 'flex-end',
-  },
-  helpButton: {
-    height: 34,
-    paddingHorizontal: 12,
-    borderRadius: 17,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  helpButtonText: {
-    fontSize: 15,
-    fontWeight: '600',
-    marginLeft: 6,
-  },
-  helpButtonPressed: {
-    opacity: 0.75,
   },
 });
 
