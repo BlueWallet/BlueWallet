@@ -39,6 +39,34 @@ module AndroidHelpers
     UI.user_error!("Missing required env vars: #{missing.join(', ')}") unless missing.empty?
   end
 
+  def play_internal_has_version_code?(json_key, version_code)
+    require 'supply'
+    require 'supply/client'
+
+    Supply.config = {
+      json_key: json_key,
+      timeout: 300,
+    }
+    client = Supply::Client.make_from_config
+    began_edit = false
+    begin
+      client.begin_edit(package_name: 'io.bluewallet.bluewallet')
+      began_edit = true
+      client.track_version_codes('internal').map(&:to_s).include?(version_code.to_s)
+    ensure
+      if began_edit
+        begin
+          client.abort_current_edit
+        rescue => e
+          UI.important("Could not discard the Play read edit: #{e.message}")
+        end
+      end
+    end
+  rescue => e
+    UI.important("Could not read the Play internal track: #{e.message}")
+    false
+  end
+
   def project_root
     PROJECT_ROOT
   end
@@ -397,6 +425,51 @@ platform :android do
         end
       else
         UI.important("No PR number found. Skipping PR comment.")
+      end
+    end
+  end
+
+  desc "Upload the signed APK to the Google Play internal track"
+  lane :upload_play_internal do
+    Dir.chdir(PROJECT_ROOT) do
+      AndroidHelpers.require_env!(%w[APK_PATH PLAY_JSON_PATH BUILD_NUMBER])
+
+      apk_path = ENV['APK_PATH']
+      json_key = ENV['PLAY_JSON_PATH']
+      version_code = ENV['BUILD_NUMBER']
+      UI.user_error!("APK not found: #{apk_path}") unless File.file?(apk_path)
+      UI.user_error!("Play service account JSON not found") unless File.file?(json_key)
+      UI.user_error!("BUILD_NUMBER must contain digits only") unless version_code.match?(/\A\d+\z/)
+
+      attempts = 0
+      begin
+        attempts += 1
+        if AndroidHelpers.play_internal_has_version_code?(json_key, version_code)
+          UI.success("Play internal already has version code #{version_code}")
+        else
+          upload_to_play_store(
+            package_name: 'io.bluewallet.bluewallet',
+            json_key: json_key,
+            apk: apk_path,
+            track: 'internal',
+            release_status: 'completed',
+            skip_upload_aab: true,
+            skip_upload_metadata: true,
+            skip_upload_changelogs: true,
+            skip_upload_images: true,
+            skip_upload_screenshots: true,
+          )
+        end
+      rescue => e
+        if AndroidHelpers.play_internal_has_version_code?(json_key, version_code)
+          UI.success("Play internal already has version code #{version_code}")
+        else
+          transient = e.message.to_s.match?(/503|500|502|504|timeout|unavailable|Backend Error/i)
+          raise if attempts >= 3 || !transient
+          UI.important("Play internal upload failed on attempt #{attempts}: #{e.message}")
+          sleep(10 * attempts)
+          retry
+        end
       end
     end
   end
