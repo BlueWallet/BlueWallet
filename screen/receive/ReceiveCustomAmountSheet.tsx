@@ -57,13 +57,11 @@ const ReceiveCustomAmountSheet = () => {
         case BitcoinUnit.SATS:
           normalizedAmount = satoshiToBTC(numericAmount);
           break;
-        case BitcoinUnit.LOCAL_CURRENCY:
-          if (AmountInput.conversionCache[trimmedAmount + BitcoinUnit.LOCAL_CURRENCY]) {
-            normalizedAmount = satoshiToBTC(Number(AmountInput.conversionCache[trimmedAmount + BitcoinUnit.LOCAL_CURRENCY]));
-          } else {
-            normalizedAmount = fiatToBTC(numericAmount);
-          }
+        case BitcoinUnit.LOCAL_CURRENCY: {
+          const cachedSats = AmountInput.getCachedSatoshis(trimmedAmount);
+          normalizedAmount = cachedSats ? satoshiToBTC(Number(cachedSats)) : fiatToBTC(numericAmount);
           break;
+        }
         default:
           break;
       }
