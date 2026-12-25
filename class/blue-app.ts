@@ -194,7 +194,8 @@ export class BlueApp {
   isPasswordInUse = async (password: string) => {
     try {
       const data = await this.getItem('data');
-      return Boolean(data && this.decryptData(data, password));
+      // not decryptData(): it would point the saves at the bucket of this password
+      return Boolean(data && (JSON.parse(data) as string[]).some(bucket => encryption.decrypt(bucket, password)));
     } catch (_e) {
       return false;
     }
@@ -244,6 +245,7 @@ export class BlueApp {
 
     const encrypted = encryption.encrypt(data, password);
     this.cachedPassword = password;
+    usedBucketNum = 0; // whatever bucket was unlocked before, this one is the only one now
     await this.setItem('data', JSON.stringify([encrypted])); // array as we might have many buckets with storages
     await this.setItem(BlueApp.FLAG_ENCRYPTED, '1');
     usedBucketNum = 0;
