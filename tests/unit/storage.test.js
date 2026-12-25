@@ -444,6 +444,120 @@ it('Appstorage - encryptStorage & load encrypted, then decryptStorage and load s
   assert.strictEqual(Storage5.wallets[1].getLabel(), 'testlabel2');
 });
 
+const transactionsInRealm = async (/** @type {BlueApp} */ Storage, password) => {
+  const Realm = require('realm');
+  const { path } = Storage.realmForTransactionsPathAndKey(password);
+  if (!Realm.exists({ path })) return false;
+  const realm = await Realm.open({ path });
+  const walletIds = [...realm.objects('WalletTransactions')].map(row => row.walletid);
+  realm.close();
+  return walletIds;
+};
+
+it('Appstorage - transactions of a deleted wallet are removed from Realm', async () => {
+  require('realm').__mockRealmHelpers.reset();
+  const Storage = new BlueApp();
+  const [kept, deleted] = [new HDSegwitBech32Wallet(), new HDSegwitBech32Wallet()];
+  for (const w of [kept, deleted]) {
+    await w.generate();
+    w._txs_by_external_index = { 0: [{ txid: 'aa' }], 1: [{ txid: 'bb' }] };
+    Storage.wallets.push(w);
+  }
+  await Storage.saveToDisk();
+  assert.deepStrictEqual(await transactionsInRealm(Storage), [kept.getID(), kept.getID(), deleted.getID(), deleted.getID()]);
+
+  Storage.deleteWallet(deleted);
+  jest.spyOn(Storage, 'setItem').mockRejectedValueOnce(new Error('keystore is locked'));
+  await assert.rejects(Storage.saveToDisk());
+  // the wallet list was not saved, so the wallet is back on the next launch: its transactions must be there too
+  assert.strictEqual((await transactionsInRealm(Storage)).length, 4);
+
+  // the list is saved and the next keystore write fails: the save fails, the transactions go away all the same
+  jest.spyOn(Storage, 'setItem').mockResolvedValueOnce().mockRejectedValueOnce(new Error('keystore is locked'));
+  await assert.rejects(Storage.saveToDisk());
+  assert.deepStrictEqual(await transactionsInRealm(Storage), [kept.getID(), kept.getID()]);
+  await Storage.saveToDisk();
+
+  // the list changing while the save waits for the keystore changes nothing: what was saved keeps its transactions
+  jest.spyOn(Storage, 'setItem').mockImplementationOnce(async () => {
+    Storage.wallets = [];
+  });
+  await Storage.saveToDisk();
+  assert.deepStrictEqual(await transactionsInRealm(Storage), [kept.getID(), kept.getID()]);
+
+  // what an earlier version left behind goes away on load
+  const realm = await Storage.getRealmForTransactions();
+  Storage.offloadWalletToRealm(realm, deleted);
+  realm.close();
+  assert.strictEqual((await transactionsInRealm(Storage)).length, 4);
+  const Locked = new BlueApp(); // gets the list from the backup, which may be an older one: nothing is removed by it
+  jest.spyOn(Locked, 'getItem').mockRejectedValue(new Error('keystore is locked'));
+  assert.ok(await Locked.loadFromDisk());
+  assert.deepStrictEqual(
+    Locked.wallets.map(w => w.getID()),
+    [kept.getID()],
+  );
+  assert.strictEqual((await transactionsInRealm(Storage)).length, 4);
+  await new BlueApp().loadFromDisk();
+  assert.deepStrictEqual(await transactionsInRealm(Storage), [kept.getID(), kept.getID()]);
+});
+
+it('Appstorage - a wallet that is still in storage keeps its transactions when a save did not take', async () => {
+  require('realm').__mockRealmHelpers.reset();
+  await AsyncStorage.clear();
+  const Storage = new BlueApp();
+  await Storage.saveToDisk();
+  await Storage.encryptStorage('main');
+  await Storage.createFakeStorage('fake');
+  assert.ok(await Storage.loadFromDisk('fake')); // the second bucket: saves go to it by its number from now on
+  const [kept, deleted] = [new HDSegwitBech32Wallet(), new HDSegwitBech32Wallet()];
+  for (const w of [kept, deleted]) {
+    await w.generate();
+    w._txs_by_external_index = { 0: [{ txid: 'aa' }] };
+    Storage.wallets.push(w);
+  }
+  await Storage.saveToDisk();
+  await Storage.decryptStorage('fake');
+  await Storage.encryptStorage('again'); // one bucket now, saves may still go by the old number and change nothing
+  await Storage.saveToDisk();
+
+  Storage.deleteWallet(Storage.wallets[1]);
+  await Storage.saveToDisk();
+
+  const NextLaunch = new BlueApp();
+  assert.ok(await NextLaunch.loadFromDisk('again'));
+  const withTransactions = new Set(await transactionsInRealm(NextLaunch, 'again'));
+  assert.deepStrictEqual([...withTransactions].sort(), NextLaunch.wallets.map(w => w.getID()).sort());
+});
+
+it('Appstorage - Realm with transactions does not outlive its password', async () => {
+  require('realm').__mockRealmHelpers.reset();
+  const Storage = new BlueApp();
+  const w = new HDSegwitBech32Wallet();
+  await w.generate();
+  w._txs_by_external_index = { 0: [{ txid: 'aa' }] };
+  Storage.wallets.push(w);
+  await Storage.saveToDisk();
+  Storage.deleteRealmForTransactions(); // the one in use stays
+  assert.deepStrictEqual(await transactionsInRealm(Storage), [w.getID()]);
+
+  // the one of the default password, which anyone can open, goes away once there is a password
+  await Storage.encryptStorage('password');
+  jest.spyOn(Storage, 'setItem').mockRejectedValueOnce(new Error('keystore is locked'));
+  await assert.rejects(Storage.saveToDisk());
+  assert.deepStrictEqual(await transactionsInRealm(Storage), [w.getID()]); // nothing is saved with the password yet
+
+  // saved with the password: whatever fails after that, the file is gone
+  jest.spyOn(Storage, 'setItem').mockResolvedValueOnce().mockRejectedValueOnce(new Error('keystore is locked'));
+  await assert.rejects(Storage.saveToDisk());
+  assert.strictEqual(await transactionsInRealm(Storage), false);
+  assert.deepStrictEqual(await transactionsInRealm(Storage, 'password'), [w.getID()]);
+
+  await Storage.decryptStorage('password');
+  assert.strictEqual(await transactionsInRealm(Storage, 'password'), false);
+  assert.deepStrictEqual(await transactionsInRealm(Storage), [w.getID()]);
+});
+
 it('can decrypt storage that is second in a list of buckets; and isPasswordInUse() works', async () => {
   /** @type {BlueApp} */
   const Storage = new BlueApp();
