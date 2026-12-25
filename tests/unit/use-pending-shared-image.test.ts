@@ -42,7 +42,7 @@ beforeEach(() => {
 
 it('keeps the marker untouched while locked and drains it after unlock', async () => {
   const handleOpenURL = jest.fn(async () => {});
-  const hook = renderHook(({ enabled }) => usePendingSharedImage(enabled, handleOpenURL), {
+  const hook = renderHook(({ enabled }: { enabled: boolean }) => usePendingSharedImage(enabled, handleOpenURL), {
     initialProps: { enabled: false },
   });
 

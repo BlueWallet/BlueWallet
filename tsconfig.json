@@ -6,7 +6,7 @@
     "esModuleInterop": true,
     "isolatedModules": true,
     "jsx": "react",
-    "lib": ["es2020"],
+    "lib": ["es2022"],
     "noEmit": true,
     "strict": true,
     "target": "esnext",

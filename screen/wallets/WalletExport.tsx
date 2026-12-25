@@ -128,9 +128,9 @@ const WalletExport: React.FC = () => {
     triggerHapticFeedback(HapticFeedbackTypes.Selection);
   }, [secrets]);
 
-  const Scroll = useCallback(
-    // eslint-disable-next-line react/no-unused-prop-types
-    ({ children }: { children: React.ReactNode | React.ReactNode[] }) => (
+  // for SLIP39
+  if (secrets.length !== 1) {
+    return (
       <ScrollView
         automaticallyAdjustContentInsets
         contentInsetAdjustmentBehavior="automatic"
@@ -139,16 +139,6 @@ const WalletExport: React.FC = () => {
         onLayout={onLayout}
         testID="WalletExportScroll"
       >
-        {children}
-      </ScrollView>
-    ),
-    [onLayout, stylesHook.root],
-  );
-
-  // for SLIP39
-  if (secrets.length !== 1) {
-    return (
-      <Scroll>
         <DoNotDisclose />
 
         <View>
@@ -164,7 +154,7 @@ const WalletExport: React.FC = () => {
         ))}
 
         <BlueText style={styles.typeText}>{loc.formatString(loc.wallets.wallet_type_this, { type: wallet.typeReadable })}</BlueText>
-      </Scroll>
+      </ScrollView>
     );
   }
 

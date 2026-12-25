@@ -127,6 +127,26 @@ const WalletsAddMultisigStep2 = () => {
     }
   };
 
+  const getPath = useCallback(() => {
+    let path = '';
+    switch (format) {
+      case MultisigHDWallet.FORMAT_P2WSH:
+        path = MultisigHDWallet.PATH_NATIVE_SEGWIT;
+        break;
+      case MultisigHDWallet.FORMAT_P2SH_P2WSH:
+      case MultisigHDWallet.FORMAT_P2SH_P2WSH_ALT:
+        path = MultisigHDWallet.PATH_WRAPPED_SEGWIT;
+        break;
+      case MultisigHDWallet.FORMAT_P2SH:
+        path = MultisigHDWallet.PATH_LEGACY;
+        break;
+      default:
+        console.error('Unexpected format:', format);
+        throw new Error('This should never happen');
+    }
+    return path;
+  }, [format]);
+
   const _onCreate = async () => {
     const w = new MultisigHDWallet();
     w.setM(m);
@@ -163,26 +183,6 @@ const WalletsAddMultisigStep2 = () => {
     triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
     navigation.getParent()?.goBack();
   };
-
-  const getPath = useCallback(() => {
-    let path = '';
-    switch (format) {
-      case MultisigHDWallet.FORMAT_P2WSH:
-        path = MultisigHDWallet.PATH_NATIVE_SEGWIT;
-        break;
-      case MultisigHDWallet.FORMAT_P2SH_P2WSH:
-      case MultisigHDWallet.FORMAT_P2SH_P2WSH_ALT:
-        path = MultisigHDWallet.PATH_WRAPPED_SEGWIT;
-        break;
-      case MultisigHDWallet.FORMAT_P2SH:
-        path = MultisigHDWallet.PATH_LEGACY;
-        break;
-      default:
-        console.error('Unexpected format:', format);
-        throw new Error('This should never happen');
-    }
-    return path;
-  }, [format]);
 
   const setXpubCacheForMnemonics = useCallback(
     (seed: string, passphrase?: string) => {
