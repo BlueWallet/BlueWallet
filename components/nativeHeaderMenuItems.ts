@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { Action } from './types';
+import { Action, menuItemIcon } from './types';
 import type { NativeStackHeaderItemMenuAction, NativeStackHeaderItemMenuSubmenu } from '@react-navigation/native-stack';
 
 type NativeHeaderMenuAction = NativeStackHeaderItemMenuAction & { identifier?: string };
@@ -54,7 +54,7 @@ const mapActionToNativeItem = (action: Action, onPressMenuItem: (id: string) => 
     label: action.text,
     ...(Platform.OS === 'ios' ? { identifier: id } : {}),
     description: action.subtitle,
-    icon: toNativeIcon(action.icon?.iconValue ?? action.image) as NativeStackHeaderItemMenuAction['icon'],
+    icon: toNativeIcon(menuItemIcon(action, 'ios')) as NativeStackHeaderItemMenuAction['icon'],
     onPress: () => onPressMenuItem(id),
     state: toNativeState(action.menuState),
     destructive: Boolean(action.destructive),

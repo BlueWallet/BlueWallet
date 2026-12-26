@@ -1,6 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="wallet_menu_group" type="id" />
+    <item name="wallet_menu_manage_wallets" type="id" />
+    <item name="wallet_menu_transaction" type="id" />
+    <item name="wallet_menu_copy_transaction_hex" type="id" />
+    <item name="wallet_menu_bump_fee_rbf" type="id" />
+    <item name="wallet_menu_bump_fee_cpfp" type="id" />
+    <item name="wallet_menu_cancel_transaction" type="id" />
+    <item name="wallet_menu_transaction_explorer" type="id" />
+    <item name="wallet_menu_share_transaction" type="id" />
+    <item name="wallet_menu_edit_transaction_note" type="id" />
+    <item name="wallet_menu_toggle_block_details" type="id" />
+    <item name="wallet_menu_toggle_advanced_details" type="id" />
+    <string name="wallet_menu_manage_wallets">Manage Wallets</string>
+    <string name="wallet_menu_transaction">Transaction</string>
+    <string name="wallet_menu_copy_transaction_hex">Copy Transaction Hex</string>
+    <string name="wallet_menu_bump_fee_rbf">Speed Up with RBF</string>
+    <string name="wallet_menu_bump_fee_cpfp">Speed Up with CPFP</string>
+    <string name="wallet_menu_cancel_transaction">Cancel Transaction</string>
+    <string name="wallet_menu_transaction_explorer">View in Browser</string>
+    <string name="wallet_menu_share_transaction">Share Transaction</string>
+    <string name="wallet_menu_edit_transaction_note">Edit Note</string>
+    <string name="wallet_menu_toggle_block_details">Block Details</string>
+    <string name="wallet_menu_toggle_advanced_details">Advanced</string>
     <item name="wallet_menu_open_file" type="id" />
     <item name="wallet_menu_recent" type="id" />
     <item name="wallet_menu_tools" type="id" />

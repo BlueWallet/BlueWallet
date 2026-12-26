@@ -17,6 +17,7 @@ enum class WalletMenuAction(
     ADD_WALLET("addWallet", R.id.wallet_menu_add, R.string.wallet_menu_add, android.R.drawable.ic_menu_add, KeyEvent.KEYCODE_A, 'a',
         KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.WALLET),
     IMPORT_WALLET("importWallet", R.id.wallet_menu_import, R.string.wallet_menu_import, android.R.drawable.ic_menu_save, KeyEvent.KEYCODE_I, 'i', group = Group.WALLET),
+    MANAGE_WALLETS("manageWallets", R.id.wallet_menu_manage_wallets, R.string.wallet_menu_manage_wallets, android.R.drawable.ic_menu_manage, KeyEvent.KEYCODE_M, 'm', KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.WALLET),
     RELOAD_TRANSACTIONS("reloadTransactions", R.id.wallet_menu_reload, R.string.wallet_menu_reload, android.R.drawable.ic_popup_sync, KeyEvent.KEYCODE_R, 'r', group = Group.VIEW),
     SEND("send", R.id.wallet_menu_send, R.string.wallet_menu_send, android.R.drawable.ic_menu_send, KeyEvent.KEYCODE_S, 's',
         KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.WALLET),
@@ -27,11 +28,20 @@ enum class WalletMenuAction(
         KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.EDIT),
     COPY_TRANSACTION_ID("copyTransactionId", R.id.wallet_menu_copy_transaction_id, R.string.wallet_menu_copy_transaction_id, android.R.drawable.ic_menu_edit, KeyEvent.KEYCODE_C, 'c',
         KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.EDIT),
+    COPY_TRANSACTION_HEX("copyTransactionHex", R.id.wallet_menu_copy_transaction_hex, R.string.wallet_menu_copy_transaction_hex, android.R.drawable.ic_menu_edit, KeyEvent.KEYCODE_C, 'c', KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON or KeyEvent.META_SHIFT_ON, Group.EDIT),
+    BUMP_FEE_RBF("bumpFeeRbf", R.id.wallet_menu_bump_fee_rbf, R.string.wallet_menu_bump_fee_rbf, android.R.drawable.ic_popup_sync, KeyEvent.KEYCODE_U, 'u', KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON, Group.TRANSACTION),
+    BUMP_FEE_CPFP("bumpFeeCpfp", R.id.wallet_menu_bump_fee_cpfp, R.string.wallet_menu_bump_fee_cpfp, android.R.drawable.ic_popup_sync, KeyEvent.KEYCODE_U, 'u', KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON or KeyEvent.META_SHIFT_ON, Group.TRANSACTION),
     ACCELERATE_TRANSACTION("accelerateTransaction", R.id.wallet_menu_accelerate_transaction, R.string.wallet_menu_accelerate_transaction, android.R.drawable.ic_media_play, KeyEvent.KEYCODE_U, 'u',
-        KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.VIEW),
+        KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.TRANSACTION),
+    CANCEL_TRANSACTION("cancelTransaction", R.id.wallet_menu_cancel_transaction, R.string.wallet_menu_cancel_transaction, android.R.drawable.ic_menu_close_clear_cancel, KeyEvent.KEYCODE_K, 'k', KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON, Group.TRANSACTION),
+    OPEN_TRANSACTION_IN_EXPLORER("openTransactionInExplorer", R.id.wallet_menu_transaction_explorer, R.string.wallet_menu_transaction_explorer, android.R.drawable.ic_menu_view, KeyEvent.KEYCODE_E, 'e', KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON, Group.TRANSACTION),
+    SHARE_TRANSACTION("shareTransaction", R.id.wallet_menu_share_transaction, R.string.wallet_menu_share_transaction, android.R.drawable.ic_menu_share, group = Group.TRANSACTION),
+    EDIT_TRANSACTION_NOTE("editTransactionNote", R.id.wallet_menu_edit_transaction_note, R.string.wallet_menu_edit_transaction_note, android.R.drawable.ic_menu_edit, KeyEvent.KEYCODE_N, 'n', KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON, Group.TRANSACTION),
+    TOGGLE_BLOCK_DETAILS("toggleBlockDetails", R.id.wallet_menu_toggle_block_details, R.string.wallet_menu_toggle_block_details, android.R.drawable.ic_menu_info_details, KeyEvent.KEYCODE_B, 'b', KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON, Group.TRANSACTION),
+    TOGGLE_ADVANCED_DETAILS("toggleAdvancedDetails", R.id.wallet_menu_toggle_advanced_details, R.string.wallet_menu_toggle_advanced_details, android.R.drawable.ic_menu_info_details, KeyEvent.KEYCODE_A, 'a', KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON, Group.TRANSACTION),
     BACK_TO_WALLETS("backToWallets", R.id.wallet_menu_back, R.string.wallet_menu_back, android.R.drawable.ic_menu_revert, KeyEvent.KEYCODE_W, 'w',
         KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.VIEW),
-    IS_IT_MY_ADDRESS("isItMyAddress", R.id.wallet_menu_is_it_my_address, R.string.wallet_menu_is_it_my_address, android.R.drawable.ic_menu_search, KeyEvent.KEYCODE_M, 'm', KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.TOOLS),
+    IS_IT_MY_ADDRESS("isItMyAddress", R.id.wallet_menu_is_it_my_address, R.string.wallet_menu_is_it_my_address, android.R.drawable.ic_menu_search, KeyEvent.KEYCODE_I, 'i', KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.TOOLS),
     BROADCAST_TRANSACTION("broadcastTransaction", R.id.wallet_menu_broadcast_transaction, R.string.wallet_menu_broadcast_transaction, android.R.drawable.ic_menu_send, KeyEvent.KEYCODE_B, 'b', KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.TOOLS),
     GENERATE_WORD("generateWord", R.id.wallet_menu_generate_word, R.string.wallet_menu_generate_word, android.R.drawable.ic_menu_edit, KeyEvent.KEYCODE_G, 'g', KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.TOOLS),
     ADD_RECIPIENT("add_recipient", R.id.wallet_menu_add_recipient, R.string.wallet_menu_add_recipient, android.R.drawable.ic_menu_add, KeyEvent.KEYCODE_A, 'a', KeyEvent.META_CTRL_ON or KeyEvent.META_ALT_ON, Group.SEND),
@@ -63,5 +73,5 @@ enum class WalletMenuAction(
     fun groupFor(available: Collection<WalletMenuAction>): Group =
         if (this == COIN_CONTROL && EDIT_WALLET_NAME in available) Group.VIEW else group
 
-    enum class Group { GENERAL, WALLET, EDIT, VIEW, SEND, TOOLS, EXPORT_HISTORY }
+    enum class Group { GENERAL, WALLET, EDIT, VIEW, TRANSACTION, SEND, TOOLS, EXPORT_HISTORY }
 }

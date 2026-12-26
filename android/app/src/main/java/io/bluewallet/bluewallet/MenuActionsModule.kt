@@ -1,5 +1,7 @@
 package io.bluewallet.bluewallet
 
+import android.content.Intent
+import android.net.Uri
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableArray
@@ -88,9 +90,27 @@ class MenuActionsModule(context: ReactApplicationContext) :
         }
     }
 
-    // Transaction sharing is provided by UIActivityItemsConfiguration on Mac Catalyst.
     override fun presentShare(url: String, message: String, title: String, promise: com.facebook.react.bridge.Promise) {
-        promise.reject("unavailable", "Transaction sharing is unavailable")
+        val uri = Uri.parse(url)
+        if (uri.scheme?.lowercase() !in listOf("http", "https") || uri.host.isNullOrEmpty()) {
+            promise.reject("invalid_url", "Invalid transaction URL")
+            return
+        }
+        UiThreadUtil.runOnUiThread {
+            val activity = reactApplicationContext.currentActivity
+            if (invalidated || activity == null || activity.isFinishing) {
+                promise.reject("unavailable", "Transaction sharing is unavailable")
+                return@runOnUiThread
+            }
+            try {
+                val intent = Intent(Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(Intent.EXTRA_TEXT, "$message\n$url")
+                activity.startActivity(Intent.createChooser(intent, title))
+                promise.resolve(null)
+            } catch (error: Exception) {
+                promise.reject("unavailable", "Transaction sharing is unavailable", error)
+            }
+        }
     }
 
     fun titleFor(action: String): String? {
@@ -102,6 +122,16 @@ class MenuActionsModule(context: ReactApplicationContext) :
         UiThreadUtil.assertOnUiThread()
         return if (invalidated) emptyList() else WalletMenuAction.entries.filter { it.action in actions }
     }
+
+    // Actions without Android-specific shortcut metadata still use the shared JS
+    // title and state, so adding a screen command does not require a Kotlin enum.
+    fun additionalActions(): List<String> {
+        UiThreadUtil.assertOnUiThread()
+        val known = WalletMenuAction.entries.map { it.action }.toSet()
+        return if (invalidated) emptyList() else actions.filter { it !in known && menuTitles.containsKey(it) }.sorted()
+    }
+
+    fun stateFor(action: String): MenuActionState = actionStates[action] ?: MenuActionState()
 
     fun stateFor(action: WalletMenuAction): MenuActionState = actionStates[action.action] ?: MenuActionState()
 
@@ -119,9 +149,13 @@ class MenuActionsModule(context: ReactApplicationContext) :
     }
 
     fun perform(action: WalletMenuAction): Boolean {
+        return perform(action.action)
+    }
+
+    fun perform(action: String): Boolean {
         UiThreadUtil.assertOnUiThread()
-        if (invalidated || action.action !in actions || stateFor(action).disabled || !reactApplicationContext.hasActiveReactInstance()) return false
-        emitOnMenuAction(action.action)
+        if (invalidated || action !in actions || stateFor(action).disabled || !reactApplicationContext.hasActiveReactInstance()) return false
+        emitOnMenuAction(action)
         return true
     }
 
@@ -148,5 +182,6 @@ class MenuActionsModule(context: ReactApplicationContext) :
     companion object {
         const val NAME = "MenuActionsEmitter"
         const val RECENT_ITEM_ID_BASE = 0x0B1E0000
+        const val ADDITIONAL_ITEM_ID_BASE = 0x0B1F0000
     }
 }

@@ -1,5 +1,5 @@
 import { ContextMenuAction } from 'react-native-context-menu-view';
-import { Action } from './types';
+import { Action, menuItemIcon } from './types';
 
 export type Platform = 'ios' | 'android';
 
@@ -27,8 +27,8 @@ const mapLeaf = (action: Action, platform: Platform): { item: ContextMenuAction;
   const item: ContextMenuAction = {
     title: action.text,
     subtitle: action.subtitle,
-    systemIcon: platform === 'ios' ? (action.icon?.iconValue ?? action.image) : undefined,
-    icon: platform === 'android' ? (action.icon?.iconValue ?? action.image) : undefined,
+    systemIcon: platform === 'ios' ? menuItemIcon(action, platform) : undefined,
+    icon: platform === 'android' ? menuItemIcon(action, platform) : undefined,
     iconColor: typeof action.imageColor === 'string' ? action.imageColor : undefined,
     destructive: Boolean(action.destructive),
     disabled: Boolean(action.disabled),
