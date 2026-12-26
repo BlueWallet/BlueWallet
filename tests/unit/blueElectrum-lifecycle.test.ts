@@ -409,6 +409,11 @@ describe('BlueElectrum lifecycle', () => {
   });
 });
 
+it('getServerBanner rejects without a client instead of throwing past the caller .catch()', async () => {
+  BlueElectrum.forceDisconnect();
+  await expect(BlueElectrum.getServerBanner()).rejects.toThrow('Electrum client is not connected');
+});
+
 describe('BlueElectrum batch limit recovery', () => {
   const addresses = ['1BitcoinEaterAddressDontSendf59kuE', '1BoatSLRHtKNngkdXEeobR76b53LETtpyT'];
   let client: FakeClient;
@@ -540,6 +545,24 @@ describe('BlueElectrum batch limit recovery', () => {
     }
     expect(client.blockchainTransaction_get).toHaveBeenNthCalledWith(1, txid, false);
     expect(client.blockchainTransaction_get).toHaveBeenNthCalledWith(2, txid, false);
+  });
+
+  it('rejects with the server message when a balance or utxo batch frame carries an error instead of a result', async () => {
+    const frames = [{ param: 'unused', error: { code: 1, message: 'history too large' } }];
+    client.blockchainScripthash_getBalanceBatch.mockResolvedValue(frames);
+    await expect(BlueElectrum.multiGetBalanceByAddress([addresses[0]])).rejects.toThrow('history too large');
+    client.blockchainScripthash_listunspentBatch.mockResolvedValue(frames);
+    await expect(BlueElectrum.multiGetUtxoByAddress([addresses[0]])).rejects.toThrow('history too large');
+  });
+
+  it('keeps the txid of a failed batch frame in the result, so that callers do not take a partial map for a complete one', async () => {
+    const txid = '34'.repeat(32);
+    client.blockchainTransaction_getBatch.mockResolvedValue([
+      { param: txid, error: { code: 2, message: 'No such mempool or blockchain transaction' } },
+    ]);
+    const result = await BlueElectrum.multiGetTransactionByTxid([txid], true);
+    expect(Object.keys(result)).toEqual([txid]);
+    expect(result[txid]).toBeUndefined();
   });
 
   it('bounds repeated single-request failures and does not return partial transactions', async () => {
