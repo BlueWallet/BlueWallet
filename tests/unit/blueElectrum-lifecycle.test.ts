@@ -348,6 +348,65 @@ describe('BlueElectrum lifecycle', () => {
       expect(client.blockchainTransaction_get).toHaveBeenCalledWith(TX_HASH, true);
     });
   });
+
+  describe('electrs server.version handshake', () => {
+    const addresses = ['1BitcoinEaterAddressDontSendf59kuE', '1BoatSLRHtKNngkdXEeobR76b53LETtpyT'];
+    const utxo = { tx_hash: 'ab'.repeat(32), tx_pos: 1, height: 100, value: 42 };
+
+    async function connectWithBanner(serverName: string): Promise<FakeClient> {
+      const connection = BlueElectrum.ensureConnected();
+      await flush();
+      resolveLastConnect(serverName);
+      await connection;
+      return created[created.length - 1];
+    }
+
+    it.each([
+      ['electrs/0.12.1', true, '71'],
+      ['electrs 0.9.0', true, '72'],
+      ['electrs 0.8.9', false, '73'],
+    ] as [string, boolean, string][])(
+      'completes the handshake with %s and uses batching according to the version threshold',
+      async (banner, batches, txFill) => {
+        const client = await connectWithBanner(banner);
+        const txid = txFill.repeat(32);
+        client.blockchainScripthash_getHistoryBatch.mockResolvedValue([]);
+        client.blockchainScripthash_getHistory.mockResolvedValue([]);
+        client.blockchainScripthash_getBalanceBatch.mockResolvedValue([]);
+        client.blockchainScripthash_getBalance.mockResolvedValue({ confirmed: 0, unconfirmed: 0 });
+        client.blockchainScripthash_listunspentBatch.mockImplementation(async (hashes: string[]) =>
+          hashes.map(param => ({ param, result: [utxo] })),
+        );
+        client.blockchainTransaction_getBatch.mockResolvedValue([{ param: txid, result: 'tx hex' }]);
+        client.blockchainTransaction_get.mockResolvedValue('tx hex');
+
+        await BlueElectrum.multiGetHistoryByAddress(addresses);
+        await BlueElectrum.multiGetBalanceByAddress(addresses);
+        const utxos = await BlueElectrum.multiGetUtxoByAddress(addresses);
+        await BlueElectrum.multiGetTransactionByTxid([txid], false);
+
+        const batchCalls = batches ? 1 : 0;
+        const singleCalls = batches ? 0 : addresses.length;
+        expect(client.blockchainScripthash_getHistoryBatch).toHaveBeenCalledTimes(batchCalls);
+        expect(client.blockchainScripthash_getHistory).toHaveBeenCalledTimes(singleCalls);
+        expect(client.blockchainScripthash_getBalanceBatch).toHaveBeenCalledTimes(batchCalls);
+        expect(client.blockchainScripthash_getBalance).toHaveBeenCalledTimes(singleCalls);
+        expect(client.blockchainScripthash_listunspentBatch).toHaveBeenCalledTimes(batchCalls);
+        expect(client.blockchainScripthash_listunspent).not.toHaveBeenCalled();
+        expect(client.blockchainTransaction_getBatch).toHaveBeenCalledTimes(batchCalls);
+        expect(client.blockchainTransaction_get).toHaveBeenCalledTimes(batches ? 0 : 1);
+        if (batches) {
+          for (const address of addresses) {
+            expect(utxos[address]).toEqual([
+              { txid: utxo.tx_hash, vout: utxo.tx_pos, height: utxo.height, value: utxo.value, address },
+            ]);
+          }
+        } else {
+          expect(utxos).toEqual({});
+        }
+      },
+    );
+  });
 });
 
 describe('BlueElectrum batch limit recovery', () => {
