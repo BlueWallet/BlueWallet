@@ -1,5 +1,7 @@
 import assert from 'assert';
+import fs from 'fs';
 
+import { descriptorChecksum, isDescriptorChecksumValid } from '../../class/descriptor-checksum';
 import { WalletDescriptor } from '../../class/wallet-descriptor';
 import { HDAezeedWallet } from '../../class/wallets/hd-aezeed-wallet';
 import { HDLegacyBreadwalletWallet } from '../../class/wallets/hd-legacy-breadwallet-wallet';
@@ -123,6 +125,100 @@ describe('WalletDescriptor', () => {
       watchOnly.setSecret(ZPUB_84);
       watchOnly.init();
       assert.strictEqual(WalletDescriptor.fromWallet(watchOnly), undefined);
+    });
+  });
+
+  describe('BIP 380 descriptor checksum validation', () => {
+    const SINGLE_SIG = `wpkh([73c5da0a/84h/0h/0h]${XPUB_84}/0/*)`;
+    const SINGLE_SIG_VALID = `${SINGLE_SIG}#afwvtk2s`;
+    const SINGLE_SIG_NO_SUFFIX_VALID = `wpkh([73c5da0a/84h/0h/0h]${XPUB_84})#tlegkln4`;
+    const MULTISIG =
+      'wsh(sortedmulti(2,[1104442d/48h/0h/0h/2h]xpub6ERaLLFZ3qu7X4cpiMAvSZ6UZVXJfxY5FoNvVJgai1V78DmeNHTcNVfu4cK2RmvTNXU4s1tFpGMPTwqoQ1RraE2o9iiNw2s2aHESpandSFY/0/*,[8cce63f8/48h/0h/0h/2h]xpub6FCSLcRY99737oUAnvXd1k2gSz9P4zi4gQJ8UChSPSCxCK7XS9kLzoLHKNBiR26d3ivT7w3oka9f4BepVLoQ875XzgejjbDo626R6NBUJDW/0/*,[bf27bd7b/48h/0h/0h/2h]xpub6FE9uTPh1RxPRAfFVaET75vdfdQzXKZrT7LxukkqY4KhwUm4haMSPCwERfPouG6da6uZTRCXettvYFDck7nbw6JdBztGr1VBLonWch7NpJo/0/*))';
+    const MULTISIG_VALID = `${MULTISIG}#erxvm6x2`;
+
+    it('matches official BIP 380 checksum vector and rejects invalid charset', () => {
+      assert.strictEqual(descriptorChecksum('raw(deadbeef)'), '89f8spxm');
+      assert.strictEqual(isDescriptorChecksumValid('raw(deadbeef)#89f8spxm'), true);
+      assert.strictEqual(isDescriptorChecksumValid('raw(deadbeef)#aaaaaaaa'), false);
+      assert.strictEqual(descriptorChecksum('raw(dead\u00e9)'), null);
+      assert.strictEqual(isDescriptorChecksumValid('raw(dead\u00e9)#89f8spxm'), false);
+    });
+
+    it('accepts single-sig descriptor with valid checksum or no checksum', () => {
+      for (const desc of [SINGLE_SIG, SINGLE_SIG_VALID, SINGLE_SIG_NO_SUFFIX_VALID]) {
+        const w = new WatchOnlyWallet();
+        w.setSecret(desc);
+        assert.strictEqual(w.valid(), true, desc);
+      }
+    });
+
+    it('rejects single-sig descriptor with wrong or malformed checksum', () => {
+      const invalid = [
+        `${SINGLE_SIG}#aaaaaaaa`,
+        `${SINGLE_SIG}#afwvtk2q`, // 1-char typo
+        `${SINGLE_SIG}#`, // empty
+        `${SINGLE_SIG}#1234`, // short
+        `${SINGLE_SIG}#afwvtk2s#afwvtk2s`, // multiple #
+        `wpkh([73c5da0a/84h/0h/0h]${XPUB_84}/0/*\u00e9)#afwvtk2s`, // invalid charset char before #
+      ];
+      for (const desc of invalid) {
+        const w = new WatchOnlyWallet();
+        w.setSecret(desc);
+        assert.strictEqual(w.valid(), false, desc);
+      }
+    });
+
+    it('accepts multisig descriptor with valid checksum or no checksum', () => {
+      for (const desc of [MULTISIG, MULTISIG_VALID]) {
+        const w = new MultisigHDWallet();
+        w.setSecret(desc);
+        assert.strictEqual(w.getM(), 2, desc);
+        assert.strictEqual(w.getN(), 3, desc);
+      }
+    });
+
+    it('rejects multisig descriptor with wrong or malformed checksum', () => {
+      const invalid = [
+        `${MULTISIG}#aaaaaaaa`,
+        `${MULTISIG}#erxvm6x3`, // 1-char typo
+        `${MULTISIG}#`, // empty
+        `${MULTISIG}#1234`, // short
+        `${MULTISIG}#erxvm6x2#erxvm6x2`, // multiple #
+        JSON.stringify({ label: 'bad', descriptor: `${MULTISIG}#aaaaaaaa` }),
+      ];
+      for (const desc of invalid) {
+        const w = new MultisigHDWallet();
+        w.setSecret(desc);
+        assert.strictEqual(w.getN(), 0, desc);
+      }
+    });
+
+    it('accepts a BSMS record whose descriptor line has a valid checksum', () => {
+      const bsms = fs.readFileSync('./tests/unit/fixtures/nunchuck-bsms.txt', 'ascii');
+      const withChecksum = bsms.replace(/\)\n/, ')#m4qaqj4d\n');
+      assert.notStrictEqual(withChecksum, bsms);
+      const plain = new MultisigHDWallet();
+      plain.setSecret(bsms);
+      assert.strictEqual(plain.getM(), 2);
+      assert.strictEqual(plain.getN(), 3);
+      for (const input of [withChecksum, withChecksum.replace(/\n/g, '\r\n')]) {
+        const w = new MultisigHDWallet();
+        w.setSecret(input);
+        assert.strictEqual(w.getM(), 2, JSON.stringify(input));
+        assert.strictEqual(w.getN(), 3, JSON.stringify(input));
+        assert.strictEqual(w._getExternalAddressByIndex(0), plain._getExternalAddressByIndex(0));
+        assert.strictEqual(w._getExternalAddressByIndex(0), 'bc1qjppd555998lvpgdew30kdrvu2qg90n5gg684khrc2u5g7kj8cnuqujvz3p');
+      }
+    });
+
+    it('rejects a BSMS record whose descriptor line has a corrupted checksum', () => {
+      const bsms = fs.readFileSync('./tests/unit/fixtures/nunchuck-bsms.txt', 'ascii');
+      const corrupted = bsms.replace(/\)\n/, ')#aaaaaaaa\n');
+      assert.notStrictEqual(corrupted, bsms);
+      const w = new MultisigHDWallet();
+      w.setSecret(corrupted);
+      assert.strictEqual(w.getM(), 0);
+      assert.strictEqual(w.getN(), 0);
     });
   });
 });

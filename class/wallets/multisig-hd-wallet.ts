@@ -12,6 +12,7 @@ import * as BlueElectrum from '../../blue_modules/BlueElectrum';
 import ecc from '../../blue_modules/noble_ecc';
 import { decodeUR } from '../../blue_modules/ur';
 import { AbstractHDElectrumWallet } from './abstract-hd-electrum-wallet';
+import { isDescriptorChecksumValid } from '../descriptor-checksum';
 import { CreateTransactionResult, CreateTransactionTarget, CreateTransactionUtxo } from './types';
 import {
   uint8ArrayToHex,
@@ -668,6 +669,11 @@ export class MultisigHDWallet extends AbstractHDElectrumWallet {
       json = { descriptor: secret, label: 'Multisig vault' };
     }
     if (secret.indexOf('sortedmulti(') !== -1 && json.descriptor) {
+      // BSMS records continue after the descriptor line, so check the checksum of that line only
+      const descriptorLine = json.descriptor.split('\n').find((line: string) => line.includes('sortedmulti(')) ?? json.descriptor;
+      if (!isDescriptorChecksumValid(descriptorLine.trim())) {
+        return this;
+      }
       if (json.label) this.setLabel(json.label);
       if (json.descriptor.includes('sh(wsh(')) {
         this.setWrappedSegwit();
