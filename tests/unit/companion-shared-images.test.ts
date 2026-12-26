@@ -28,6 +28,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('../../NavigationService', () => ({
   navigationRef: { navigate: jest.fn() },
+  appStarts: { count: 0 },
   getCurrentWalletID: jest.fn(() => 'current-wallet'),
 }));
 jest.mock('../../blue_modules/arkade-background', () => ({}));

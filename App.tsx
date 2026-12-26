@@ -7,13 +7,13 @@ import {
   ParamListBase,
   StackActions,
 } from '@react-navigation/native';
-import React, { useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import { useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SettingsProvider } from './components/Context/SettingsProvider';
 import { BlueDarkTheme, BlueDefaultTheme } from './components/themes';
 import MasterView from './navigation/MasterView';
-import { navigationRef } from './NavigationService';
+import { appStarts, navigationRef } from './NavigationService';
 import { useLogger } from '@react-navigation/devtools';
 import { StorageProvider } from './components/Context/StorageProvider';
 import { useStorage } from './hooks/context/useStorage';
@@ -164,6 +164,7 @@ export const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof use
 
 const App = () => {
   const colorScheme = useColorScheme();
+  useState(() => appStarts.count++);
 
   return (
     <SafeAreaProvider>

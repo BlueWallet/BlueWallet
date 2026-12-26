@@ -16,7 +16,7 @@ import { LightningArkWallet } from '../class/wallets/lightning-ark-wallet';
 import DeeplinkSchemaMatch from '../class/deeplink-schema-match';
 import loc from '../loc';
 import { Chain } from '../models/bitcoinUnits';
-import { getCurrentWalletID, navigationRef } from '../NavigationService';
+import { appStarts, getCurrentWalletID, navigationRef } from '../NavigationService';
 import { useSettings } from './context/useSettings';
 import { useStorage } from './context/useStorage';
 import RNFS from 'react-native-fs';
@@ -47,6 +47,7 @@ const useCompanionListeners = () => {
   } = useStorage();
   const appState = useRef<AppStateStatus>(AppState.currentState);
   const hasHandledInitialURL = useRef(false);
+  const appStart = useRef(appStarts.count);
 
   // We need to call hooks unconditionally before any conditional logic
   // We'll use this check inside the effects to conditionally run logic
@@ -65,6 +66,8 @@ const useCompanionListeners = () => {
     if (!shouldActivateListeners) return false;
 
     await new Promise(resolve => setTimeout(resolve, 200));
+    // Android started the activity again and this hook is of the old tree: left to the hook that mounts with the wallets
+    if (appStart.current !== appStarts.count) return false;
     try {
       const notifications2process = await getStoredNotifications();
       await clearStoredNotifications();
