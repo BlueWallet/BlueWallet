@@ -10,9 +10,13 @@ import android.util.Log
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.KeyboardShortcutInfo
+import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
-import android.view.Window
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.PopupMenu
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.MenuItemCompat
 import com.facebook.react.ReactActivity
@@ -27,6 +31,28 @@ import com.wix.reactnativenotifications.core.notification.PushNotification
 
 class MainActivity : ReactActivity() {
 
+    private var additionalMenuItems = emptyMap<Int, String>()
+    private var walletMenuPopup: PopupMenu? = null
+
+    private fun openWalletMenu() {
+        if (walletMenuPopup != null) return
+        val root = window.decorView as? ViewGroup ?: return
+        val anchor = View(this)
+        root.addView(anchor, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.END))
+        val popup = PopupMenu(this, anchor, Gravity.END)
+        if (!onPrepareOptionsMenu(popup.menu)) {
+            root.removeView(anchor)
+            return
+        }
+        popup.setOnMenuItemClickListener { onOptionsItemSelected(it) }
+        popup.setOnDismissListener {
+            walletMenuPopup = null
+            root.removeView(anchor)
+        }
+        walletMenuPopup = popup
+        popup.show()
+    }
+
     private fun menuModule(): MenuActionsModule? =
         (application as MainApplication).reactHost.currentReactContext
             ?.getNativeModule(MenuActionsModule::class.java)
@@ -40,6 +66,8 @@ class MainActivity : ReactActivity() {
         super.onPrepareOptionsMenu(menu)
         menu.removeGroup(R.id.wallet_menu_group)
         val availableActions = menuModule()?.availableActions().orEmpty()
+        val additionalActions = menuModule()?.additionalActions().orEmpty()
+        additionalMenuItems = additionalActions.mapIndexed { index, action -> MenuActionsModule.ADDITIONAL_ITEM_ID_BASE + index to action }.toMap()
         fun addAction(target: Menu, action: WalletMenuAction, order: Int) {
             target.add(R.id.wallet_menu_group, action.itemId, order, menuModule()?.titleFor(action.action) ?: getString(action.titleId)).apply {
                 setIcon(action.iconId)
@@ -55,10 +83,20 @@ class MainActivity : ReactActivity() {
         availableActions.filter { it.groupFor(availableActions) == WalletMenuAction.Group.GENERAL }.forEachIndexed { index, action ->
             addAction(menu, action, index)
         }
+        additionalMenuItems.forEach { (id, action) ->
+            menu.add(R.id.wallet_menu_group, id, WalletMenuAction.entries.size + 10, menuModule()?.titleFor(action) ?: action).apply {
+                val state = menuModule()?.stateFor(action) ?: MenuActionState()
+                isEnabled = !state.disabled
+                isCheckable = state.checked != null
+                isChecked = state.checked == true
+                setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+            }
+        }
         val groupDetails = listOf(
             Triple(WalletMenuAction.Group.WALLET, R.id.wallet_menu_wallet, R.string.wallet_menu_wallet),
             Triple(WalletMenuAction.Group.EDIT, R.id.wallet_menu_edit, R.string.wallet_menu_edit),
             Triple(WalletMenuAction.Group.VIEW, R.id.wallet_menu_view, R.string.wallet_menu_view),
+            Triple(WalletMenuAction.Group.TRANSACTION, R.id.wallet_menu_transaction, R.string.wallet_menu_transaction),
             Triple(WalletMenuAction.Group.SEND, R.id.wallet_menu_send_actions, R.string.wallet_menu_send_actions),
             Triple(WalletMenuAction.Group.EXPORT_HISTORY, R.id.wallet_menu_export_history, R.string.wallet_menu_export_history),
             Triple(WalletMenuAction.Group.TOOLS, R.id.wallet_menu_tools, R.string.wallet_menu_tools)
@@ -73,6 +111,7 @@ class MainActivity : ReactActivity() {
                 when (group) {
                     WalletMenuAction.Group.TOOLS -> menuModule()?.titleFor("tools") ?: getString(titleId)
                     WalletMenuAction.Group.EXPORT_HISTORY -> menuModule()?.titleFor("exportHistory") ?: getString(titleId)
+                    WalletMenuAction.Group.TRANSACTION -> menuModule()?.titleFor("transactionMenu") ?: getString(titleId)
                     else -> getString(titleId)
                 }
             )
@@ -110,6 +149,10 @@ class MainActivity : ReactActivity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        additionalMenuItems[item.itemId]?.let { action ->
+            menuModule()?.perform(action)
+            return true
+        }
         val action = WalletMenuAction.entries.firstOrNull { it.itemId == item.itemId }
         if (action != null) {
             // Consume stale items too; the module checks the latest screen state.
@@ -125,8 +168,8 @@ class MainActivity : ReactActivity() {
         val available = module?.availableActions().orEmpty()
         if (available.isNotEmpty() && event.keyCode == KeyEvent.KEYCODE_M && event.hasModifiers(KeyEvent.META_CTRL_ON)) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                // The app uses NoActionBar; open the native options panel directly.
-                window.openPanel(Window.FEATURE_OPTIONS_PANEL, null)
+                // NoActionBar does not expose an options panel on modern Android.
+                openWalletMenu()
             }
             return true
         }
@@ -152,6 +195,7 @@ class MainActivity : ReactActivity() {
                     WalletMenuAction.Group.WALLET -> getString(R.string.wallet_menu_wallet)
                     WalletMenuAction.Group.EDIT -> getString(R.string.wallet_menu_edit)
                     WalletMenuAction.Group.VIEW -> getString(R.string.wallet_menu_view)
+                    WalletMenuAction.Group.TRANSACTION -> menuModule()?.titleFor("transactionMenu") ?: getString(R.string.wallet_menu_transaction)
                     WalletMenuAction.Group.SEND -> getString(R.string.wallet_menu_send_actions)
                     WalletMenuAction.Group.TOOLS -> getString(R.string.wallet_menu_tools)
                     WalletMenuAction.Group.EXPORT_HISTORY -> menuModule()?.titleFor("exportHistory") ?: getString(R.string.wallet_menu_export_history)

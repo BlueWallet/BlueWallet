@@ -52,6 +52,25 @@ export type MenuActionHandlers = Partial<Record<ScreenMenuAction, () => void>>;
 export type MenuActionState = { disabled?: boolean; checked?: boolean };
 export type MenuActionStates = Partial<Record<ScreenMenuAction, MenuActionState>>;
 
+/** Reuse a screen's menu items for native menu commands on both platforms. */
+export function screenMenuActionsFromItems(
+  groups: readonly (readonly import('../components/types').Action[])[],
+  onPress: (id: string) => void,
+  resolveAction: (id: string) => ScreenMenuAction | undefined,
+): { handlers: MenuActionHandlers; states: MenuActionStates } {
+  const handlers: MenuActionHandlers = {};
+  const states: MenuActionStates = {};
+  for (const item of groups.flat()) {
+    if (item.hidden) continue;
+    const id = String(item.id);
+    const action = resolveAction(id);
+    if (!action) continue;
+    handlers[action] = () => onPress(id);
+    states[action] = { disabled: !!item.disabled, ...(item.menuState === undefined ? {} : { checked: item.menuState === true }) };
+  }
+  return { handlers, states };
+}
+
 export type MenuActionTitles = Record<
   MenuAction | 'tools' | 'transactionMenu' | 'openRecent' | 'noRecent' | 'unlockRecent' | 'exportHistory',
   string
@@ -159,22 +178,22 @@ export const menuShortcuts: readonly {
   { action: 'openFile', key: 'O', scope: 'anywhere' },
   { action: 'addWallet', key: 'Shift+A', scope: 'walletOverview' },
   { action: 'importWallet', key: 'I', scope: 'walletOverview' },
-  { action: 'manageWallets', key: 'Shift+M', scope: 'anywhere', platform: 'ios' },
+  { action: 'manageWallets', key: 'Shift+M', scope: 'anywhere' },
   { action: 'reloadTransactions', key: 'R', scope: 'walletOverview' },
   { action: 'send', key: 'Shift+S', scope: 'sendCapableTransaction' },
   { action: 'receive', key: 'Shift+R', scope: 'receiveCapableTransaction' },
   { action: 'walletDetails', key: 'D', scope: 'transactions' },
   { action: 'copyAddress', key: 'Shift+C', scope: 'receiveAddress' },
   { action: 'copyTransactionId', key: 'Shift+C', scope: 'transactionId' },
-  { action: 'copyTransactionHex', key: 'Alt+Shift+C', scope: 'transactionAdvanced', platform: 'ios' },
-  { action: 'bumpFeeRbf', key: 'Alt+U', scope: 'transactionRbf', platform: 'ios' },
-  { action: 'bumpFeeCpfp', key: 'Alt+Shift+U', scope: 'transactionCpfp', platform: 'ios' },
+  { action: 'copyTransactionHex', key: 'Alt+Shift+C', scope: 'transactionAdvanced' },
+  { action: 'bumpFeeRbf', key: 'Alt+U', scope: 'transactionRbf' },
+  { action: 'bumpFeeCpfp', key: 'Alt+Shift+U', scope: 'transactionCpfp' },
   { action: 'accelerateTransaction', key: 'Shift+U', scope: 'transactionExternalAcceleration' },
-  { action: 'cancelTransaction', key: 'Alt+K', scope: 'transactionCancellation', platform: 'ios' },
-  { action: 'openTransactionInExplorer', key: 'Alt+E', scope: 'onchainTransaction', platform: 'ios' },
-  { action: 'editTransactionNote', key: 'Alt+N', scope: 'transaction', platform: 'ios' },
-  { action: 'toggleBlockDetails', key: 'Alt+B', scope: 'confirmedOnchainTransaction', platform: 'ios' },
-  { action: 'toggleAdvancedDetails', key: 'Alt+A', scope: 'transaction', platform: 'ios' },
+  { action: 'cancelTransaction', key: 'Alt+K', scope: 'transactionCancellation' },
+  { action: 'openTransactionInExplorer', key: 'Alt+E', scope: 'onchainTransaction' },
+  { action: 'editTransactionNote', key: 'Alt+N', scope: 'transaction' },
+  { action: 'toggleBlockDetails', key: 'Alt+B', scope: 'confirmedOnchainTransaction' },
+  { action: 'toggleAdvancedDetails', key: 'Alt+A', scope: 'transaction' },
   { action: 'backToWallets', key: 'Shift+W', scope: 'walletDetails' },
   { action: 'isItMyAddress', key: 'Shift+I', scope: 'anywhere' },
   { action: 'broadcastTransaction', key: 'Shift+B', scope: 'anywhere' },

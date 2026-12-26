@@ -18,6 +18,11 @@ describe('TooltipMenu.helpers', () => {
   });
 
   describe('buildMenu', () => {
+    it('uses the platform-specific icon from one shared menu item', () => {
+      const item = { id: 'copy', text: 'Copy', image: 'fallback', platform: { ios: { icon: 'doc.on.doc' }, android: { icon: 'ic_menu_copy' } } };
+      expect(buildMenu([item], 'ios').items[0].systemIcon).toBe('doc.on.doc');
+      expect(buildMenu([item], 'android').items[0].icon).toBe('ic_menu_copy');
+    });
     const copyAddress: Action = { id: 'copy-address', text: 'Copy' };
     const share: Action = { id: 'share', text: 'Share' };
     const remove: Action = { id: 'delete', text: 'Delete', destructive: true };
