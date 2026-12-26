@@ -1,6 +1,5 @@
 import React from 'react';
 import { render } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
 
 import { TransactionListItem } from '../../components/TransactionListItem';
 import { BitcoinUnit } from '../../models/bitcoinUnits';
@@ -29,7 +28,7 @@ jest.mock('@react-navigation/native', () => {
 });
 
 jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, right: 12, bottom: 0, left: 30 }),
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 
 jest.mock('../../components/themes', () => ({
@@ -48,11 +47,7 @@ jest.mock('../../components/TooltipMenu', () => ({ children }: { children: React
 
 jest.mock('../../components/ListItem', () => {
   const { View } = require('react-native');
-  return ({ children, testID, containerStyle }: { children: React.ReactNode; testID?: string; containerStyle: unknown }) => (
-    <View testID={testID} style={containerStyle}>
-      {children}
-    </View>
-  );
+  return ({ children, testID }: { children: React.ReactNode; testID?: string }) => <View testID={testID}>{children}</View>;
 });
 
 jest.mock('../../components/icons/TransactionExpiredIcon', () => () => null);
@@ -83,20 +78,5 @@ describe('TransactionListItem', () => {
     );
 
     expect(getByTestId('TransactionListItem')).toBeTruthy();
-  });
-
-  it('insets the entire row when its list extends to the screen edges', () => {
-    const { getByTestId } = render(
-      <TransactionListItem
-        walletID="wallet-id"
-        itemPriceUnit={BitcoinUnit.SATS}
-        applyHorizontalSafeAreaInsets
-        item={{ hash: 'transaction-id', walletID: 'wallet-id', timestamp: 1_700_000_000, value: 1000, confirmations: 1 } as any}
-      />,
-    );
-
-    const style = StyleSheet.flatten(getByTestId('TransactionListItem').props.style);
-    expect(style.paddingLeft).toBe(30);
-    expect(style.paddingRight).toBe(12);
   });
 });

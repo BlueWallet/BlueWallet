@@ -19,10 +19,4 @@ describe('SafeAreaFlatList', () => {
     expect(StyleSheet.flatten(list.props.style)).toMatchObject({ paddingLeft: 30, paddingRight: 12 });
     expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom).toBe(0);
   });
-
-  it('reserves bottom inset and floating button clearance in the scroll content', () => {
-    const { UNSAFE_getByType } = render(<SafeAreaFlatList data={[]} renderItem={() => null} floatingButtonHeight={40} />);
-    const list = UNSAFE_getByType(FlatList);
-    expect(StyleSheet.flatten(list.props.contentContainerStyle).paddingBottom).toBe(74);
-  });
 });

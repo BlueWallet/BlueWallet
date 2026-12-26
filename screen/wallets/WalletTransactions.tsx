@@ -20,7 +20,6 @@ import {
   NativeSyntheticEvent,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useHeaderHeight } from '@react-navigation/elements';
 import Icon from '../../components/Icon';
 import * as BlueElectrum from '../../blue_modules/BlueElectrum';
 import { isDesktop } from '../../blue_modules/environment';
@@ -90,7 +89,8 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
   const insets = useSafeAreaInsets();
   const { fontScale, height: windowHeight } = useWindowDimensions();
   const [listHeaderHeight, setListHeaderHeight] = useState(0);
-  const headerOverlayHeight = useHeaderHeight();
+  const navBarHeight = Platform.select({ ios: 44, android: 56, default: 44 }) ?? 44;
+  const headerOverlayHeight = insets.top + navBarHeight;
   const walletActionButtonsRef = useRef<View>(null);
   const [lastFetchTimestamp, setLastFetchTimestamp] = useState(() => wallet._lastTxFetch || 0);
   const [fetchFailures, setFetchFailures] = useState(0);

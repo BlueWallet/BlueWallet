@@ -1,6 +1,5 @@
 import React from 'react';
 import { Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../components/themes';
 import { menuShortcuts } from '../../blue_modules/menuActions';
 import { getMenuActionTitles } from '../../components/menuActionTitles';
@@ -8,8 +7,6 @@ import loc from '../../loc';
 
 export default function KeyboardShortcuts() {
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  const safeAreaStyle = { paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right };
   const titles = getMenuActionTitles();
   const scopes = {
     anywhere: loc.menu.shortcut_scope_anywhere,
@@ -51,11 +48,7 @@ export default function KeyboardShortcuts() {
         ]
       : platformShortcuts;
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.background }}
-      contentContainerStyle={[styles.content, safeAreaStyle]}
-      testID="KeyboardShortcuts"
-    >
+    <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content} testID="KeyboardShortcuts">
       <Text style={[styles.description, { color: colors.foregroundColor }]}>{loc.menu.shortcut_description}</Text>
       {shortcuts.map(item => (
         <View key={`${item.action}-${item.key}`} style={styles.row}>
