@@ -11,7 +11,6 @@ import {
   StyleSheet,
   Pressable,
   Image,
-  findNodeHandle,
   useWindowDimensions,
 } from 'react-native';
 import Share from 'react-native-share';
@@ -42,6 +41,7 @@ import { DetailViewStack } from './index';
 import { withLazySuspense } from './LazyLoadingIndicator';
 import { navigationGuardRouter } from './navigationGuard';
 import Icon from '../components/Icon';
+import DrawerHeaderToggle from '../components/DrawerHeaderToggle';
 import SettingsButton from '../components/icons/SettingsButton';
 import { useSettings } from '../hooks/context/useSettings';
 import { useStorage } from '../hooks/context/useStorage';
@@ -79,6 +79,7 @@ import ReceiveAddressLabelSheet from '../screen/receive/ReceiveAddressLabelSheet
 import type { DetailViewStackParamList } from './DetailViewStackParamList';
 
 type HeaderRightItem = ReturnType<NonNullable<NativeStackNavigationOptions['unstable_headerRightItems']>>[number];
+type HeaderLeftProps = Parameters<NonNullable<NativeStackNavigationOptions['headerLeft']>>[0];
 
 const TransactionStatusByIdentity = ({ route }: { route: { params: { hash?: string; walletID?: string } } }) => (
   <TransactionStatus key={`${route.params.walletID}:${route.params.hash}`} />
@@ -183,42 +184,23 @@ const UpdatingPill: React.FC<UpdatingPillProps> = ({ backgroundColor, textColor 
   />
 );
 
-const DetailViewStackScreensStack = ({
-  onCloseDrawer,
-  onOpenDrawer,
-  canToggleDrawer,
-}: {
-  onCloseDrawer: () => void;
-  onOpenDrawer: () => void;
-  canToggleDrawer: boolean;
-}) => {
+const DetailViewStackScreensStack = ({ onToggleDrawer, canToggleDrawer }: { onToggleDrawer: () => void; canToggleDrawer: boolean }) => {
   const theme = useTheme();
   const navigation = useNavigation();
   const { walletTransactionUpdateStatus } = useStorage();
   const { isElectrumDisabled } = useSettings();
   const { width: windowWidth } = useWindowDimensions();
   const isDrawerOpen = useDrawerStatus() === 'open';
-  const drawerToggleRef = useRef<View>(null);
   const restoreDrawerToggleFocus = useRef(false);
-  const toggleDrawer = useCallback(() => {
+  const handleDrawerToggle = useCallback(() => {
     restoreDrawerToggleFocus.current = true;
-    if (isDrawerOpen) onCloseDrawer();
-    else onOpenDrawer();
-  }, [isDrawerOpen, onCloseDrawer, onOpenDrawer]);
+    onToggleDrawer();
+  }, [onToggleDrawer]);
   const renderDrawerToggle = useCallback(
-    () => (
-      <Pressable
-        ref={drawerToggleRef}
-        accessibilityRole="button"
-        accessibilityLabel={isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar}
-        accessibilityState={{ expanded: isDrawerOpen }}
-        testID={isDrawerOpen ? 'CloseDrawerButton' : 'OpenDrawerButton'}
-        onPress={toggleDrawer}
-      >
-        <Icon size={24} name={isDrawerOpen ? 'chevron-left' : 'chevron-right'} type="material" color={theme.colors.foregroundColor} />
-      </Pressable>
+    ({ tintColor }: HeaderLeftProps) => (
+      <DrawerHeaderToggle isDrawerOpen={isDrawerOpen} onToggle={handleDrawerToggle} tintColor={tintColor ?? theme.colors.foregroundColor} />
     ),
-    [isDrawerOpen, theme.colors.foregroundColor, toggleDrawer],
+    [handleDrawerToggle, isDrawerOpen, theme.colors.foregroundColor],
   );
   useEffect(() => {
     if (!restoreDrawerToggleFocus.current) return;
@@ -227,9 +209,7 @@ const DetailViewStackScreensStack = ({
       AccessibilityInfo.isScreenReaderEnabled()
         .then(enabled => {
           if (!enabled) return;
-          const tag = findNodeHandle(drawerToggleRef.current);
-          if (tag != null) AccessibilityInfo.setAccessibilityFocus(tag);
-          else AccessibilityInfo.announceForAccessibility(isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar);
+          AccessibilityInfo.announceForAccessibility(isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar);
         })
         .catch(() => {});
     });
@@ -338,7 +318,7 @@ const DetailViewStackScreensStack = ({
           else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
         },
         theme.closeImage,
-        canToggleDrawer ? renderDrawerToggle : undefined,
+        canToggleDrawer ? () => renderDrawerToggle({}) : undefined,
       ),
     }),
     [theme.closeImage, canToggleDrawer, renderDrawerToggle],
@@ -384,16 +364,7 @@ const DetailViewStackScreensStack = ({
         <>
           {status}
           {status && <View style={styles.width24} />}
-          <Pressable
-            ref={drawerToggleRef}
-            accessibilityRole="button"
-            accessibilityLabel={isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar}
-            accessibilityState={{ expanded: isDrawerOpen }}
-            testID={isDrawerOpen ? 'CloseDrawerButton' : 'OpenDrawerButton'}
-            onPress={toggleDrawer}
-          >
-            <Icon size={24} name={isDrawerOpen ? 'chevron-left' : 'chevron-right'} type="material" color={theme.colors.foregroundColor} />
-          </Pressable>
+          {renderDrawerToggle({})}
         </>
       );
     };
@@ -410,14 +381,7 @@ const DetailViewStackScreensStack = ({
         const element = renderConnectionStatus();
         if (element != null) items.push({ type: 'custom', element, hidesSharedBackground: true });
         if (canToggleDrawer) {
-          items.push({
-            type: 'button',
-            label: isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar,
-            icon: { type: 'sfSymbol', name: 'sidebar.left' },
-            identifier: isDrawerOpen ? 'CloseDrawerButton' : 'OpenDrawerButton',
-            accessibilityLabel: isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar,
-            onPress: toggleDrawer,
-          });
+          items.push({ type: 'custom', element: renderDrawerToggle({}), hidesSharedBackground: true });
         }
         return items;
       },
@@ -465,7 +429,7 @@ const DetailViewStackScreensStack = ({
     navigateToElectrumSettings,
     navigateToAddWallet,
     navigateToSettings,
-    toggleDrawer,
+    renderDrawerToggle,
     walletTransactionUpdateStatus,
   ]);
 

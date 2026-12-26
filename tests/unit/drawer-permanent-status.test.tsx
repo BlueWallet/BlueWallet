@@ -72,6 +72,7 @@ jest.mock('react-native-drawer-layout', () => ({
     return (
       <>
         <Text>{`drawer:${drawerType}:${open ? 'open' : 'closed'}:${width}`}</Text>
+        <Text testID="DrawerBorders">{`${StyleSheet.flatten(drawerStyle)?.borderLeftWidth}:${StyleSheet.flatten(drawerStyle)?.borderRightWidth}`}</Text>
         {renderDrawerContent()}
         {children}
       </>
@@ -84,15 +85,7 @@ jest.mock('../../navigation/DetailViewScreensStack', () => {
   const { useDrawerStatus } = require('@react-navigation/drawer');
   const { createNativeStackNavigator: createStack } = require('@react-navigation/native-stack');
   const Stack = createStack();
-  const Wallet = ({
-    onCloseDrawer,
-    onOpenDrawer,
-    canToggleDrawer,
-  }: {
-    onCloseDrawer: () => void;
-    onOpenDrawer: () => void;
-    canToggleDrawer: boolean;
-  }) => {
+  const Wallet = ({ onToggleDrawer, canToggleDrawer }: { onToggleDrawer: () => void; canToggleDrawer: boolean }) => {
     const navigation = useMockNavigation();
     const status = useDrawerStatus();
     return (
@@ -100,8 +93,20 @@ jest.mock('../../navigation/DetailViewScreensStack', () => {
         <MockText>{`status:${status}`}</MockText>
         <MockText>{`canToggleDrawer:${canToggleDrawer}`}</MockText>
         <Button title="Close drawer" onPress={() => navigation.closeDrawer()} />
-        <Button title="Close sidebar" onPress={onCloseDrawer} />
-        <Button title="Open sidebar" onPress={onOpenDrawer} />
+        <Button
+          title="Close sidebar"
+          onPress={() => {
+            onToggleDrawer();
+            navigation.toggleDrawer();
+          }}
+        />
+        <Button
+          title="Open sidebar"
+          onPress={() => {
+            onToggleDrawer();
+            navigation.toggleDrawer();
+          }}
+        />
         <Button title="Open drawer" onPress={() => navigation.openDrawer()} />
         <Button title="Show modal" onPress={() => navigation.navigate('Modal')} />
         <Button title="Receive" onPress={() => navigation.navigate('ReceiveDetails')} />
@@ -113,19 +118,9 @@ jest.mock('../../navigation/DetailViewScreensStack', () => {
     return <Button title="Receive options" onPress={() => navigation.navigate('ReceiveCustomAmount')} />;
   };
   const Amount = () => <MockText>Receive amount</MockText>;
-  return ({
-    onCloseDrawer,
-    onOpenDrawer,
-    canToggleDrawer,
-  }: {
-    onCloseDrawer: () => void;
-    onOpenDrawer: () => void;
-    canToggleDrawer: boolean;
-  }) => (
+  return ({ onToggleDrawer, canToggleDrawer }: { onToggleDrawer: () => void; canToggleDrawer: boolean }) => (
     <Stack.Navigator>
-      <Stack.Screen name="Wallet">
-        {() => <Wallet onCloseDrawer={onCloseDrawer} onOpenDrawer={onOpenDrawer} canToggleDrawer={canToggleDrawer} />}
-      </Stack.Screen>
+      <Stack.Screen name="Wallet">{() => <Wallet onToggleDrawer={onToggleDrawer} canToggleDrawer={canToggleDrawer} />}</Stack.Screen>
       <Stack.Screen name="ReceiveDetails" component={Receive} options={{ presentation: 'modal' }} />
       <Stack.Screen name="ReceiveCustomAmount" component={Amount} options={{ presentation: 'formSheet' }} />
     </Stack.Navigator>
@@ -221,7 +216,10 @@ it('restores the manual sidebar preference after resizing and remounting', async
   await waitFor(async () => expect(await AsyncStorage.getItem('DrawerSidebarManuallyClosed')).toBe('false'));
 });
 
-it('does not overwrite a new user choice with a delayed saved preference', async () => {
+it.each([
+  ['true', 'closed'],
+  ['false', 'open'],
+])('waits for saved preference %s before showing the %s layout', async (preference, status) => {
   let resolvePreference: (value: string | null) => void = () => {};
   (AsyncStorage.getItem as jest.Mock).mockImplementationOnce(
     () =>
@@ -234,27 +232,10 @@ it('does not overwrite a new user choice with a delayed saved preference', async
       <DrawerRoot />
     </NavigationContainer>,
   );
-  fireEvent.press(screen.getByText('Close sidebar'));
-  await act(async () => resolvePreference('false'));
-  expect(screen.getByText('status:closed')).toBeTruthy();
-});
-
-it('keeps the sidebar closed until the saved preference has loaded', async () => {
-  let resolvePreference: (value: string | null) => void = () => {};
-  (AsyncStorage.getItem as jest.Mock).mockImplementationOnce(
-    () =>
-      new Promise(resolve => {
-        resolvePreference = resolve;
-      }),
-  );
-  render(
-    <NavigationContainer>
-      <DrawerRoot />
-    </NavigationContainer>,
-  );
-  expect(screen.getByText('status:closed')).toBeTruthy();
-  await act(async () => resolvePreference('true'));
-  expect(screen.getByText('status:closed')).toBeTruthy();
+  expect(screen.queryByText('status:closed')).toBeNull();
+  expect(screen.queryByText('status:open')).toBeNull();
+  await act(async () => resolvePreference(preference));
+  expect(screen.getByText(`status:${status}`)).toBeTruthy();
 });
 
 it('keeps the wide drawer open when a close action is dispatched', async () => {
@@ -283,6 +264,7 @@ it('closes and opens the drawer when the window crosses the width breakpoint', a
     mockDimensionListeners.forEach(listener => listener());
   });
   expect(screen.getByText('drawer:permanent:closed:0')).toBeTruthy();
+  expect(screen.getByTestId('DrawerBorders').props.children).toBe('0:0');
   expect(screen.getByText('canToggleDrawer:false')).toBeTruthy();
 
   act(() => {
@@ -293,12 +275,13 @@ it('closes and opens the drawer when the window crosses the width breakpoint', a
   expect(screen.getByText('canToggleDrawer:true')).toBeTruthy();
 });
 
-it('reopens the drawer after the user closes it', () => {
+it('reopens the drawer after the user closes it', async () => {
   render(
     <NavigationContainer>
       <DrawerRoot />
     </NavigationContainer>,
   );
+  await act(async () => {});
   fireEvent.press(screen.getByText('Close sidebar'));
   expect(screen.getByText('status:closed')).toBeTruthy();
   fireEvent.press(screen.getByText('Open sidebar'));
@@ -323,13 +306,14 @@ it('keeps drawer content mounted and hidden from accessibility while closed', as
   expect(mockDrawerMountCount).toBe(1);
 });
 
-it('keeps the narrow drawer closed when open actions are dispatched', () => {
+it('keeps the narrow drawer closed when open actions are dispatched', async () => {
   mockWindowWidth = 390;
   render(
     <NavigationContainer>
       <DrawerRoot />
     </NavigationContainer>,
   );
+  await act(async () => {});
   expect(screen.getByText('drawer:permanent:closed:0')).toBeTruthy();
 
   for (let i = 0; i < 3; i++) {
@@ -338,13 +322,14 @@ it('keeps the narrow drawer closed when open actions are dispatched', () => {
   }
 });
 
-it('lets the user close the wide drawer and keeps it closed when opening receive', () => {
+it('lets the user close the wide drawer and keeps it closed when opening receive', async () => {
   const navigationRef = createNavigationContainerRef();
   render(
     <NavigationContainer ref={navigationRef}>
       <DrawerRoot />
     </NavigationContainer>,
   );
+  await act(async () => {});
   fireEvent.press(screen.getByText('Close sidebar'));
   expect(getDrawerStatusFromState(navigationRef.getRootState() as Parameters<typeof getDrawerStatusFromState>[0])).toBe('closed');
   fireEvent.press(screen.getByText('Receive'));
@@ -375,7 +360,7 @@ it('keeps the wide drawer open when navigating through receive modals', async ()
   expect(getDrawerStatusFromState(navigationRef.getRootState() as Parameters<typeof getDrawerStatusFromState>[0])).toBe('open');
 });
 
-it('keeps the narrow drawer closed when navigating through receive modals', () => {
+it('keeps the narrow drawer closed when navigating through receive modals', async () => {
   mockWindowWidth = 390;
   const navigationRef = createNavigationContainerRef();
   render(
@@ -383,6 +368,7 @@ it('keeps the narrow drawer closed when navigating through receive modals', () =
       <DrawerRoot />
     </NavigationContainer>,
   );
+  await act(async () => {});
   fireEvent.press(screen.getByText('Receive'));
   expect(navigationRef.getCurrentRoute()?.name).toBe('ReceiveDetails');
   expect(getDrawerStatusFromState(navigationRef.getRootState() as Parameters<typeof getDrawerStatusFromState>[0])).toBe('closed');
