@@ -208,6 +208,7 @@ test.each([false, true])('returns scan results and back actions to the wallet wi
     return { remove: jest.fn() };
   });
   render(<Navigation colorScheme="light" />);
+  await act(async () => {});
   if (wide) fireEvent.press(screen.getByText('Select sidebar wallet'));
   const drawerStatus = wide ? 'open' : 'closed';
   expect(currentDrawerStatus()).toBe(drawerStatus);
@@ -255,6 +256,7 @@ test('discards an image result that arrives after the modal has been removed', a
       }),
   );
   render(<Navigation colorScheme="light" />);
+  await act(async () => {});
   await act(async () => {
     fireEvent.press(screen.getByText('Scan from wallet'));
   });
@@ -275,10 +277,11 @@ test('discards an image result that arrives after the modal has been removed', a
   expect(screen.queryByText('stale image')).toBeNull();
 });
 
-test('returns the refill wallet ID without changing the active drawer wallet', () => {
+test('returns the refill wallet ID without changing the active drawer wallet', async () => {
   mockWideLayout = true;
   const warn = jest.spyOn(console, 'warn');
   render(<Navigation colorScheme="light" />);
+  await act(async () => {});
   fireEvent.press(screen.getByText('Select sidebar wallet'));
   fireEvent.press(screen.getByText('Pick refill wallet'));
   expect(navigationRef.getCurrentRoute()?.params).toEqual({ availableWalletIDs: ['refill-source'] });

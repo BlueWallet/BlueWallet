@@ -3,8 +3,7 @@ import type { ParamListBase, RouteProp } from '@react-navigation/native';
 import React from 'react';
 import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 
-import { isDesktop, isIOS26OrHigher } from '../blue_modules/environment';
-import { isDrawerOpen } from '../navigation/drawerStatus';
+import { isDesktop, isPhone, isIOS26OrHigher } from '../blue_modules/environment';
 import loc from '../loc';
 import type { DetailViewStackParamList } from '../navigation/DetailViewStackParamList';
 import { Theme } from './themes';
@@ -151,8 +150,8 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
         },
       ];
 
-      // Screen options are callbacks, so use the drawer state helper instead of a React hook.
-      const useIOS26HeaderItems = isIOS26OrHigher && !isDrawerOpen(navigation);
+      // Native header items are only supported reliably on iPhone.
+      const useIOS26HeaderItems = isIOS26OrHigher && isPhone;
 
       if (closeButton === CloseButtonPosition.Right) {
         if (useIOS26HeaderItems) {
@@ -178,7 +177,11 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
       };
       const isLeftCloseButtonAndroid = closeButton === CloseButtonPosition.Left && Platform.OS === 'android';
 
-      const leftCloseButtonStyle = isLeftCloseButtonAndroid ? { headerBackImageSource: theme.closeImage } : { headerLeft };
+      const leftCloseButtonStyle = isLeftCloseButtonAndroid
+        ? { headerBackImageSource: theme.closeImage }
+        : headerLeft
+          ? { headerLeft }
+          : {};
 
       // statusBarStyle: auto is not supported on Android, so we get it based on the theme.barStyle
       const statusBarStyle: NativeStackNavigationOptions['statusBarStyle'] =

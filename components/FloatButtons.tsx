@@ -18,6 +18,7 @@ import { useTheme } from './themes';
 import { isDesktop } from '../blue_modules/environment';
 import { DrawerStatusContext, useDrawerStatus } from '@react-navigation/drawer';
 import debounce from '../blue_modules/debounce';
+import { WIDE_LAYOUT_MIN_LENGTH } from '../blue_modules/layout';
 import { withAlpha } from './color';
 
 const scheduleInNextFrame = (callback: () => void): number => {
@@ -87,7 +88,7 @@ const getFloatButtonAvailableWidth = (windowWidth: number, isDrawerOpen: boolean
 const useFloatButtonLayout = (
   width: number,
   availableWidth: number,
-  isDrawerOpen: boolean,
+  useExpandedLayout: boolean,
   isCompactLayout: boolean,
   fontScale: number,
 ) => {
@@ -95,7 +96,7 @@ const useFloatButtonLayout = (
 
   const shouldUseVerticalLayout = useCallback(
     (totalWidthNeeded: number, totalChildren: number) => {
-      if (!isDrawerOpen || totalChildren <= 1) return false;
+      if (!useExpandedLayout || totalChildren <= 1) return false;
 
       const minWidthPerButton = 130;
       const totalButtonsWidth = minWidthPerButton * totalChildren;
@@ -118,7 +119,7 @@ const useFloatButtonLayout = (
 
       return lastVerticalDecision.current;
     },
-    [isDrawerOpen, availableWidth],
+    [useExpandedLayout, availableWidth],
   );
 
   const calculateButtonWidth = useCallback(
@@ -131,7 +132,7 @@ const useFloatButtonLayout = (
       const totalSpacersWidth = (totalChildren - 1) * LAYOUT.BUTTON_MARGIN;
       const totalWidthNeeded = totalButtonWidth + totalSpacersWidth + LAYOUT.SAFETY_MARGIN;
 
-      const effectiveMinButtonWidth = isDrawerOpen
+      const effectiveMinButtonWidth = useExpandedLayout
         ? LAYOUT.MIN_BUTTON_WIDTH_LARGE
         : isCompactLayout
           ? LAYOUT.MIN_BUTTON_WIDTH * 0.85
@@ -142,7 +143,7 @@ const useFloatButtonLayout = (
       let calculatedWidth;
 
       if (shouldBeVertical) {
-        calculatedWidth = isDrawerOpen ? availableWidth - LAYOUT.CONTAINER_SIDE_MARGIN * 2 : availableWidth;
+        calculatedWidth = useExpandedLayout ? availableWidth - LAYOUT.CONTAINER_SIDE_MARGIN * 2 : availableWidth;
       } else {
         if (totalWidthNeeded > availableWidth) {
           const availableWidthPerButton = (availableWidth - totalSpacersWidth) / totalChildren;
@@ -154,7 +155,7 @@ const useFloatButtonLayout = (
 
       if (totalChildren === 1 && !shouldBeVertical) {
         const singleButtonMaxWidth = availableWidth * (isCompactLayout ? 0.7 : LAYOUT.SINGLE_BUTTON_WIDTH_FACTOR);
-        const effectiveSingleMinWidth = isDrawerOpen ? LAYOUT.MIN_BUTTON_WIDTH * 1.2 : LAYOUT.MIN_BUTTON_WIDTH;
+        const effectiveSingleMinWidth = useExpandedLayout ? LAYOUT.MIN_BUTTON_WIDTH * 1.2 : LAYOUT.MIN_BUTTON_WIDTH;
 
         calculatedWidth = Math.max(
           effectiveSingleMinWidth - LAYOUT.PADDINGS * 2,
@@ -164,7 +165,7 @@ const useFloatButtonLayout = (
 
       return Math.floor(calculatedWidth);
     },
-    [availableWidth, isCompactLayout, isDrawerOpen, shouldUseVerticalLayout],
+    [availableWidth, isCompactLayout, useExpandedLayout, shouldUseVerticalLayout],
   );
 
   const calculateVisualParameters = useCallback(
@@ -198,10 +199,10 @@ const useFloatButtonLayout = (
   );
 
   const calculateButtonFontSize = useMemo(() => {
-    const divisor = isDrawerOpen ? 22 : isCompactLayout ? 28 : 24;
+    const divisor = useExpandedLayout ? 22 : isCompactLayout ? 28 : 24;
     const baseSize = PixelRatio.roundToNearestPixel(width / divisor);
     return Math.min(LAYOUT.MAX_BUTTON_FONT_SIZE, baseSize);
-  }, [width, isCompactLayout, isDrawerOpen]);
+  }, [width, isCompactLayout, useExpandedLayout]);
 
   return {
     calculateButtonWidth,
@@ -450,7 +451,9 @@ export const FButton = ({
   );
 };
 
-const FContainerContent = forwardRef<View, FContainerProps & { isDrawerOpen: boolean }>(({ isDrawerOpen, ...props }, ref) => {
+type FContainerContentProps = FContainerProps & { isDrawerOpen: boolean; isStandaloneWide?: boolean };
+
+const FContainerContent = forwardRef<View, FContainerContentProps>(({ isDrawerOpen, isStandaloneWide = false, ...props }, ref) => {
   const insets = useSafeAreaInsets();
   const { height, width, fontScale } = useWindowDimensions();
   const isCompactLayout = width < REGULAR_LAYOUT_MIN_WIDTH;
@@ -465,7 +468,7 @@ const FContainerContent = forwardRef<View, FContainerProps & { isDrawerOpen: boo
   const { calculateButtonWidth, calculateVisualParameters, calculateContainerHeight, buttonFontSize } = useFloatButtonLayout(
     width,
     availableWidth,
-    isDrawerOpen,
+    isDrawerOpen || isStandaloneWide,
     isCompactLayout,
     fontScale,
   );
@@ -566,7 +569,7 @@ const FContainerContent = forwardRef<View, FContainerProps & { isDrawerOpen: boo
   }, [debouncedCalculateLayout, width, height, childrenCount, fontScale]);
 
   // Re-fit without debounce when the layout inputs change (first measurement, resize, children).
-  const layoutInputs = `${availableWidth}:${isDrawerOpen}:${isCompactLayout}:${childrenCount}`;
+  const layoutInputs = `${availableWidth}:${isDrawerOpen}:${isStandaloneWide}:${isCompactLayout}:${childrenCount}`;
   const appliedLayoutInputs = useRef(layoutInputs);
   useEffect(() => {
     if (appliedLayoutInputs.current === layoutInputs) return;
@@ -665,8 +668,14 @@ const DrawerFContainer = forwardRef<View, FContainerProps>((props, ref) => {
 
 export const FContainer = forwardRef<View, FContainerProps>((props, ref) => {
   const drawerStatus = React.useContext(DrawerStatusContext);
+  const { width, height } = useWindowDimensions();
   return drawerStatus === undefined ? (
-    <FContainerContent {...props} ref={ref} isDrawerOpen={false} />
+    <FContainerContent
+      {...props}
+      ref={ref}
+      isDrawerOpen={false}
+      isStandaloneWide={Math.min(width, height) >= WIDE_LAYOUT_MIN_LENGTH || isDesktop}
+    />
   ) : (
     <DrawerFContainer {...props} ref={ref} />
   );

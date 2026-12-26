@@ -82,3 +82,11 @@ it.each(['ReceiveDetails', 'LnurlAuth'])('selects the wallet when %s receives a 
   render(<DrawerList {...drawerProps([{ name, params: { walletID: 'wallet-a' } }], 0)} />);
   expect(selectedWallet().selectedWallet).toBe('wallet-a');
 });
+
+it.each([
+  ['LnurlPaySuccess', 'fromWalletID'],
+  ['SelectWallet', 'selectedWalletID'],
+])('selects a valid wallet passed to %s through %s', (name, key) => {
+  render(<DrawerList {...drawerProps([{ name, params: { [key]: 'wallet-b' } }], 0)} />);
+  expect(selectedWallet().selectedWallet).toBe('wallet-b');
+});

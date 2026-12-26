@@ -159,7 +159,8 @@ const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerCon
 
     const { routes, index = 0 } = detailStack.state;
     const activeRoute = routes[index];
-    const walletID = (activeRoute?.params as { walletID?: unknown } | undefined)?.walletID;
+    const params = activeRoute?.params as { walletID?: unknown; fromWalletID?: unknown; selectedWalletID?: unknown } | undefined;
+    const walletID = params?.walletID ?? params?.fromWalletID ?? params?.selectedWalletID;
     return typeof walletID === 'string' && state.wallets.some(wallet => wallet.getID() === walletID) ? walletID : undefined;
   }, [props.state, state.wallets]);
 

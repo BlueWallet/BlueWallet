@@ -9,8 +9,16 @@ import DrawerRoot from '../../navigation/DrawerRoot';
 
 let mockWindowWidth = 1024;
 let mockDrawerMountCount = 0;
+let mockIsPhone = false;
 const mockDimensionListeners = new Set<() => void>();
 jest.mock('@react-native-async-storage/async-storage');
+jest.mock('../../blue_modules/environment', () => ({
+  get isPhone() {
+    return mockIsPhone;
+  },
+  isDesktop: false,
+  isIOS26OrHigher: false,
+}));
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
@@ -124,7 +132,7 @@ jest.mock('../../navigation/DetailViewScreensStack', () => {
   );
 });
 
-it('tracks app window width while another root screen is focused', () => {
+it('tracks app window width while another root screen is focused', async () => {
   const Root = createNativeStackNavigator();
   const navigationRef = createNavigationContainerRef();
   const Modal = () => {
@@ -140,6 +148,7 @@ it('tracks app window width while another root screen is focused', () => {
       </Root.Navigator>
     </NavigationContainer>,
   );
+  await waitFor(() => expect(screen.getByText('status:open')).toBeTruthy());
   fireEvent.press(screen.getByText('Show modal'));
   expect(navigationRef.getCurrentRoute()?.name).toBe('Modal');
 
@@ -167,6 +176,20 @@ afterEach(async () => {
   await act(async () => {});
   mockWindowWidth = 1024;
   mockDrawerMountCount = 0;
+  mockIsPhone = false;
+});
+
+it('keeps the sidebar closed on a wide landscape phone', async () => {
+  mockIsPhone = true;
+  mockWindowWidth = 852;
+  render(
+    <NavigationContainer>
+      <DrawerRoot />
+    </NavigationContainer>,
+  );
+  await act(async () => {});
+  expect(screen.getByText('status:closed')).toBeTruthy();
+  expect(screen.getByText('canToggleDrawer:false')).toBeTruthy();
 });
 
 it('restores the manual sidebar preference after resizing and remounting', async () => {
@@ -216,13 +239,31 @@ it('does not overwrite a new user choice with a delayed saved preference', async
   expect(screen.getByText('status:closed')).toBeTruthy();
 });
 
-it('keeps the wide drawer open when a close action is dispatched', () => {
+it('keeps the sidebar closed until the saved preference has loaded', async () => {
+  let resolvePreference: (value: string | null) => void = () => {};
+  (AsyncStorage.getItem as jest.Mock).mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        resolvePreference = resolve;
+      }),
+  );
   render(
     <NavigationContainer>
       <DrawerRoot />
     </NavigationContainer>,
   );
-  expect(screen.getByText('drawer:permanent:open:320')).toBeTruthy();
+  expect(screen.getByText('status:closed')).toBeTruthy();
+  await act(async () => resolvePreference('true'));
+  expect(screen.getByText('status:closed')).toBeTruthy();
+});
+
+it('keeps the wide drawer open when a close action is dispatched', async () => {
+  render(
+    <NavigationContainer>
+      <DrawerRoot />
+    </NavigationContainer>,
+  );
+  await waitFor(() => expect(screen.getByText('drawer:permanent:open:320')).toBeTruthy());
   expect(screen.getByText('status:open')).toBeTruthy();
 
   fireEvent.press(screen.getByText('Close drawer'));
@@ -230,12 +271,13 @@ it('keeps the wide drawer open when a close action is dispatched', () => {
   expect(screen.getByText('status:open')).toBeTruthy();
 });
 
-it('closes and opens the drawer when the window crosses the width breakpoint', () => {
+it('closes and opens the drawer when the window crosses the width breakpoint', async () => {
   render(
     <NavigationContainer>
       <DrawerRoot />
     </NavigationContainer>,
   );
+  await waitFor(() => expect(screen.getByText('status:open')).toBeTruthy());
   act(() => {
     mockWindowWidth = 743;
     mockDimensionListeners.forEach(listener => listener());
@@ -265,14 +307,14 @@ it('reopens the drawer after the user closes it', () => {
   expect(screen.getByText('status:open')).toBeTruthy();
 });
 
-it('keeps drawer content mounted and hidden from accessibility while closed', () => {
+it('keeps drawer content mounted and hidden from accessibility while closed', async () => {
   render(
     <NavigationContainer>
       <DrawerRoot />
     </NavigationContainer>,
   );
+  await waitFor(() => expect(screen.getByTestId('MockDrawerContent')).toBeTruthy());
   expect(mockDrawerMountCount).toBe(1);
-  expect(screen.getByTestId('MockDrawerContent')).toBeTruthy();
   fireEvent.press(screen.getByText('Close sidebar'));
   expect(screen.queryByTestId('MockDrawerContent')).toBeNull();
   expect(screen.getByTestId('MockDrawerContent', { includeHiddenElements: true })).toBeTruthy();
@@ -310,7 +352,7 @@ it('lets the user close the wide drawer and keeps it closed when opening receive
   expect(getDrawerStatusFromState(navigationRef.getRootState() as Parameters<typeof getDrawerStatusFromState>[0])).toBe('closed');
 });
 
-it('keeps the wide drawer open when navigating through receive modals', () => {
+it('keeps the wide drawer open when navigating through receive modals', async () => {
   mockWindowWidth = 390;
   const navigationRef = createNavigationContainerRef();
   render(
@@ -322,7 +364,9 @@ it('keeps the wide drawer open when navigating through receive modals', () => {
     mockWindowWidth = 1024;
     mockDimensionListeners.forEach(listener => listener());
   });
-  expect(getDrawerStatusFromState(navigationRef.getRootState() as Parameters<typeof getDrawerStatusFromState>[0])).toBe('open');
+  await waitFor(() =>
+    expect(getDrawerStatusFromState(navigationRef.getRootState() as Parameters<typeof getDrawerStatusFromState>[0])).toBe('open'),
+  );
   fireEvent.press(screen.getByText('Receive'));
   expect(navigationRef.getCurrentRoute()?.name).toBe('ReceiveDetails');
   expect(getDrawerStatusFromState(navigationRef.getRootState() as Parameters<typeof getDrawerStatusFromState>[0])).toBe('open');

@@ -14,7 +14,7 @@ import DetailViewStackScreensStack from './DetailViewScreensStack';
 import { DrawerParamList } from './DrawerParamList';
 import useCompanionListeners from '../hooks/useCompanionListeners';
 import { setNativeSidebarMenu } from '../hooks/useMenuActions';
-import { isDesktop } from '../blue_modules/environment';
+import { isDesktop, isPhone } from '../blue_modules/environment';
 
 const Drawer = createDrawerNavigator<DrawerParamList>();
 const DRAWER_PREFERENCE_KEY = 'DrawerSidebarManuallyClosed';
@@ -64,11 +64,11 @@ const DrawerScreen = ({ navigation }: DrawerScreenProps<DrawerParamList, 'Detail
 
 const DrawerRoot = () => {
   const { width } = useWindowDimensions();
-  const isWide = width >= WIDE_LAYOUT_MIN_LENGTH;
-  const defaultStatus = useRef<'open' | 'closed'>(isWide ? 'open' : 'closed').current;
+  const isWide = !isPhone && width >= WIDE_LAYOUT_MIN_LENGTH;
   const drawerNavigation = useRef<DrawerNavigation | null>(null);
   const unsubscribeState = useRef<(() => void) | undefined>(undefined);
   const manuallyClosed = useRef(false);
+  const preferenceLoaded = useRef(false);
   const preferenceChanged = useRef(false);
   const pendingPreferenceWrite = useRef<Promise<void>>(Promise.resolve());
   const isWideRef = useRef(isWide);
@@ -77,8 +77,8 @@ const DrawerRoot = () => {
     const navigation = drawerNavigation.current;
     if (!navigation) return;
     const isDrawerOpen = getDrawerStatusFromState(navigation.getState()) === 'open';
-    if (isWideRef.current && !manuallyClosed.current && !isDrawerOpen) navigation.openDrawer();
-    else if (!isWideRef.current && isDrawerOpen) navigation.closeDrawer();
+    if (preferenceLoaded.current && isWideRef.current && !manuallyClosed.current && !isDrawerOpen) navigation.openDrawer();
+    else if ((!isWideRef.current || (preferenceLoaded.current && manuallyClosed.current)) && isDrawerOpen) navigation.closeDrawer();
   }, []);
   const registerNavigation = useCallback(
     (navigation: DrawerNavigation | null) => {
@@ -93,6 +93,7 @@ const DrawerRoot = () => {
     [syncDrawer],
   );
   const closeDrawer = useCallback(() => {
+    preferenceLoaded.current = true;
     manuallyClosed.current = true;
     preferenceChanged.current = true;
     pendingPreferenceWrite.current = pendingPreferenceWrite.current
@@ -102,6 +103,7 @@ const DrawerRoot = () => {
     drawerNavigation.current?.closeDrawer();
   }, []);
   const openDrawer = useCallback(() => {
+    preferenceLoaded.current = true;
     manuallyClosed.current = false;
     preferenceChanged.current = true;
     pendingPreferenceWrite.current = pendingPreferenceWrite.current
@@ -128,11 +130,17 @@ const DrawerRoot = () => {
     AsyncStorage.getItem(DRAWER_PREFERENCE_KEY)
       .then(value => {
         if (!active || preferenceChanged.current) return;
+        preferenceLoaded.current = true;
         manuallyClosed.current = value === 'true';
         syncDrawer();
-        if (isWideRef.current && manuallyClosed.current) drawerNavigation.current?.closeDrawer();
       })
-      .catch(error => console.warn('Failed to load sidebar preference', error));
+      .catch(error => {
+        console.warn('Failed to load sidebar preference', error);
+        if (active) {
+          preferenceLoaded.current = true;
+          syncDrawer();
+        }
+      });
     return () => {
       active = false;
     };
@@ -151,7 +159,7 @@ const DrawerRoot = () => {
         })}
         drawerContent={DrawerContent}
         initialRouteName="DetailViewStackScreensStack"
-        defaultStatus={defaultStatus}
+        defaultStatus="closed"
       >
         <Drawer.Screen name="DetailViewStackScreensStack" component={DrawerScreen} />
       </Drawer.Navigator>

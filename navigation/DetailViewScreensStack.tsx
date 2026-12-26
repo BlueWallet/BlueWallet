@@ -136,8 +136,15 @@ const ManageWalletsCloseButton: React.FC<ManageWalletsCloseButtonProps> = ({ onP
 const makeManageWalletsHeaderLeft = (
   onPress: () => void,
   closeImage: Theme['closeImage'],
+  renderDrawerToggle?: () => React.ReactNode,
 ): NonNullable<NativeStackNavigationOptions['headerLeft']> => {
-  return () => React.createElement(ManageWalletsCloseButton, { onPress, closeImage });
+  return () =>
+    React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(ManageWalletsCloseButton, { onPress, closeImage }),
+      renderDrawerToggle?.(),
+    );
 };
 
 type OfflineModePillProps = {
@@ -198,6 +205,21 @@ const DetailViewStackScreensStack = ({
     if (isDrawerOpen) onCloseDrawer();
     else onOpenDrawer();
   }, [isDrawerOpen, onCloseDrawer, onOpenDrawer]);
+  const renderDrawerToggle = useCallback(
+    () => (
+      <Pressable
+        ref={drawerToggleRef}
+        accessibilityRole="button"
+        accessibilityLabel={isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar}
+        accessibilityState={{ expanded: isDrawerOpen }}
+        testID={isDrawerOpen ? 'CloseDrawerButton' : 'OpenDrawerButton'}
+        onPress={toggleDrawer}
+      >
+        <Icon size={24} name={isDrawerOpen ? 'chevron-left' : 'chevron-right'} type="material" color={theme.colors.foregroundColor} />
+      </Pressable>
+    ),
+    [isDrawerOpen, theme.colors.foregroundColor, toggleDrawer],
+  );
   useEffect(() => {
     if (!restoreDrawerToggleFocus.current) return;
     restoreDrawerToggleFocus.current = false;
@@ -207,7 +229,7 @@ const DetailViewStackScreensStack = ({
           if (!enabled) return;
           const tag = findNodeHandle(drawerToggleRef.current);
           if (tag != null) AccessibilityInfo.setAccessibilityFocus(tag);
-          else AccessibilityInfo.announceForAccessibility(`${loc.wallets.list_title}: ${isDrawerOpen ? loc._.close : loc.menu.open}`);
+          else AccessibilityInfo.announceForAccessibility(isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar);
         })
         .catch(() => {});
     });
@@ -309,12 +331,17 @@ const DetailViewStackScreensStack = ({
   const renderManageWalletsHeaderLeft = useCallback(
     (options: NativeStackNavigationOptions, { navigation: screenNavigation }: ScreenDeps) => ({
       ...options,
-      headerLeft: makeManageWalletsHeaderLeft(() => {
-        if (screenNavigation.canGoBack()) screenNavigation.goBack();
-        else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
-      }, theme.closeImage),
+      headerBackVisible: false,
+      headerLeft: makeManageWalletsHeaderLeft(
+        () => {
+          if (screenNavigation.canGoBack()) screenNavigation.goBack();
+          else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
+        },
+        theme.closeImage,
+        canToggleDrawer ? renderDrawerToggle : undefined,
+      ),
     }),
-    [theme.closeImage],
+    [theme.closeImage, canToggleDrawer, renderDrawerToggle],
   );
 
   const walletListScreenOptions = useMemo<NativeStackNavigationOptions>(() => {
@@ -360,7 +387,7 @@ const DetailViewStackScreensStack = ({
           <Pressable
             ref={drawerToggleRef}
             accessibilityRole="button"
-            accessibilityLabel={isDrawerOpen ? loc._.close : loc.menu.open}
+            accessibilityLabel={isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar}
             accessibilityState={{ expanded: isDrawerOpen }}
             testID={isDrawerOpen ? 'CloseDrawerButton' : 'OpenDrawerButton'}
             onPress={toggleDrawer}
@@ -385,10 +412,10 @@ const DetailViewStackScreensStack = ({
         if (canToggleDrawer) {
           items.push({
             type: 'button',
-            label: isDrawerOpen ? loc._.close : loc.menu.open,
+            label: isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar,
             icon: { type: 'sfSymbol', name: 'sidebar.left' },
             identifier: isDrawerOpen ? 'CloseDrawerButton' : 'OpenDrawerButton',
-            accessibilityLabel: isDrawerOpen ? loc._.close : loc.menu.open,
+            accessibilityLabel: isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar,
             onPress: toggleDrawer,
           });
         }
@@ -449,7 +476,16 @@ const DetailViewStackScreensStack = ({
       <DetailViewStack.Navigator
         UNSTABLE_router={navigationGuardRouter}
         initialRouteName="WalletsList"
-        screenOptions={{ headerShadowVisible: false, animationTypeForReplace: 'push' }}
+        screenOptions={{
+          headerShadowVisible: false,
+          animationTypeForReplace: 'push',
+          ...(canToggleDrawer
+            ? {
+                headerBackVisible: true,
+                headerLeft: renderDrawerToggle,
+              }
+            : {}),
+        }}
       >
         <DetailViewStack.Screen name="WalletsList" component={WalletsList} options={navigationStyle(walletListScreenOptions)(theme)} />
         <DetailViewStack.Screen
