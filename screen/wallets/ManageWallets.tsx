@@ -13,7 +13,9 @@ import {
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useLocale } from '@react-navigation/native';
+import { useNavigation, useLocale, useRoute, RouteProp } from '@react-navigation/native';
+import type { SearchBarCommands } from 'react-native-screens';
+import type { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
 import { useTheme } from '../../components/themes';
 import loc from '../../loc';
 import { useStorage } from '../../hooks/context/useStorage';
@@ -111,6 +113,8 @@ const ManageWallets: React.FC = () => {
   const { wallets: persistedWallets, setWalletsWithNewOrder, txMetadata } = useStorage();
   const initialWalletsRef = useRef<TWallet[]>(deepCopyWallets(persistedWallets));
   const { navigate, setOptions, goBack } = useNavigation();
+  const route = useRoute<RouteProp<DetailViewStackParamList, 'ManageWallets'>>();
+  const searchBarRef = useRef<SearchBarCommands>(null);
   const { direction } = useLocale();
   const [state, dispatch] = useReducer(reducer, initialState);
   const bounceAnim = useBounceAnimation(state.searchQuery);
@@ -384,6 +388,7 @@ const ManageWallets: React.FC = () => {
 
   useLayoutEffect(() => {
     const searchBarOptions = {
+      ref: searchBarRef,
       hideWhenScrolling: false,
       onChangeText: (event: { nativeEvent: { text: string } }) => debouncedSearch(event.nativeEvent.text),
       onClear: () => debouncedSearch(''),
@@ -395,6 +400,12 @@ const ManageWallets: React.FC = () => {
       headerSearchBarOptions: searchBarOptions,
     });
   }, [setOptions, debouncedSearch]);
+
+  useEffect(() => {
+    if (!route.params?.searchRequest) return;
+    const timer = setTimeout(() => searchBarRef.current?.focus(), 500);
+    return () => clearTimeout(timer);
+  }, [route.params?.searchRequest]);
 
   const renderHighlightedText = useCallback(
     (text: string, query: string) => {

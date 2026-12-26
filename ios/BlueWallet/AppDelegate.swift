@@ -861,7 +861,15 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
         }
     }
     
+    @available(iOS 16.0, *)
+    override func find(_ sender: Any?) {
+        MenuActionsController.shared.perform("findWallets")
+    }
+
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if #available(iOS 16.0, *), action == #selector(find(_:)) {
+            return MenuActionsController.shared.availableActions.contains("findWallets")
+        }
         if action == #selector(openFileMenuAction) {
             return MenuActionsController.shared.availableActions.contains("openFile")
         } else if action == #selector(closePresentedMenuAction) {

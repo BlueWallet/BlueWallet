@@ -18,6 +18,7 @@ describe('native menu availability', () => {
   const globalActions = [
     'settings',
     'manageWallets',
+    'findWallets',
     'isItMyAddress',
     'broadcastTransaction',
     'generateWord',
