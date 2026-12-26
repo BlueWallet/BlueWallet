@@ -84,6 +84,7 @@ const UnlockWith: React.FC = () => {
   const keyboardOffset = useRef(new Animated.Value(0)).current;
   const passwordInputRef = useRef<PasswordInputHandle>(null);
   const passwordResolveRef = useRef<((password: string) => void) | null>(null);
+  const passwordUiShownRef = useRef(false);
   const { setWalletsInitialized, isStorageEncrypted, startAndDecrypt } = useStorage();
   const { deviceBiometricType, isBiometricUseCapableAndEnabled, isBiometricUseEnabled } = useBiometrics();
 
@@ -151,6 +152,7 @@ const UnlockWith: React.FC = () => {
 
   const promptForPassword = useCallback(async (): Promise<string> => {
     return new Promise(resolve => {
+      passwordUiShownRef.current = true;
       passwordResolveRef.current = resolve;
       dispatch({ type: SET_SHOW_PASSWORD_INPUT, payload: true });
       // Focus the input after a delay to ensure it's fully rendered
@@ -182,12 +184,12 @@ const UnlockWith: React.FC = () => {
 
       if (result) {
         dispatch({ type: SET_SUCCESS, payload: true });
-        passwordInputRef.current?.showSuccess();
         triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
-        // Wait a bit to show success animation
-        setTimeout(() => {
+        if (passwordUiShownRef.current && passwordInputRef.current) {
+          passwordInputRef.current.showSuccess(() => successfullyAuthenticated());
+        } else {
           successfullyAuthenticated();
-        }, 800);
+        }
       } else {
         // Wrong password - show error and retry
         passwordInputRef.current?.showError();
