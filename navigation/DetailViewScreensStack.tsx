@@ -1,6 +1,18 @@
+import { useDrawerStatus } from '@react-navigation/drawer';
 import { StackActions, useNavigation } from '@react-navigation/native';
 import React, { lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, AppState, View, Platform, Text, StyleSheet, Pressable, Image, useWindowDimensions } from 'react-native';
+import {
+  AccessibilityInfo,
+  Animated,
+  AppState,
+  View,
+  Platform,
+  Text,
+  StyleSheet,
+  Pressable,
+  Image,
+  useWindowDimensions,
+} from 'react-native';
 import Share from 'react-native-share';
 import type { NativeStackHeaderItem, NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import navigationStyle, { CloseButtonPosition, receiveSheetOptions } from '../components/navigationStyle';
@@ -29,6 +41,7 @@ import { DetailViewStack } from './index';
 import { withLazySuspense } from './LazyLoadingIndicator';
 import { navigationGuardRouter } from './navigationGuard';
 import Icon from '../components/Icon';
+import DrawerHeaderToggle from '../components/DrawerHeaderToggle';
 import SettingsButton from '../components/icons/SettingsButton';
 import { useSettings } from '../hooks/context/useSettings';
 import { useStorage } from '../hooks/context/useStorage';
@@ -56,7 +69,6 @@ import PromptPasswordConfirmationSheet from '../screen/PromptPasswordConfirmatio
 import getWalletTransactionsOptions from './helpers/getWalletTransactionsOptions';
 import { createSettingsScreenOptions, getSettingsHeaderOptions } from './helpers/getSettingsHeaderOptions';
 import { isDesktop, isIOS26OrHigher } from '../blue_modules/environment';
-import { shouldUseWideLayout } from '../blue_modules/layout';
 import * as BlueElectrum from '../blue_modules/BlueElectrum';
 import { ConnectionPollContext } from './ConnectionPollContext';
 import ManageWallets from '../screen/wallets/ManageWallets';
@@ -67,6 +79,7 @@ import ReceiveAddressLabelSheet from '../screen/receive/ReceiveAddressLabelSheet
 import type { DetailViewStackParamList } from './DetailViewStackParamList';
 
 type HeaderRightItem = ReturnType<NonNullable<NativeStackNavigationOptions['unstable_headerRightItems']>>[number];
+type HeaderLeftProps = Parameters<NonNullable<NativeStackNavigationOptions['headerLeft']>>[0];
 
 const TransactionStatusByIdentity = ({ route }: { route: { params: { hash?: string; walletID?: string } } }) => (
   <TransactionStatus key={`${route.params.walletID}:${route.params.hash}`} />
@@ -124,8 +137,15 @@ const ManageWalletsCloseButton: React.FC<ManageWalletsCloseButtonProps> = ({ onP
 const makeManageWalletsHeaderLeft = (
   onPress: () => void,
   closeImage: Theme['closeImage'],
+  renderDrawerToggle?: () => React.ReactNode,
 ): NonNullable<NativeStackNavigationOptions['headerLeft']> => {
-  return () => React.createElement(ManageWalletsCloseButton, { onPress, closeImage });
+  return () =>
+    React.createElement(
+      React.Fragment,
+      null,
+      React.createElement(ManageWalletsCloseButton, { onPress, closeImage }),
+      renderDrawerToggle?.(),
+    );
 };
 
 type OfflineModePillProps = {
@@ -164,13 +184,37 @@ const UpdatingPill: React.FC<UpdatingPillProps> = ({ backgroundColor, textColor 
   />
 );
 
-const DetailViewStackScreensStack = () => {
+const DetailViewStackScreensStack = ({ onToggleDrawer, canToggleDrawer }: { onToggleDrawer: () => void; canToggleDrawer: boolean }) => {
   const theme = useTheme();
   const navigation = useNavigation();
   const { walletTransactionUpdateStatus } = useStorage();
   const { isElectrumDisabled } = useSettings();
-  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
-  const isWideLayout = shouldUseWideLayout(windowWidth, windowHeight);
+  const { width: windowWidth } = useWindowDimensions();
+  const isDrawerOpen = useDrawerStatus() === 'open';
+  const restoreDrawerToggleFocus = useRef(false);
+  const handleDrawerToggle = useCallback(() => {
+    restoreDrawerToggleFocus.current = true;
+    onToggleDrawer();
+  }, [onToggleDrawer]);
+  const renderDrawerToggle = useCallback(
+    ({ tintColor }: HeaderLeftProps) => (
+      <DrawerHeaderToggle isDrawerOpen={isDrawerOpen} onToggle={handleDrawerToggle} tintColor={tintColor ?? theme.colors.foregroundColor} />
+    ),
+    [handleDrawerToggle, isDrawerOpen, theme.colors.foregroundColor],
+  );
+  useEffect(() => {
+    if (!restoreDrawerToggleFocus.current) return;
+    restoreDrawerToggleFocus.current = false;
+    const frame = requestAnimationFrame(() => {
+      AccessibilityInfo.isScreenReaderEnabled()
+        .then(enabled => {
+          if (!enabled) return;
+          AccessibilityInfo.announceForAccessibility(isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar);
+        })
+        .catch(() => {});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isDrawerOpen]);
   const [electrumConnected, setElectrumConnected] = useState<boolean | null>(null);
 
   // Probe connection health from the UI (e.g. WalletsList focus / 30s timer).
@@ -241,17 +285,18 @@ const DetailViewStackScreensStack = () => {
   }, [navigation]);
 
   const RightBarButtons = useMemo(
-    () =>
-      isWideLayout ? (
-        <SettingsButton onPress={navigateToSettings} onManageWalletPress={navigateToManageWallets} />
-      ) : (
-        <>
-          <AddWalletButton onPress={navigateToAddWallet} />
-          <View style={styles.width24} />
-          <SettingsButton onPress={navigateToSettings} onManageWalletPress={navigateToManageWallets} />
-        </>
-      ),
-    [isWideLayout, navigateToAddWallet, navigateToManageWallets, navigateToSettings],
+    () => (
+      <>
+        {!isDrawerOpen && (
+          <>
+            <AddWalletButton onPress={navigateToAddWallet} />
+            {!isDesktop && <View style={styles.width24} />}
+          </>
+        )}
+        {!isDesktop && <SettingsButton onPress={navigateToSettings} onManageWalletPress={navigateToManageWallets} />}
+      </>
+    ),
+    [isDrawerOpen, navigateToAddWallet, navigateToManageWallets, navigateToSettings],
   );
 
   const navigateToElectrumSettings = useCallback(() => {
@@ -266,12 +311,17 @@ const DetailViewStackScreensStack = () => {
   const renderManageWalletsHeaderLeft = useCallback(
     (options: NativeStackNavigationOptions, { navigation: screenNavigation }: ScreenDeps) => ({
       ...options,
-      headerLeft: makeManageWalletsHeaderLeft(() => {
-        if (screenNavigation.canGoBack()) screenNavigation.goBack();
-        else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
-      }, theme.closeImage),
+      headerBackVisible: false,
+      headerLeft: makeManageWalletsHeaderLeft(
+        () => {
+          if (screenNavigation.canGoBack()) screenNavigation.goBack();
+          else screenNavigation.dispatch(StackActions.popTo('WalletsList'));
+        },
+        theme.closeImage,
+        canToggleDrawer ? () => renderDrawerToggle({}) : undefined,
+      ),
     }),
-    [theme.closeImage],
+    [theme.closeImage, canToggleDrawer, renderDrawerToggle],
   );
 
   const walletListScreenOptions = useMemo<NativeStackNavigationOptions>(() => {
@@ -282,7 +332,7 @@ const DetailViewStackScreensStack = () => {
     const showNotConnected = !isElectrumDisabled && electrumConnected === false && !isUpdating;
     const showUpdating = !isElectrumDisabled && isUpdating;
 
-    const renderHeaderLeft = () => {
+    const renderConnectionStatus = () => {
       if (showOffline) {
         const offlineBg = theme.dark ? theme.colors.darkGray : '#000000';
         return React.createElement(OfflineModePill, { onPress: navigateToElectrumSettings, backgroundColor: offlineBg });
@@ -307,37 +357,49 @@ const DetailViewStackScreensStack = () => {
       return null;
     };
 
-    if (isIOS26OrHigher) {
-      // Status pills: `unstable_headerLeftItems` + `hidesSharedBackground` avoids the
-      // navigation bar's shared liquid-glass chrome on the pill (solid colors only).
-      return {
-        title: isWideLayout ? loc.wallets.list_title : '',
-        headerLargeTitle: false,
-        headerTransparent: true,
-        unstable_headerLeftItems: (): NativeStackHeaderItem[] => {
-          const element = renderHeaderLeft();
-          if (element == null) {
-            return [];
-          }
-          return [{ type: 'custom', element, hidesSharedBackground: true }];
-        },
-        unstable_headerRightItems: () => {
-          if (isDesktop) {
-            return [];
-          }
-          const items: HeaderRightItem[] = [];
-          if (!isWideLayout) {
-            items.push({
-              type: 'button',
-              label: loc.wallets.add_title,
-              icon: { type: 'sfSymbol', name: 'plus' },
-              variant: 'prominent',
-              tintColor: theme.colors.headerProminentButtonBackgroundColor,
-              identifier: 'AddWalletButton',
-              accessibilityLabel: 'AddWalletButton',
-              onPress: navigateToAddWallet,
-            });
-          }
+    const renderHeaderLeft = () => {
+      const status = renderConnectionStatus();
+      if (!canToggleDrawer) return status;
+      return (
+        <>
+          {status}
+          {status && <View style={styles.width24} />}
+          {renderDrawerToggle({})}
+        </>
+      );
+    };
+
+    return {
+      title: '',
+      headerLargeTitle: false,
+      headerShadowVisible: false,
+      headerStyle: { backgroundColor: theme.colors.customHeader },
+      headerLeft: renderHeaderLeft,
+      headerRight: () => RightBarButtons,
+      unstable_headerLeftItems: (): NativeStackHeaderItem[] => {
+        const items: NativeStackHeaderItem[] = [];
+        const element = renderConnectionStatus();
+        if (element != null) items.push({ type: 'custom', element, hidesSharedBackground: true });
+        if (canToggleDrawer) {
+          items.push({ type: 'custom', element: renderDrawerToggle({}), hidesSharedBackground: true });
+        }
+        return items;
+      },
+      unstable_headerRightItems: () => {
+        const items: HeaderRightItem[] = [];
+        if (!isDrawerOpen) {
+          items.push({
+            type: 'button',
+            label: loc.wallets.add_title,
+            icon: { type: 'sfSymbol', name: 'plus' },
+            variant: 'prominent',
+            tintColor: theme.colors.headerProminentButtonBackgroundColor,
+            identifier: 'AddWalletButton',
+            accessibilityLabel: 'AddWalletButton',
+            onPress: navigateToAddWallet,
+          });
+        }
+        if (!isDesktop) {
           items.push({
             type: 'button',
             label: loc.settings.default_title,
@@ -346,24 +408,14 @@ const DetailViewStackScreensStack = () => {
             accessibilityLabel: 'SettingsButton',
             onPress: navigateToSettings,
           });
-          return items;
-        },
-      };
-    }
-
-    return {
-      title: isWideLayout ? loc.wallets.list_title : '',
-      headerLargeTitle: false,
-      headerShadowVisible: false,
-      headerStyle: {
-        backgroundColor: theme.colors.customHeader,
+        }
+        return items;
       },
-      headerLeft: renderHeaderLeft,
-      headerRight: () => (isDesktop ? undefined : RightBarButtons),
     };
   }, [
     RightBarButtons,
-    isWideLayout,
+    canToggleDrawer,
+    isDrawerOpen,
     theme.colors.customHeader,
     theme.colors.headerProminentButtonBackgroundColor,
     theme.colors.foregroundColor,
@@ -377,6 +429,7 @@ const DetailViewStackScreensStack = () => {
     navigateToElectrumSettings,
     navigateToAddWallet,
     navigateToSettings,
+    renderDrawerToggle,
     walletTransactionUpdateStatus,
   ]);
 
@@ -387,7 +440,16 @@ const DetailViewStackScreensStack = () => {
       <DetailViewStack.Navigator
         UNSTABLE_router={navigationGuardRouter}
         initialRouteName="WalletsList"
-        screenOptions={{ headerShadowVisible: false, animationTypeForReplace: 'push' }}
+        screenOptions={{
+          headerShadowVisible: false,
+          animationTypeForReplace: 'push',
+          ...(canToggleDrawer
+            ? {
+                headerBackVisible: true,
+                headerLeft: renderDrawerToggle,
+              }
+            : {}),
+        }}
       >
         <DetailViewStack.Screen name="WalletsList" component={WalletsList} options={navigationStyle(walletListScreenOptions)(theme)} />
         <DetailViewStack.Screen

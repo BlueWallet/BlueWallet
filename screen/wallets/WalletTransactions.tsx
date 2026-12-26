@@ -337,7 +337,7 @@ const WalletTransactions: React.FC<WalletTransactionsProps> = ({ route }: { rout
         if (availableWallets.length === 0) {
           presentAlert({ message: loc.lnd.refill_create });
         } else {
-          navigate('SelectWallet', { chainType: Chain.ONCHAIN });
+          navigate('SelectWallet', { chainType: Chain.ONCHAIN, selectedWalletID: walletID });
         }
       } else if (id === actionKeys.RefillWithExternalWallet) {
         navigate('ReceiveDetails', { walletID });

@@ -145,7 +145,10 @@ describe('LNURL-auth request and identity', () => {
     mockWallets.push({ ...makeWallet('ineligible', Chain.ONCHAIN), allowLnurlAuth: () => false });
     const screen = render(<LnurlAuth />);
     fireEvent.press(screen.getByText(loc.wallets.select_wallet));
-    expect(mockNavigation.navigate).toHaveBeenCalledWith('SelectWallet', { availableWalletIDs: ['bitcoin', 'lightning'] });
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('SelectWallet', {
+      availableWalletIDs: ['bitcoin', 'lightning'],
+      selectedWalletID: 'lightning',
+    });
 
     mockRouteParams = { ...mockRouteParams, walletID: 'bitcoin' };
     screen.rerender(<LnurlAuth />);

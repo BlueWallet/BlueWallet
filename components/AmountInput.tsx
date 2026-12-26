@@ -360,7 +360,13 @@ export const AmountInput: React.FC<AmountInputProps> = props => {
   };
 
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={loc._.enter_amount} disabled={disabled} onPress={handleTextInputOnPress}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={loc._.enter_amount}
+      accessibilityValue={{ text: displayAmount ?? '0' }}
+      disabled={disabled}
+      onPress={handleTextInputOnPress}
+    >
       <View style={styles.root}>
         {!disabled && <View style={styles.sideRail} />}
         <View style={styles.flex}>

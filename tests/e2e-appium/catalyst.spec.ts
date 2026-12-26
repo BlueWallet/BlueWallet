@@ -140,6 +140,29 @@ catalystSuite('Mac Catalyst menus, sidebar and file access', test => {
 
   // The permanent sidebar: "Wallets" header with an Add Wallet button, the WalletsList of
   // cards (testID = wallet label) and the CreateAWallet panel.
+  test('the drawer toggle hides and shows the sidebar on the wallet screen', async driver => {
+    await createWallet(driver, 'Toggle Wallet');
+    await openWallet(driver, 'Toggle Wallet');
+    await expectText(driver, 'WalletLabel', 'Toggle Wallet');
+    await waitForId(driver, 'CreateAWallet');
+
+    // Catalyst exposes native header buttons by accessibility label rather than testID.
+    await tapButtonWithLabel(driver, 'Hide Sidebar');
+    await waitForIdGone(driver, 'CreateAWallet');
+    await expectText(driver, 'WalletLabel', 'Toggle Wallet');
+    await tapButtonWithLabel(driver, 'Show Sidebar');
+    await waitForId(driver, 'CreateAWallet');
+    await waitForId(driver, 'Toggle Wallet');
+    await expectText(driver, 'WalletLabel', 'Toggle Wallet');
+
+    // The same built-in control is available when returning to the wallet list.
+    await pressKey(driver, 'w', COMMAND + SHIFT);
+    await waitForIdGone(driver, 'WalletDetails');
+    await tapButtonWithLabel(driver, 'Hide Sidebar');
+    await tapButtonWithLabel(driver, 'Show Sidebar');
+    await waitForId(driver, 'Toggle Wallet');
+  });
+
   test('sidebar lists wallets, offers Add and Import Wallet, and stays visible across screens', async driver => {
     await createWallet(driver, 'Sidebar A');
     await createWallet(driver, 'Sidebar B');

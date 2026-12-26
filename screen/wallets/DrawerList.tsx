@@ -1,9 +1,7 @@
-import { DrawerContentScrollView, DrawerContentComponentProps } from '@react-navigation/drawer';
-import { useNavigation, useIsFocused, useNavigationState } from '@react-navigation/native';
+import { DrawerContentScrollView, DrawerContentComponentProps, useDrawerStatus } from '@react-navigation/drawer';
 import React, { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { StyleSheet, View, ViewStyle, Animated, ScrollView, useWindowDimensions } from 'react-native';
+import { StyleSheet, View, ViewStyle, Animated, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { shouldUseWideLayout } from '../../blue_modules/layout';
 import { TWallet } from '../../class/wallets/types';
 import { Header } from '../../components/Header';
 import { useTheme } from '../../components/themes';
@@ -17,14 +15,12 @@ import { SettingsContent, SettingsDestination } from '../settings/Settings';
 enum WalletActionType {
   SetWallets = 'SET_WALLETS',
   SelectWallet = 'SELECT_WALLET',
-  SetFocus = 'SET_FOCUS',
   WalletAdded = 'WALLET_ADDED',
   WalletRemoved = 'WALLET_REMOVED',
 }
 
 interface WalletState {
   wallets: TWallet[];
-  isFocused: boolean;
   walletAdded: boolean;
   walletRemoved: boolean;
 }
@@ -33,11 +29,6 @@ interface SelectWalletAction {
   type: WalletActionType.SelectWallet;
   walletID: string;
   walletType: string;
-}
-
-interface SetFocusAction {
-  type: WalletActionType.SetFocus;
-  isFocused: boolean;
 }
 
 interface SetWalletsAction {
@@ -53,7 +44,7 @@ interface WalletRemovedAction {
   type: WalletActionType.WalletRemoved;
 }
 
-type WalletAction = SetWalletsAction | SelectWalletAction | SetFocusAction | WalletAddedAction | WalletRemovedAction;
+type WalletAction = SetWalletsAction | SelectWalletAction | WalletAddedAction | WalletRemovedAction;
 
 const walletReducer = (state: WalletState, action: WalletAction): WalletState => {
   switch (action.type) {
@@ -62,9 +53,6 @@ const walletReducer = (state: WalletState, action: WalletAction): WalletState =>
         ...state,
         wallets: action.wallets,
       };
-    }
-    case WalletActionType.SetFocus: {
-      return { ...state, isFocused: action.isFocused };
     }
     case WalletActionType.WalletAdded: {
       return { ...state, walletAdded: true, walletRemoved: false };
@@ -80,33 +68,22 @@ const walletReducer = (state: WalletState, action: WalletAction): WalletState =>
 const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerContentComponentProps) => {
   const initialState: WalletState = {
     wallets: [],
-    isFocused: false,
     walletAdded: false,
     walletRemoved: false,
   };
 
-  const navigation = useNavigation();
   const drawerNavigation = props.navigation;
 
   const [state, dispatch] = useReducer(walletReducer, initialState);
   const walletsCarousel = useRef<CarouselListRefType>(null);
-  const { wallets, selectedWalletID } = useStorage();
+  const { wallets } = useStorage();
   const { colors } = useTheme();
-  const isFocused = useIsFocused();
   const { isTotalBalanceEnabled } = useSettings();
-  const { height, width } = useWindowDimensions();
-  const isDrawerVisible = shouldUseWideLayout(width, height);
+  const isDrawerOpen = useDrawerStatus() === 'open';
   const [sidebarMode, setSidebarMode] = useState<'wallets' | 'settings'>('wallets');
   const prevWalletCount = useRef(wallets.length);
 
   const fadeAnim = useRef(new Animated.Value(1)).current;
-
-  const navigationState = useNavigationState(value => value);
-  const currentSelectedWalletID = selectedWalletID ? selectedWalletID() : undefined;
-
-  useEffect(() => {
-    console.debug('[DrawerList] Navigation state changed, current selectedWalletID:', currentSelectedWalletID);
-  }, [navigationState, currentSelectedWalletID]);
 
   const prevWalletIds = useRef<string[]>([]);
 
@@ -176,16 +153,16 @@ const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerCon
     }
   }, [wallets, fadeAnim]);
 
-  const isWalletsListActive = useMemo(() => {
-    const drawerRoute = navigationState?.routes?.find(route => route.name === 'DrawerRoot');
-    if (!drawerRoute || !drawerRoute.state) return true;
+  const currentSelectedWalletID = useMemo(() => {
+    const detailStack = props.state.routes.find(route => route.name === 'DetailViewStackScreensStack');
+    if (!detailStack?.state) return undefined;
 
-    const detailStack = drawerRoute.state.routes.find(route => route.name === 'DetailViewStackScreensStack');
-    if (!detailStack || !detailStack.state) return true;
-
-    const currentScreenName = detailStack.state.routes[detailStack.state.index || 0]?.name;
-    return currentScreenName === 'WalletsList';
-  }, [navigationState]);
+    const { routes, index = 0 } = detailStack.state;
+    const activeRoute = routes[index];
+    const params = activeRoute?.params as { walletID?: unknown; fromWalletID?: unknown; selectedWalletID?: unknown } | undefined;
+    const walletID = params?.walletID ?? params?.fromWalletID ?? params?.selectedWalletID;
+    return typeof walletID === 'string' && state.wallets.some(wallet => wallet.getID() === walletID) ? walletID : undefined;
+  }, [props.state, state.wallets]);
 
   const stylesHook = useMemo(
     () =>
@@ -197,8 +174,7 @@ const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerCon
 
   useEffect(() => {
     dispatch({ type: WalletActionType.SetWallets, wallets });
-    dispatch({ type: WalletActionType.SetFocus, isFocused });
-  }, [wallets, isFocused]);
+  }, [wallets]);
 
   const handleClick = useCallback(
     (item: TWallet) => {
@@ -240,8 +216,8 @@ const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerCon
   }, [drawerNavigation]);
 
   const onNewWalletPress = useCallback(() => {
-    navigation.navigate('AddWalletRoot');
-  }, [navigation]);
+    drawerNavigation.navigate('AddWalletRoot');
+  }, [drawerNavigation]);
 
   if (sidebarMode === 'settings') {
     return (
@@ -266,7 +242,7 @@ const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerCon
       <Header
         leftText={loc.wallets.list_title}
         onNewWalletPress={onNewWalletPress}
-        onSettingsPress={isDrawerVisible ? undefined : onSettingsPress}
+        onSettingsPress={isDrawerOpen ? undefined : onSettingsPress}
         onManageWalletsPress={handleLongPress}
         isDrawerList
       />
@@ -285,9 +261,8 @@ const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerCon
           horizontal={false}
           isFlatList={false}
           onNewWalletPress={onNewWalletPress}
-          testID="WalletsList"
-          selectedWallet={isWalletsListActive ? undefined : currentSelectedWalletID}
-          scrollEnabled={state.isFocused}
+          testID={isDrawerOpen ? 'WalletsList' : undefined}
+          selectedWallet={currentSelectedWalletID}
           animateChanges
         />
       </Animated.View>
