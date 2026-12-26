@@ -102,6 +102,7 @@ export class BlueApp {
   public counterparty_metadata: TCounterpartyMetadata;
   public address_metadata: TAddressMetadata;
   public wallets: TWallet[];
+  private itemReadCache = new Map<string, Promise<string | null>>();
 
   constructor() {
     this.wallets = [];
@@ -131,6 +132,7 @@ export class BlueApp {
         if (value) {
           await AsyncStorage.setItem(key, value);
           await RNSecureKeyStore.remove(key);
+          this.itemReadCache.delete(key);
         }
       } catch (_) {}
     }
@@ -141,6 +143,7 @@ export class BlueApp {
    * used for cli/tests
    */
   setItem = (key: string, value: string): Promise<void> => {
+    this.itemReadCache.delete(key);
     if (isReactNative) {
       return RNSecureKeyStore.set(key, value, { accessible: ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY });
     } else {
@@ -160,7 +163,18 @@ export class BlueApp {
     }
   };
 
-  getItemWithFallbackToRealm = async (key: string): Promise<string | null> => {
+  getItemWithFallbackToRealm = (key: string): Promise<string | null> => {
+    const cached = this.itemReadCache.get(key);
+    if (cached) return cached;
+    const pending = this.readItemWithFallbackToRealm(key).catch(error => {
+      this.itemReadCache.delete(key);
+      throw error;
+    });
+    this.itemReadCache.set(key, pending);
+    return pending;
+  };
+
+  private readItemWithFallbackToRealm = async (key: string): Promise<string | null> => {
     let value;
     try {
       return await this.getItem(key);
