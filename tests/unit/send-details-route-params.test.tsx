@@ -2,6 +2,7 @@ import React from 'react';
 import { act, render, waitFor } from '@testing-library/react-native';
 
 import { ThemeProvider } from '@react-navigation/native';
+import { _setSkipUpdateExchangeRate } from '../../blue_modules/currency';
 import SendDetails from '../../screen/send/SendDetails';
 import { BlueDefaultTheme } from '../../components/themes';
 import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-wallet';
@@ -96,6 +97,8 @@ const tree = () => (
     <SendDetails />
   </ThemeProvider>
 );
+
+_setSkipUpdateExchangeRate();
 
 describe('SendDetails route params', () => {
   beforeAll(() => jest.spyOn(console, 'log').mockImplementation(() => {}));
