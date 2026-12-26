@@ -9,6 +9,8 @@ import { LegacyWallet } from './legacy-wallet';
 import { THDWalletForWatchOnly } from './types';
 import { HDTaprootWallet } from './hd-taproot-wallet';
 import { WalletDescriptor } from '../wallet-descriptor.ts';
+import { errorMessage } from '../../helpers/errorMessage';
+import loc from '../../loc';
 
 const bip32 = BIP32Factory(ecc);
 
@@ -213,6 +215,36 @@ export class WatchOnlyWallet extends LegacyWallet {
   combinePsbt(...args: Parameters<THDWalletForWatchOnly['combinePsbt']>) {
     if (this._hdWalletInstance) return this._hdWalletInstance.combinePsbt(...args);
     throw new Error('Not initialized');
+  }
+
+  /**
+   * True when no input is signed and every input carries derivations whose master fingerprints are all `00000000`,
+   * what a bare zpub/ypub/xpub import writes. Fingerprint-matching signers (e.g. Jade) return such a PSBT unsigned.
+   */
+  static psbtHasMissingMasterFingerprint(psbt: bitcoin.Psbt): boolean {
+    const { inputs } = psbt.data;
+    return (
+      inputs.length > 0 &&
+      inputs.every(input => {
+        if (input.partialSig?.length || input.tapKeySig || input.tapScriptSig?.length || input.finalScriptSig || input.finalScriptWitness) {
+          return false;
+        }
+        const derivations = [...(input.bip32Derivation ?? []), ...(input.tapBip32Derivation ?? [])];
+        return derivations.length > 0 && derivations.every(d => d.masterFingerprint.every(byte => byte === 0));
+      })
+    );
+  }
+
+  /**
+   * Message to show for an error thrown by combinePsbt(). `psbt` is the base PSBT, which combine() mutates in place.
+   * 00000000 can be a real fingerprint, so this only explains the error and never blocks signing.
+   */
+  static combineErrorMessage(err: unknown, psbt: bitcoin.Psbt | undefined): string {
+    const message = errorMessage(err);
+    if (message === 'Not finalized' && psbt && WatchOnlyWallet.psbtHasMissingMasterFingerprint(psbt)) {
+      return loc.wallets.missing_fingerprint_for_hardware_wallet;
+    }
+    return message;
   }
 
   broadcastTx(...args: Parameters<THDWalletForWatchOnly['broadcastTx']>) {
