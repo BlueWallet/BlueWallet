@@ -3,6 +3,7 @@ import { useNavigation, RouteProp, StackActions, useIsFocused, useRoute } from '
 import * as bitcoin from 'bitcoinjs-lib';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, View, TouchableOpacity } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import presentAlert from '../../components/Alert';
 import { DynamicQRCode } from '../../components/DynamicQRCode';
 import SaveFileButton from '../../components/SaveFileButton';
@@ -24,6 +25,7 @@ const PsbtMultisigQRCode: React.FC = () => {
   const scanQRCode = useScanQRCode();
   const navigation = useNavigation();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const openScannerButton = useRef<React.ElementRef<typeof TouchableOpacity>>(null);
   const { params } = useRoute<RouteParams>();
   const { psbtBase64, isShowOpenScanner, walletID } = params;
@@ -36,6 +38,7 @@ const PsbtMultisigQRCode: React.FC = () => {
     root: {
       backgroundColor: colors.elevated,
     },
+    safeArea: { paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right },
     modalContentShort: {
       backgroundColor: colors.elevated,
     },
@@ -116,7 +119,13 @@ const PsbtMultisigQRCode: React.FC = () => {
       automaticallyAdjustContentInsets
       contentInsetAdjustmentBehavior="automatic"
       style={stylesHook.root}
-      contentContainerStyle={[styles.scrollViewContent, stylesHook.root, styles.modalContentShort, stylesHook.modalContentShort]}
+      contentContainerStyle={[
+        styles.scrollViewContent,
+        stylesHook.root,
+        styles.modalContentShort,
+        stylesHook.modalContentShort,
+        stylesHook.safeArea,
+      ]}
     >
       <TipBox
         number="1"

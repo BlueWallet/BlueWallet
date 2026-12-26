@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, SectionList, SectionListProps, Platform, StatusBar } from 'react-native';
+import { StyleSheet, SectionList, SectionListProps } from 'react-native';
 
 import { useTheme } from './themes';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,10 +29,6 @@ const SafeAreaSectionList = <ItemT, SectionT>(props: SafeAreaSectionListProps<It
       // If explicit headerHeight is provided, use it
       if (headerHeight > 0) {
         return headerHeight;
-      }
-      // On Android with transparent headers, we need to account for header height
-      if (Platform.OS === 'android' && insets.top > 0) {
-        return 56 + (StatusBar.currentHeight || insets.top);
       }
       // iOS safe area
       return insets.top;

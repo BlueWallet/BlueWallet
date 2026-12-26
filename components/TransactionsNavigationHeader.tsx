@@ -16,6 +16,7 @@ import { useSettings } from '../hooks/context/useSettings';
 import ToolTipMenu from './TooltipMenu';
 import { useLocale } from '@react-navigation/native';
 import ActionSheet from '../screen/ActionSheet';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const HERO_BASE_BODY_MIN_HEIGHT = 120;
 const HERO_MIN_BODY_HEIGHT = Math.round(HERO_BASE_BODY_MIN_HEIGHT * 1.2);
@@ -43,6 +44,8 @@ const TransactionsNavigationHeader: React.FC<TransactionsNavigationHeaderProps> 
 }) => {
   const manageFundsRef = useRef<View>(null);
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const contentInsets = useMemo(() => ({ paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right }), [insets.left, insets.right]);
   const { hideBalance } = wallet;
   const isLightningWallet = wallet.type === LightningCustodianWallet.type || wallet.type === LightningArkWallet.type;
   const [allowOnchainAddress, setAllowOnchainAddress] = useState(isLightningWallet);
@@ -188,7 +191,7 @@ const TransactionsNavigationHeader: React.FC<TransactionsNavigationHeaderProps> 
       ]}
     >
       <LinearGradient colors={WalletGradient.gradientsFor(wallet.type)} style={StyleSheet.absoluteFill} pointerEvents="none" />
-      <View style={styles.contentContainer}>
+      <View style={[styles.contentContainer, contentInsets]}>
         <Text testID="WalletLabel" numberOfLines={1} style={[styles.walletLabel, { writingDirection: direction }]}>
           {wallet.getLabel()}
         </Text>

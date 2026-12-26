@@ -15,8 +15,11 @@ const SafeAreaFlatList = <ItemT,>(props: SafeAreaFlatListProps<ItemT>) => {
   const insets = useSafeAreaInsets();
 
   const componentStyle = useMemo(() => {
-    return StyleSheet.compose({ flex: 1, backgroundColor: colors.background }, style);
-  }, [colors.background, style]);
+    return [
+      StyleSheet.compose({ flex: 1, backgroundColor: colors.background }, style),
+      { paddingLeft: insets.left, paddingRight: insets.right },
+    ];
+  }, [colors.background, style, insets.left, insets.right]);
 
   const contentStyle = useMemo(() => {
     // Calculate top padding
@@ -33,8 +36,6 @@ const SafeAreaFlatList = <ItemT,>(props: SafeAreaFlatListProps<ItemT>) => {
     return StyleSheet.compose(
       {
         paddingBottom: insets.bottom + floatingButtonHeight,
-        paddingLeft: insets.left,
-        paddingRight: insets.right,
         paddingTop: topPadding,
       },
       contentContainerStyle,

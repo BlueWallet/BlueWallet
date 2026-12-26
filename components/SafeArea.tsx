@@ -6,7 +6,6 @@ import { useTheme } from './themes';
 
 interface SafeAreaProps extends ViewProps {
   floatingButtonHeight?: number;
-  orientation?: 'portrait' | 'landscape';
   ignoreTopInset?: boolean;
 }
 
@@ -16,19 +15,13 @@ const SafeArea = (props: SafeAreaProps) => {
   const insets = useSafeAreaInsets();
 
   const padding = useMemo(
-    () =>
-      props.orientation === 'portrait'
-        ? {
-            paddingTop: ignoreTopInset ? 0 : insets.top,
-            paddingBottom: insets.bottom,
-          }
-        : {
-            paddingTop: ignoreTopInset ? 0 : insets.top,
-            paddingBottom: insets.bottom + (floatingButtonHeight ?? 0),
-            paddingLeft: insets.left,
-            paddingRight: insets.right,
-          },
-    [insets, props.orientation, floatingButtonHeight, ignoreTopInset],
+    () => ({
+      paddingTop: ignoreTopInset ? 0 : insets.top,
+      paddingBottom: insets.bottom + (floatingButtonHeight ?? 0),
+      paddingLeft: insets.left,
+      paddingRight: insets.right,
+    }),
+    [insets, floatingButtonHeight, ignoreTopInset],
   );
 
   const componentStyle = useMemo(() => {

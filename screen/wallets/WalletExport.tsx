@@ -4,6 +4,7 @@ import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Icon from '../../components/Icon';
 import { LayoutChangeEvent, ScrollView, StyleSheet, Pressable, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScreenProtect } from '../../hooks/useScreenProtect';
 import { validateMnemonic } from '../../blue_modules/bip39';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
@@ -63,12 +64,14 @@ const WalletExport: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<DetailViewStackParamList, 'WalletExport'>>();
   const { isPrivacyBlurEnabled } = useSettings();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const wallet = wallets.find(w => w.getID() === walletID)!;
   const [qrCodeSize, setQRCodeSize] = useState(90);
   const { enableScreenProtect, disableScreenProtect } = useScreenProtect();
   const { currentAppState, previousAppState } = useAppState();
   const stylesHook = StyleSheet.create({
     root: { backgroundColor: colors.elevated },
+    safeArea: { paddingLeft: HORIZONTAL_PADDING + insets.left, paddingRight: HORIZONTAL_PADDING + insets.right },
   });
 
   const secrets: string[] = useMemo(() => {
@@ -135,14 +138,14 @@ const WalletExport: React.FC = () => {
         automaticallyAdjustContentInsets
         contentInsetAdjustmentBehavior="automatic"
         style={stylesHook.root}
-        contentContainerStyle={styles.scrollViewContent}
+        contentContainerStyle={[styles.scrollViewContent, stylesHook.safeArea]}
         onLayout={onLayout}
         testID="WalletExportScroll"
       >
         {children}
       </ScrollView>
     ),
-    [onLayout, stylesHook.root],
+    [onLayout, stylesHook.root, stylesHook.safeArea],
   );
 
   // for SLIP39
@@ -175,7 +178,7 @@ const WalletExport: React.FC = () => {
       automaticallyAdjustContentInsets
       contentInsetAdjustmentBehavior="automatic"
       style={stylesHook.root}
-      contentContainerStyle={styles.scrollViewContent}
+      contentContainerStyle={[styles.scrollViewContent, stylesHook.safeArea]}
       onLayout={onLayout}
       testID="WalletExportScroll"
     >

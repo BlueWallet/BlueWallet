@@ -83,6 +83,7 @@ interface TransactionListItemProps {
   item: Transaction & LightningTransaction; // using type intersection to have less issues with ts
   style?: ViewStyle;
   renderHighlightedText?: (text: string, query: string) => React.ReactElement;
+  applyHorizontalSafeAreaInsets?: boolean;
 }
 
 type NavigationProps = NativeStackNavigationProp<DetailViewStackParamList>;
@@ -93,6 +94,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   walletID,
   style,
   renderHighlightedText,
+  applyHorizontalSafeAreaInsets = false,
 }: TransactionListItemProps) => {
   const { colors } = useTheme();
   const { navigate } = useNavigation<NavigationProps>();
@@ -104,8 +106,10 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
     () => ({
       backgroundColor: colors.background,
       borderBottomColor: colors.lightBorder,
+      paddingLeft: applyHorizontalSafeAreaInsets ? insets.left : 0,
+      paddingRight: applyHorizontalSafeAreaInsets ? insets.right : 0,
     }),
-    [colors.background, colors.lightBorder],
+    [colors.background, colors.lightBorder, applyHorizontalSafeAreaInsets, insets.left, insets.right],
   );
 
   const combinedStyle = useMemo(() => [containerStyle, style], [containerStyle, style]);
@@ -236,21 +240,8 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
       fontWeight: '600' as TextStyle['fontWeight'],
       lineHeight: Math.round(20 * fontScale),
       textAlign: 'right',
-      paddingRight: insets.right,
-      paddingLeft: insets.left,
     } as TextStyle;
-  }, [
-    colors.successColor,
-    colors.foregroundColor,
-    item.type,
-    item.value,
-    item.timestamp,
-    item.expire_time,
-    item.ispaid,
-    insets.right,
-    insets.left,
-    fontScale,
-  ]);
+  }, [colors.successColor, colors.foregroundColor, item.type, item.value, item.timestamp, item.expire_time, item.ispaid, fontScale]);
 
   const determineTransactionTypeAndAvatar = () => {
     // A refill awaiting settlement: show it as pending, not as a completed receive.

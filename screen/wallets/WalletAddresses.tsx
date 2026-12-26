@@ -13,6 +13,7 @@ import loc from '../../loc';
 import { BitcoinUnit } from '../../models/bitcoinUnits';
 import { useSettings } from '../../hooks/context/useSettings';
 import { useScreenProtect } from '../../hooks/useScreenProtect';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export const TABS = {
   EXTERNAL: 'receive',
@@ -133,6 +134,7 @@ const WalletAddresses: React.FC = () => {
   const allowSignVerifyMessage = (wallet && 'allowSignVerifyMessage' in wallet && wallet.allowSignVerifyMessage()) ?? false;
 
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { isPrivacyBlurEnabled } = useSettings();
   const { enableScreenProtect, disableScreenProtect } = useScreenProtect();
   const { setOptions } = useNavigation<NavigationProps>();
@@ -140,7 +142,8 @@ const WalletAddresses: React.FC = () => {
   const stylesHook = StyleSheet.create({
     root: {
       backgroundColor: colors.elevated,
-      paddingHorizontal: 12,
+      paddingLeft: 12 + insets.left,
+      paddingRight: 12 + insets.right,
       paddingBottom: 16,
     },
   });

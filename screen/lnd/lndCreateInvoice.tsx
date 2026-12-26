@@ -13,6 +13,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '../../components/Icon';
 import { btcToSatoshi, fiatToBTC, satoshiToBTC } from '../../blue_modules/currency';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
@@ -41,6 +42,7 @@ const LNDCreateInvoice = () => {
   const { uri, walletID } = useRoute<RouteProp<LNDStackParamsList, 'LNDCreateInvoice'>>().params;
   const wallet = wallets.find(item => item.getID() === walletID);
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { navigate, goBack } = useNavigation();
   const [unit, setUnit] = useState(wallet?.getPreferredBalanceUnit() || BitcoinUnit.BTC);
   const [amount, setAmount] = useState<string>();
@@ -68,6 +70,9 @@ const LNDCreateInvoice = () => {
     },
     root: {
       backgroundColor: colors.elevated,
+      paddingLeft: insets.left,
+      paddingRight: insets.right,
+      paddingBottom: insets.bottom,
     },
     amount: {
       backgroundColor: colors.elevated,

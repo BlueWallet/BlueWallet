@@ -4,6 +4,7 @@ import { useNavigation, RouteProp, StackActions, useIsFocused, useRoute } from '
 import * as bitcoin from 'bitcoinjs-lib';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as BlueElectrum from '../../blue_modules/BlueElectrum';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import BlueCard from '../../components/BlueCard';
@@ -38,6 +39,7 @@ const PsbtWithHardwareWallet = () => {
   const routeParamsPSBT = useRef(psbt);
   const routeParamsTXHex = route.params.txhex;
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [isLoading, setIsLoading] = useState(false);
   const [txHex, setTxHex] = useState<string | undefined>(route.params.txhex);
   const openScannerButton = useRef<View | null>(null);
@@ -48,6 +50,7 @@ const PsbtWithHardwareWallet = () => {
     scrollViewContent: {
       backgroundColor: colors.elevated,
     },
+    safeArea: { paddingLeft: insets.left, paddingRight: insets.right },
     rootPadding: {
       backgroundColor: colors.elevated,
     },
@@ -332,7 +335,7 @@ const PsbtWithHardwareWallet = () => {
       style={stylesHook.scrollViewContent}
       automaticallyAdjustContentInsets
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={[styles.scrollViewContent, stylesHook.scrollViewContent]}
+      contentContainerStyle={[styles.scrollViewContent, stylesHook.scrollViewContent, stylesHook.safeArea]}
       testID="PsbtWithHardwareScrollView"
     >
       {renderView}
