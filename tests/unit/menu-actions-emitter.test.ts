@@ -169,6 +169,7 @@ it('updates on ready, modal navigation, and lock state', () => {
   expect(MenuActionsEmitter!.setAvailableActions).toHaveBeenLastCalledWith([
     'settings',
     'manageWallets',
+    'findWallets',
     'isItMyAddress',
     'broadcastTransaction',
     'generateWord',
@@ -196,6 +197,18 @@ it('updates on ready, modal navigation, and lock state', () => {
       params: {
         screen: 'DetailViewStackScreensStack',
         params: { screen: 'ManageWallets' },
+      },
+    },
+  });
+  emit('findWallets');
+  expect(navigationRef.dispatch).toHaveBeenLastCalledWith({
+    type: 'NAVIGATE',
+    payload: {
+      name: 'DrawerRoot',
+      pop: true,
+      params: {
+        screen: 'DetailViewStackScreensStack',
+        params: { screen: 'ManageWallets', params: { searchRequest: expect.any(Number) } },
       },
     },
   });
@@ -265,6 +278,7 @@ it('rebuilds the available commands for each focused screen', () => {
   const globalActions = [
     'settings',
     'manageWallets',
+    'findWallets',
     'isItMyAddress',
     'broadcastTransaction',
     'generateWord',
