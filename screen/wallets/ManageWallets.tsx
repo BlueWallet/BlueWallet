@@ -15,6 +15,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useLocale, useRoute, RouteProp } from '@react-navigation/native';
 import type { SearchBarCommands } from 'react-native-screens';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
 import { useTheme } from '../../components/themes';
 import loc from '../../loc';
@@ -112,9 +113,12 @@ const ManageWallets: React.FC = () => {
   const { colors, dark } = useTheme();
   const { wallets: persistedWallets, setWalletsWithNewOrder, txMetadata } = useStorage();
   const initialWalletsRef = useRef<TWallet[]>(deepCopyWallets(persistedWallets));
-  const { navigate, setOptions, goBack } = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<DetailViewStackParamList, 'ManageWallets'>>();
+  const { navigate, setOptions, goBack } = navigation;
   const route = useRoute<RouteProp<DetailViewStackParamList, 'ManageWallets'>>();
   const searchBarRef = useRef<SearchBarCommands>(null);
+  const [transitionComplete, setTransitionComplete] = useState(false);
+  const handledSearchRequest = useRef<number | undefined>(undefined);
   const { direction } = useLocale();
   const [state, dispatch] = useReducer(reducer, initialState);
   const bounceAnim = useBounceAnimation(state.searchQuery);
@@ -401,11 +405,24 @@ const ManageWallets: React.FC = () => {
     });
   }, [setOptions, debouncedSearch]);
 
+  useLayoutEffect(() => {
+    const removeStart = navigation.addListener('transitionStart', () => setTransitionComplete(false));
+    const removeEnd = navigation.addListener('transitionEnd', event => {
+      if (!event.data.closing) setTransitionComplete(true);
+    });
+    return () => {
+      removeStart();
+      removeEnd();
+    };
+  }, [navigation]);
+
   useEffect(() => {
-    if (!route.params?.searchRequest) return;
-    const timer = setTimeout(() => searchBarRef.current?.focus(), 500);
-    return () => clearTimeout(timer);
-  }, [route.params?.searchRequest]);
+    const request = route.params?.searchRequest;
+    if (transitionComplete && request && request !== handledSearchRequest.current && searchBarRef.current) {
+      handledSearchRequest.current = request;
+      searchBarRef.current.focus();
+    }
+  }, [transitionComplete, route.params?.searchRequest]);
 
   const renderHighlightedText = useCallback(
     (text: string, query: string) => {
