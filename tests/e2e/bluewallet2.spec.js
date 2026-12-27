@@ -496,7 +496,7 @@ describe('BlueWallet UI Tests - import BIP84 wallet', () => {
     try {
       await element(by.text('OK')).tap();
     } catch (_) {}
-    await expect(element(by.text('c0ntact'))).toBeVisible();
+    await waitForText('c0ntact');
 
     // now, doing a real transaction with our contacts
 
