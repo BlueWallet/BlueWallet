@@ -30,7 +30,7 @@ jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => navigation,
   useRoute: () => ({ params }),
-  useFocusEffect: () => {},
+  useFocusEffect: (effect: () => void | (() => void)) => { require('react').useEffect(effect, [effect]); },
   usePreventRemove: () => {},
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));

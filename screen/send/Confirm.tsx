@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useReducer } from 'react';
+import { ActivityIndicator, FlatList, StyleSheet, Switch, Text, View } from 'react-native';
 import BigNumber from 'bignumber.js';
 import * as bitcoin from 'bitcoinjs-lib';
 import BlueCard from '../../components/BlueCard';
@@ -77,7 +77,6 @@ const Confirm: React.FC = () => {
     targets,
     walletID,
     fee,
-    memo,
     tx,
     satoshiPerByte,
     psbtBase64,
@@ -89,7 +88,7 @@ const Confirm: React.FC = () => {
   const paymentScript = useMemo(() => PayjoinTransaction.paymentScriptFor(recipients, payjoinAddress), [recipients, payjoinAddress]);
 
   const [state, dispatch] = useReducer(reducer, initialState);
-  const { navigate, setOptions, goBack } = navigation;
+  const { navigate, goBack } = navigation;
   const wallet = wallets.find((w: TWallet) => w.getID() === walletID) as TWallet;
   const feeSatoshi = new BigNumber(fee).multipliedBy(100000000).toNumber();
   const { colors } = useTheme();
@@ -111,14 +110,8 @@ const Confirm: React.FC = () => {
       transactionAmountFiat: {
         color: colors.feeText,
       },
-      txDetails: {
-        backgroundColor: colors.lightButton,
-      },
       valueValue: {
         color: colors.alternativeTextColor2,
-      },
-      valueUnit: {
-        color: colors.buttonTextColor,
       },
       root: {
         backgroundColor: colors.elevated,
@@ -133,62 +126,11 @@ const Confirm: React.FC = () => {
     [
       colors.foregroundColor,
       colors.feeText,
-      colors.lightButton,
       colors.alternativeTextColor2,
-      colors.buttonTextColor,
       colors.elevated,
       colors.buttonDisabledBackgroundColor,
     ],
   );
-
-  const biometricCapabilityRef = useRef(isBiometricUseCapableAndEnabled);
-
-  useEffect(() => {
-    biometricCapabilityRef.current = isBiometricUseCapableAndEnabled;
-  }, [isBiometricUseCapableAndEnabled]);
-
-  const handleOpenCreateTransaction = useCallback(async () => {
-    if (await biometricCapabilityRef.current()) {
-      if (!(await unlockWithBiometrics())) {
-        return;
-      }
-    }
-    navigate('CreateTransaction', {
-      fee,
-      recipients,
-      memo,
-      tx,
-      satoshiPerByte,
-      feeSatoshi,
-    });
-  }, [navigate, fee, recipients, memo, tx, satoshiPerByte, feeSatoshi]);
-
-  const HeaderRightButton = useMemo(
-    () => (
-      <Pressable
-        accessibilityRole="button"
-        testID="TransactionDetailsButton"
-        style={({ pressed }) => [styles.txDetails, stylesHook.txDetails, pressed && styles.txDetailsPressed]}
-        onPress={handleOpenCreateTransaction}
-      >
-        <Text style={[styles.txText, stylesHook.valueUnit]}>{loc.send.create_details}</Text>
-      </Pressable>
-    ),
-    [stylesHook.txDetails, stylesHook.valueUnit, handleOpenCreateTransaction],
-  );
-
-  const renderHeaderRight = useCallback(() => HeaderRightButton, [HeaderRightButton]);
-
-  useEffect(() => {
-    console.log('send/confirm - useEffect');
-    console.log('address = ', recipients);
-  }, [recipients]);
-
-  useEffect(() => {
-    setOptions({
-      headerRight: renderHeaderRight,
-    });
-  }, [renderHeaderRight, setOptions]);
 
   const handleSendTransaction = async () => {
     dispatch({ type: ActionType.SET_BUTTON_DISABLED, payload: true });
@@ -469,20 +411,6 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     fontWeight: '500',
     alignSelf: 'center',
-  },
-  txDetails: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 80,
-    borderRadius: 8,
-    height: 38,
-  },
-  txDetailsPressed: {
-    opacity: 0.7,
-  },
-  txText: {
-    fontSize: 15,
-    fontWeight: '600',
   },
   payjoinWrapper: {
     flexDirection: 'row',

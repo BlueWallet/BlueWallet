@@ -112,7 +112,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', { setup: importFunded
       await expectText(driver, 'TransactionValue', '0.0001');
       const transactionFee = await getText(driver, 'TransactionFee');
       assert.ok(transactionFee.startsWith('Fee: 0.00000292 BTC'), 'Unexpected tx fee: ' + transactionFee);
-      await tapId(driver, 'TransactionDetailsButton');
+      await tapButtonWithLabel(driver, 'Details');
       let tx = Transaction.fromHex(await getText(driver, 'TxhexInput'));
       assert.ok(tx.ins.length === 1 || tx.ins.length === 2); // depending on current fees gona use either 1 or 2 inputs
       assert.strictEqual(tx.outs.length, 2);
@@ -132,7 +132,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', { setup: importFunded
       await tapId(driver, 'CreateTransactionButton');
       await waitForId(driver, 'TransactionValue');
       await waitForId(driver, 'PayjoinSwitch');
-      await tapId(driver, 'TransactionDetailsButton');
+      await tapButtonWithLabel(driver, 'Details');
       tx = Transaction.fromHex(await getText(driver, 'TxhexInput'));
       assert.strictEqual(bitcoinAddress.fromOutputScript(tx.outs[0].script), recipient2);
       assert.strictEqual(tx.outs[0].value, 15000n);
@@ -147,7 +147,7 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', { setup: importFunded
       await scanText(driver, recipient2);
       await tapId(driver, 'CreateTransactionButton');
       await waitForId(driver, 'TransactionValue');
-      await tapId(driver, 'TransactionDetailsButton');
+      await tapButtonWithLabel(driver, 'Details');
       tx = Transaction.fromHex(await getText(driver, 'TxhexInput'));
       assert.strictEqual(bitcoinAddress.fromOutputScript(tx.outs[0].script), recipient2);
       assert.notEqual(tx.outs[0].value, 110000000n); // 1.1 USD, not 1.1 BTC

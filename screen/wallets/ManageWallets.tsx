@@ -1,7 +1,8 @@
-import React, { useEffect, useLayoutEffect, useReducer, useCallback, useMemo, useRef, useState, startTransition } from 'react';
+import React, { useEffect, useReducer, useCallback, useMemo, useRef, useState, startTransition } from 'react';
 import {
   StyleSheet,
   Animated,
+  DeviceEventEmitter,
   Keyboard,
   Text,
   Pressable,
@@ -13,7 +14,7 @@ import {
 } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, useLocale } from '@react-navigation/native';
+import { useNavigation, useLocale, useFocusEffect } from '@react-navigation/native';
 import { useTheme } from '../../components/themes';
 import loc from '../../loc';
 import { useStorage } from '../../hooks/context/useStorage';
@@ -26,6 +27,8 @@ import ManageWalletsListItem, { WalletGroupComponent } from '../../components/Ma
 import HighlightedText from '../../components/HighlightedText';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import DragIcon from '../../img/Search/drag';
+export const MANAGE_WALLETS_SEARCH_EVENT = 'ManageWalletsHeaderSearch';
+export type ManageWalletsSearchEvent = { type: 'text'; text: string } | { type: 'focus'; focused: boolean };
 
 interface WalletGroupItem {
   type: ItemType.WalletGroupSection;
@@ -110,7 +113,7 @@ const ManageWallets: React.FC = () => {
   const { colors, dark } = useTheme();
   const { wallets: persistedWallets, setWalletsWithNewOrder, txMetadata } = useStorage();
   const initialWalletsRef = useRef<TWallet[]>(deepCopyWallets(persistedWallets));
-  const { navigate, setOptions, goBack } = useNavigation();
+  const { navigate, goBack } = useNavigation();
   const { direction } = useLocale();
   const [state, dispatch] = useReducer(reducer, initialState);
   const bounceAnim = useBounceAnimation(state.searchQuery);
@@ -382,19 +385,15 @@ const ManageWallets: React.FC = () => {
     }
   }, [listData.length, state.searchQuery, noResultsOpacity]);
 
-  useLayoutEffect(() => {
-    const searchBarOptions = {
-      hideWhenScrolling: false,
-      onChangeText: (event: { nativeEvent: { text: string } }) => debouncedSearch(event.nativeEvent.text),
-      onClear: () => debouncedSearch(''),
-      onFocus: () => dispatch({ type: SET_IS_SEARCH_FOCUSED, payload: true }),
-      onBlur: () => dispatch({ type: SET_IS_SEARCH_FOCUSED, payload: false }),
-      placeholder: loc.wallets.manage_wallets_search_placeholder,
-    };
-    setOptions({
-      headerSearchBarOptions: searchBarOptions,
-    });
-  }, [setOptions, debouncedSearch]);
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = DeviceEventEmitter.addListener(MANAGE_WALLETS_SEARCH_EVENT, (event: ManageWalletsSearchEvent) => {
+        if (event.type === 'text') debouncedSearch(event.text);
+        else dispatch({ type: SET_IS_SEARCH_FOCUSED, payload: event.focused });
+      });
+      return () => subscription.remove();
+    }, [debouncedSearch]),
+  );
 
   const renderHighlightedText = useCallback(
     (text: string, query: string) => {

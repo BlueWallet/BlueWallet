@@ -10,6 +10,7 @@ import { MultisigHDWallet } from '../../class/wallets/multisig-hd-wallet';
 import { BlueDefaultTheme } from '../../components/themes';
 import PsbtMultisig from '../../screen/send/psbtMultisig';
 import Confirm from '../../screen/send/Confirm';
+import { createConfirmOptions } from '../../navigation/SendDetailsStack';
 import SendCreate from '../../screen/send/create';
 import { uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
 import { formatTransactionOutput } from '../../helpers/formatTransactionOutput';
@@ -35,6 +36,7 @@ const navigation = {
   navigate: jest.fn(),
   setParams: jest.fn(),
   setOptions: jest.fn(),
+  getState: () => ({ index: 1 }),
   goBack: jest.fn(),
   dispatch: jest.fn(),
   addListener: () => () => {},
@@ -248,8 +250,13 @@ describe('multisig destination display', () => {
     const screen = review(psbt);
     fireEvent.press(screen.getByTestId('PsbtMultisigConfirmButton'));
     const confirmed = renderConfirmFromNavigation();
-    const options = navigation.setOptions.mock.calls.at(-1)![0];
-    await act(async () => options.headerRight().props.onPress());
+    const options = createConfirmOptions(BlueDefaultTheme, async () => false)({
+      navigation: navigation as any,
+      route: { params: routeParams } as any,
+    });
+    const button = options.unstable_headerRightItems?.({} as any)[0];
+    expect(button?.type).toBe('button');
+    if (button?.type === 'button') await act(async () => button.onPress());
     const params = navigation.navigate.mock.calls.find(([name]) => name === 'CreateTransaction')![1];
     confirmed.unmount();
     routeParams = params;
