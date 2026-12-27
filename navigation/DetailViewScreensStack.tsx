@@ -8,22 +8,7 @@ import type { ScreenDeps } from '../components/navigationStyle';
 import { useTheme } from '../components/themes';
 import type { Theme } from '../components/themes';
 import loc from '../loc';
-import LNDViewAdditionalInvoicePreImage from '../screen/lnd/lndViewAdditionalInvoicePreImage';
-import LNDViewInvoice from '../screen/lnd/lndViewInvoice';
-import LnurlAuth from '../screen/lnd/lnurlAuth';
-import LnurlPay from '../screen/lnd/lnurlPay';
-import LnurlPaySuccess from '../screen/lnd/lnurlPaySuccess';
-import Broadcast from '../screen/send/Broadcast';
-import IsItMyAddress from '../screen/settings/IsItMyAddress';
-import Success from '../screen/send/success';
-import CPFP from '../screen/transactions/CPFP';
-import RBFBumpFee from '../screen/transactions/RBFBumpFee';
-import RBFCancel from '../screen/transactions/RBFCancel';
 import TransactionStatus from '../screen/transactions/TransactionStatus';
-import WalletAddresses from '../screen/wallets/WalletAddresses';
-import WalletDetails from '../screen/wallets/WalletDetails';
-import GenerateWord from '../screen/wallets/generateWord';
-import SelectWallet from '../screen/wallets/SelectWallet';
 import WalletsList from '../screen/wallets/WalletsList';
 import { DetailViewStack } from './index';
 import { withLazySuspense } from './LazyLoadingIndicator';
@@ -33,38 +18,92 @@ import SettingsButton from '../components/icons/SettingsButton';
 import { useSettings } from '../hooks/context/useSettings';
 import { useStorage } from '../hooks/context/useStorage';
 import { WalletTransactionsStatus } from '../components/Context/StorageProvider';
-import WalletTransactions from '../screen/wallets/WalletTransactions';
 import AddWalletButton from '../components/AddWalletButton';
-import Settings from '../screen/settings/Settings';
-import Currency from '../screen/settings/Currency';
-import GeneralSettings from '../screen/settings/GeneralSettings';
-import PlausibleDeniability from '../screen/PlausibleDeniability';
-import Licensing from '../screen/settings/Licensing';
-import NetworkSettings from '../screen/settings/NetworkSettings';
-import SettingsBlockExplorer from '../screen/settings/SettingsBlockExplorer';
-import About from '../screen/settings/About';
-// import DefaultView from '../screen/settings/DefaultView'; // Commented out - not accessible from UI
-import ElectrumSettings from '../screen/settings/ElectrumSettings';
-import EncryptStorage from '../screen/settings/EncryptStorage';
-import Language from '../screen/settings/Language';
-import LightningSettings from '../screen/settings/LightningSettings';
-import NotificationSettings from '../screen/settings/NotificationSettings';
-import SelfTest from '../screen/settings/SelfTest';
-import ReleaseNotes from '../screen/settings/ReleaseNotes';
-import SettingsTools from '../screen/settings/SettingsTools';
-import PromptPasswordConfirmationSheet from '../screen/PromptPasswordConfirmationSheet';
 import getWalletTransactionsOptions from './helpers/getWalletTransactionsOptions';
 import { createSettingsScreenOptions, getSettingsHeaderOptions } from './helpers/getSettingsHeaderOptions';
 import { isDesktop, isIOS26OrHigher } from '../blue_modules/environment';
 import { shouldUseWideLayout } from '../blue_modules/layout';
 import * as BlueElectrum from '../blue_modules/BlueElectrum';
 import { ConnectionPollContext } from './ConnectionPollContext';
-import ManageWallets from '../screen/wallets/ManageWallets';
-import ReceiveDetails from '../screen/receive/ReceiveDetails';
-import ReceiveCustomAmountSheet from '../screen/receive/ReceiveCustomAmountSheet';
-import ReceiveMoreOptionsSheet from '../screen/receive/ReceiveMoreOptionsSheet';
-import ReceiveAddressLabelSheet from '../screen/receive/ReceiveAddressLabelSheet';
 import type { DetailViewStackParamList } from './DetailViewStackParamList';
+
+const LNDViewAdditionalInvoicePreImage = lazy(() => import('../screen/lnd/lndViewAdditionalInvoicePreImage'));
+const LazyLNDViewAdditionalInvoicePreImage = withLazySuspense(LNDViewAdditionalInvoicePreImage);
+const LNDViewInvoice = lazy(() => import('../screen/lnd/lndViewInvoice'));
+const LazyLNDViewInvoice = withLazySuspense(LNDViewInvoice);
+const LnurlAuth = lazy(() => import('../screen/lnd/lnurlAuth'));
+const LazyLnurlAuth = withLazySuspense(LnurlAuth);
+const LnurlPay = lazy(() => import('../screen/lnd/lnurlPay'));
+const LazyLnurlPay = withLazySuspense(LnurlPay);
+const LnurlPaySuccess = lazy(() => import('../screen/lnd/lnurlPaySuccess'));
+const LazyLnurlPaySuccess = withLazySuspense(LnurlPaySuccess);
+const Broadcast = lazy(() => import('../screen/send/Broadcast'));
+const LazyBroadcast = withLazySuspense(Broadcast);
+const IsItMyAddress = lazy(() => import('../screen/settings/IsItMyAddress'));
+const LazyIsItMyAddress = withLazySuspense(IsItMyAddress);
+const Success = lazy(() => import('../screen/send/success'));
+const LazySuccess = withLazySuspense(Success);
+const CPFP = lazy(() => import('../screen/transactions/CPFP'));
+const LazyCPFP = withLazySuspense(CPFP);
+const RBFBumpFee = lazy(() => import('../screen/transactions/RBFBumpFee'));
+const LazyRBFBumpFee = withLazySuspense(RBFBumpFee);
+const RBFCancel = lazy(() => import('../screen/transactions/RBFCancel'));
+const LazyRBFCancel = withLazySuspense(RBFCancel);
+const WalletAddresses = lazy(() => import('../screen/wallets/WalletAddresses'));
+const LazyWalletAddresses = withLazySuspense(WalletAddresses);
+const WalletDetails = lazy(() => import('../screen/wallets/WalletDetails'));
+const LazyWalletDetails = withLazySuspense(WalletDetails);
+const GenerateWord = lazy(() => import('../screen/wallets/generateWord'));
+const LazyGenerateWord = withLazySuspense(GenerateWord);
+const SelectWallet = lazy(() => import('../screen/wallets/SelectWallet'));
+const LazySelectWallet = withLazySuspense(SelectWallet);
+const WalletTransactions = lazy(() => import('../screen/wallets/WalletTransactions'));
+const LazyWalletTransactions = withLazySuspense(WalletTransactions);
+const Settings = lazy(() => import('../screen/settings/Settings'));
+const LazySettings = withLazySuspense(Settings);
+const Currency = lazy(() => import('../screen/settings/Currency'));
+const LazyCurrency = withLazySuspense(Currency);
+const GeneralSettings = lazy(() => import('../screen/settings/GeneralSettings'));
+const LazyGeneralSettings = withLazySuspense(GeneralSettings);
+const PlausibleDeniability = lazy(() => import('../screen/PlausibleDeniability'));
+const LazyPlausibleDeniability = withLazySuspense(PlausibleDeniability);
+const Licensing = lazy(() => import('../screen/settings/Licensing'));
+const LazyLicensing = withLazySuspense(Licensing);
+const NetworkSettings = lazy(() => import('../screen/settings/NetworkSettings'));
+const LazyNetworkSettings = withLazySuspense(NetworkSettings);
+const SettingsBlockExplorer = lazy(() => import('../screen/settings/SettingsBlockExplorer'));
+const LazySettingsBlockExplorer = withLazySuspense(SettingsBlockExplorer);
+const About = lazy(() => import('../screen/settings/About'));
+const LazyAbout = withLazySuspense(About);
+// import DefaultView from '../screen/settings/DefaultView'; // Commented out - not accessible from UI
+const ElectrumSettings = lazy(() => import('../screen/settings/ElectrumSettings'));
+const LazyElectrumSettings = withLazySuspense(ElectrumSettings);
+const EncryptStorage = lazy(() => import('../screen/settings/EncryptStorage'));
+const LazyEncryptStorage = withLazySuspense(EncryptStorage);
+const Language = lazy(() => import('../screen/settings/Language'));
+const LazyLanguage = withLazySuspense(Language);
+const LightningSettings = lazy(() => import('../screen/settings/LightningSettings'));
+const LazyLightningSettings = withLazySuspense(LightningSettings);
+const NotificationSettings = lazy(() => import('../screen/settings/NotificationSettings'));
+const LazyNotificationSettings = withLazySuspense(NotificationSettings);
+const SelfTest = lazy(() => import('../screen/settings/SelfTest'));
+const LazySelfTest = withLazySuspense(SelfTest);
+const ReleaseNotes = lazy(() => import('../screen/settings/ReleaseNotes'));
+const LazyReleaseNotes = withLazySuspense(ReleaseNotes);
+const SettingsTools = lazy(() => import('../screen/settings/SettingsTools'));
+const LazySettingsTools = withLazySuspense(SettingsTools);
+const PromptPasswordConfirmationSheet = lazy(() => import('../screen/PromptPasswordConfirmationSheet'));
+const LazyPromptPasswordConfirmationSheet = withLazySuspense(PromptPasswordConfirmationSheet);
+const ManageWallets = lazy(() => import('../screen/wallets/ManageWallets'));
+const LazyManageWallets = withLazySuspense(ManageWallets);
+const ReceiveDetails = lazy(() => import('../screen/receive/ReceiveDetails'));
+const LazyReceiveDetails = withLazySuspense(ReceiveDetails);
+const ReceiveCustomAmountSheet = lazy(() => import('../screen/receive/ReceiveCustomAmountSheet'));
+const LazyReceiveCustomAmountSheet = withLazySuspense(ReceiveCustomAmountSheet);
+const ReceiveMoreOptionsSheet = lazy(() => import('../screen/receive/ReceiveMoreOptionsSheet'));
+const LazyReceiveMoreOptionsSheet = withLazySuspense(ReceiveMoreOptionsSheet);
+const ReceiveAddressLabelSheet = lazy(() => import('../screen/receive/ReceiveAddressLabelSheet'));
+const LazyReceiveAddressLabelSheet = withLazySuspense(ReceiveAddressLabelSheet);
 
 type HeaderRightItem = ReturnType<NonNullable<NativeStackNavigationOptions['unstable_headerRightItems']>>[number];
 
@@ -392,7 +431,7 @@ const DetailViewStackScreensStack = () => {
         <DetailViewStack.Screen name="WalletsList" component={WalletsList} options={navigationStyle(walletListScreenOptions)(theme)} />
         <DetailViewStack.Screen
           name="WalletTransactions"
-          component={WalletTransactions}
+          component={LazyWalletTransactions}
           options={({ route }) =>
             getWalletTransactionsOptions({
               route,
@@ -404,7 +443,7 @@ const DetailViewStackScreensStack = () => {
         />
         <DetailViewStack.Screen
           name="WalletDetails"
-          component={WalletDetails}
+          component={LazyWalletDetails}
           options={navigationStyle({
             headerTitle: '',
             statusBarStyle: 'auto',
@@ -429,25 +468,25 @@ const DetailViewStackScreensStack = () => {
             })(theme)({ route, navigation: transactionNavigation })
           }
         />
-        <DetailViewStack.Screen name="CPFP" component={CPFP} options={navigationStyle({ title: loc.transactions.cpfp_title })(theme)} />
+        <DetailViewStack.Screen name="CPFP" component={LazyCPFP} options={navigationStyle({ title: loc.transactions.cpfp_title })(theme)} />
         <DetailViewStack.Screen
           name="RBFBumpFee"
-          component={RBFBumpFee}
+          component={LazyRBFBumpFee}
           options={navigationStyle({ title: loc.transactions.rbf_title })(theme)}
         />
         <DetailViewStack.Screen
           name="RBFCancel"
-          component={RBFCancel}
+          component={LazyRBFCancel}
           options={navigationStyle({ title: loc.transactions.cancel_title })(theme)}
         />
         <DetailViewStack.Screen
           name="SelectWallet"
-          component={SelectWallet}
+          component={LazySelectWallet}
           options={navigationStyle({ title: loc.wallets.select_wallet })(theme)}
         />
         <DetailViewStack.Screen
           name="LNDViewInvoice"
-          component={LNDViewInvoice}
+          component={LazyLNDViewInvoice}
           options={navigationStyle({
             headerTitle: loc.lndViewInvoice.lightning_invoice,
             headerRight: () => null,
@@ -458,20 +497,20 @@ const DetailViewStackScreensStack = () => {
         />
         <DetailViewStack.Screen
           name="LNDViewAdditionalInvoicePreImage"
-          component={LNDViewAdditionalInvoicePreImage}
+          component={LazyLNDViewAdditionalInvoicePreImage}
           options={navigationStyle({ title: loc.lndViewInvoice.additional_info })(theme)}
         />
 
-        <DetailViewStack.Screen name="Broadcast" component={Broadcast} options={settingsScreenOptions(loc.send.create_broadcast)} />
+        <DetailViewStack.Screen name="Broadcast" component={LazyBroadcast} options={settingsScreenOptions(loc.send.create_broadcast)} />
         <DetailViewStack.Screen
           name="IsItMyAddress"
-          component={IsItMyAddress}
+          component={LazyIsItMyAddress}
           options={settingsScreenOptions(loc.is_it_my_address.title)}
         />
-        <DetailViewStack.Screen name="GenerateWord" component={GenerateWord} options={settingsScreenOptions(loc.autofill_word.title)} />
+        <DetailViewStack.Screen name="GenerateWord" component={LazyGenerateWord} options={settingsScreenOptions(loc.autofill_word.title)} />
         <DetailViewStack.Screen
           name="LnurlPay"
-          component={LnurlPay}
+          component={LazyLnurlPay}
           options={navigationStyle({
             title: '',
             closeButtonPosition: CloseButtonPosition.Right,
@@ -485,7 +524,7 @@ const DetailViewStackScreensStack = () => {
 
         <DetailViewStack.Screen
           name="LnurlPaySuccess"
-          component={LnurlPaySuccess}
+          component={LazyLnurlPaySuccess}
           options={navigationStyle({
             title: '',
             closeButtonPosition: CloseButtonPosition.Right,
@@ -493,10 +532,10 @@ const DetailViewStackScreensStack = () => {
             gestureEnabled: false,
           })(theme)}
         />
-        <DetailViewStack.Screen name="LnurlAuth" component={LnurlAuth} options={navigationStyle({ title: '' })(theme)} />
+        <DetailViewStack.Screen name="LnurlAuth" component={LazyLnurlAuth} options={navigationStyle({ title: '' })(theme)} />
         <DetailViewStack.Screen
           name="Success"
-          component={Success}
+          component={LazySuccess}
           options={{
             headerShown: false,
             gestureEnabled: false,
@@ -504,27 +543,27 @@ const DetailViewStackScreensStack = () => {
         />
         <DetailViewStack.Screen
           name="WalletAddresses"
-          component={WalletAddresses}
+          component={LazyWalletAddresses}
           options={navigationStyle({ title: loc.addresses.addresses_title })(theme)}
         />
 
-        <DetailViewStack.Screen name="Settings" component={Settings} options={settingsScreenOptions(loc.settings.header)} />
-        <DetailViewStack.Screen name="Currency" component={Currency} options={settingsScreenOptions(loc.settings.currency)} />
-        <DetailViewStack.Screen name="GeneralSettings" component={GeneralSettings} options={settingsScreenOptions(loc.settings.general)} />
+        <DetailViewStack.Screen name="Settings" component={LazySettings} options={settingsScreenOptions(loc.settings.header)} />
+        <DetailViewStack.Screen name="Currency" component={LazyCurrency} options={settingsScreenOptions(loc.settings.currency)} />
+        <DetailViewStack.Screen name="GeneralSettings" component={LazyGeneralSettings} options={settingsScreenOptions(loc.settings.general)} />
         <DetailViewStack.Screen
           name="PlausibleDeniability"
-          component={PlausibleDeniability}
+          component={LazyPlausibleDeniability}
           options={settingsScreenOptions(loc.plausibledeniability.title)}
         />
-        <DetailViewStack.Screen name="Licensing" component={Licensing} options={settingsScreenOptions(loc.settings.license)} />
-        <DetailViewStack.Screen name="NetworkSettings" component={NetworkSettings} options={settingsScreenOptions(loc.settings.network)} />
+        <DetailViewStack.Screen name="Licensing" component={LazyLicensing} options={settingsScreenOptions(loc.settings.license)} />
+        <DetailViewStack.Screen name="NetworkSettings" component={LazyNetworkSettings} options={settingsScreenOptions(loc.settings.network)} />
         <DetailViewStack.Screen
           name="SettingsBlockExplorer"
-          component={SettingsBlockExplorer}
+          component={LazySettingsBlockExplorer}
           options={settingsScreenOptions(loc.settings.block_explorer)}
         />
 
-        <DetailViewStack.Screen name="About" component={About} options={settingsScreenOptions(loc.settings.about)} />
+        <DetailViewStack.Screen name="About" component={LazyAbout} options={settingsScreenOptions(loc.settings.about)} />
         {/* <DetailViewStack.Screen
         name="DefaultView"
         component={DefaultView}
@@ -532,36 +571,36 @@ const DetailViewStackScreensStack = () => {
       /> */}
         <DetailViewStack.Screen
           name="ElectrumSettings"
-          component={ElectrumSettings}
+          component={LazyElectrumSettings}
           options={navigationStyle(getSettingsHeaderOptions(loc.settings.electrum_settings_server, theme))(theme)}
           initialParams={{ server: undefined }}
         />
         <DetailViewStack.Screen
           name="EncryptStorage"
-          component={EncryptStorage}
+          component={LazyEncryptStorage}
           options={settingsScreenOptions(loc.settings.encrypt_title)}
         />
-        <DetailViewStack.Screen name="Language" component={Language} options={settingsScreenOptions(loc.settings.language)} />
+        <DetailViewStack.Screen name="Language" component={LazyLanguage} options={settingsScreenOptions(loc.settings.language)} />
         <DetailViewStack.Screen
           name="LightningSettings"
-          component={LightningSettings}
+          component={LazyLightningSettings}
           options={settingsScreenOptions(loc.settings.lightning_settings)}
         />
         <DetailViewStack.Screen
           name="NotificationSettings"
-          component={NotificationSettings}
+          component={LazyNotificationSettings}
           options={settingsScreenOptions(loc.settings.notifications)}
         />
-        <DetailViewStack.Screen name="SelfTest" component={SelfTest} options={settingsScreenOptions(loc.settings.selfTest)} />
+        <DetailViewStack.Screen name="SelfTest" component={LazySelfTest} options={settingsScreenOptions(loc.settings.selfTest)} />
         <DetailViewStack.Screen
           name="ReleaseNotes"
-          component={ReleaseNotes}
+          component={LazyReleaseNotes}
           options={settingsScreenOptions(loc.settings.about_release_notes)}
         />
-        <DetailViewStack.Screen name="SettingsTools" component={SettingsTools} options={settingsScreenOptions(loc.settings.tools)} />
+        <DetailViewStack.Screen name="SettingsTools" component={LazySettingsTools} options={settingsScreenOptions(loc.settings.tools)} />
         <DetailViewStack.Screen
           name="PromptPasswordConfirmationSheet"
-          component={PromptPasswordConfirmationSheet}
+          component={LazyPromptPasswordConfirmationSheet}
           options={navigationStyle({
             title: loc.settings.password,
             presentation: 'formSheet',
@@ -573,7 +612,7 @@ const DetailViewStackScreensStack = () => {
         />
         <DetailViewStack.Screen
           name="ManageWallets"
-          component={ManageWallets}
+          component={LazyManageWallets}
           options={navigationStyle(
             {
               presentation: 'fullScreenModal',
@@ -587,20 +626,20 @@ const DetailViewStackScreensStack = () => {
             renderManageWalletsHeaderLeft,
           )(theme)}
         />
-        <DetailViewStack.Screen name="ReceiveDetails" component={ReceiveDetails} options={createReceiveDetailsOptions(theme)} />
+        <DetailViewStack.Screen name="ReceiveDetails" component={LazyReceiveDetails} options={createReceiveDetailsOptions(theme)} />
         <DetailViewStack.Screen
           name="ReceiveCustomAmount"
-          component={ReceiveCustomAmountSheet}
+          component={LazyReceiveCustomAmountSheet}
           options={receiveSheetOptions(loc.receive.details_setAmount, 0.9)(theme)}
         />
         <DetailViewStack.Screen
           name="ReceiveMoreOptions"
-          component={ReceiveMoreOptionsSheet}
+          component={LazyReceiveMoreOptionsSheet}
           options={receiveSheetOptions(loc.receive.details_more_options)(theme)}
         />
         <DetailViewStack.Screen
           name="ReceiveAddressLabel"
-          component={ReceiveAddressLabelSheet}
+          component={LazyReceiveAddressLabelSheet}
           options={receiveSheetOptions(loc.receive.option_label)(theme)}
         />
       </DetailViewStack.Navigator>
