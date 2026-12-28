@@ -255,6 +255,24 @@ describe('wallet history exports', () => {
     expect(csv).toContain('2025-01-23T13:00:00.000Z');
   });
 
+  it.each([
+    ['in flight', undefined, false, 'Pending'],
+    ['needing recovery', 'needs_recovery', false, 'Needs recovery'],
+    ['refunded', 'refunded', true, 'Refunded'],
+    ['failed', 'failed', true, 'Failed'],
+  ] as const)('exports an Arkade send %s as the list shows it, even past its invoice expiry', (_, swapStatus, failed, status) => {
+    const row: Transaction & LightningTransaction = {
+      ...transaction({ txid: 'swap-1', timestamp: invoiceTimestamp, value: -1000 }),
+      type: 'payment_request',
+      ispaid: false,
+      expire_time: 3600,
+      swapStatus,
+      failed,
+    };
+    const [, exported] = createAccountingHistoryRows([row], Chain.OFFCHAIN, {}, (invoiceTimestamp + 7200) * 1000);
+    expect(column(exported, 'Status')).toBe(status);
+  });
+
   it('exports completed LNDhub payments and on-chain refills using their real wallet row semantics', () => {
     const wallet = new LightningCustodianWallet();
     wallet.transactions_raw = [
