@@ -180,14 +180,15 @@ const LnurlPay: React.FC = () => {
         try {
           await wallet.sendQuote(held.quote);
         } catch (e) {
-          if ((e as { name?: string })?.name === 'QuoteExpired') throw new Error(loc.lnd.quoteExpired);
+          const expired = (e as { name?: string })?.name === 'QuoteExpired';
+          // A failed Lightning quote is kept: a retry reuses its invoice, so a swap already paying it refuses the second send.
+          if (expired || !held.pr) setHeld(undefined);
+          if (expired) throw new Error(loc.lnd.quoteExpired);
           // The Arkade rail is a plain send with no dedupe: a lost response can hide a payment that went through.
           mayHaveSent = !held.pr && !(e instanceof ArkWalletError);
           throw e;
-        } finally {
-          // Sent or not, this quote is spent: paying again takes a new one.
-          setHeld(undefined);
         }
+        setHeld(undefined);
         if (!held.pr) {
           triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
           navigate('ScanLNDInvoiceRoot', {

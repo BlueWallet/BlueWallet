@@ -191,20 +191,30 @@ describe('LnurlPay on an Arkade wallet', () => {
     expect(sendQuote).toHaveBeenCalledTimes(1);
   }, 20000);
 
-  it('drops the quote after a failed Lightning send without the Arkade warning', async () => {
-    jest
-      .spyOn(wallet, 'quoteSend')
-      .mockRejectedValueOnce(new Error('No Arkade route for this destination'))
-      .mockResolvedValueOnce(quote('lightning', 7));
-    jest.spyOn(Lnurl.prototype, 'requestBolt11FromLnurlPayService').mockResolvedValue({ pr: INVOICE } as any);
-    jest.spyOn(wallet, 'sendQuote').mockRejectedValue(new Error('solver unreachable'));
+  it('keeps the Lightning quote after a failed send, so a retry reuses its invoice until the quote expires', async () => {
+    const lightning = quote('lightning', 7);
+    jest.spyOn(wallet, 'quoteSend').mockImplementation(async target => {
+      if (target !== INVOICE) throw new Error('No Arkade route for this destination');
+      return lightning;
+    });
+    const requestBolt11 = jest.spyOn(Lnurl.prototype, 'requestBolt11FromLnurlPayService').mockResolvedValue({ pr: INVOICE } as any);
+    const sendQuote = jest
+      .spyOn(wallet, 'sendQuote')
+      .mockRejectedValueOnce(new Error('response lost'))
+      .mockRejectedValueOnce(Object.assign(new Error('quote q expired'), { name: 'QuoteExpired' }));
     const screen = render(tree());
 
     await confirmTwice(screen);
-
-    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: 'solver unreachable' }));
-    expect(await screen.findByText(loc.lnd.payButton, {}, SLOW)).toBeTruthy();
+    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: 'response lost' }));
     expect(mockRefresh).not.toHaveBeenCalled();
+
+    fireEvent.press(await screen.findByText(loc.lnd.confirmPayment, {}, SLOW));
+    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: loc.lnd.quoteExpired }));
+    expect(sendQuote.mock.calls).toEqual([[lightning], [lightning]]);
+    expect(requestBolt11).toHaveBeenCalledTimes(1);
+
+    fireEvent.press(await screen.findByText(loc.lnd.payButton, {}, SLOW));
+    await waitFor(() => expect(requestBolt11).toHaveBeenCalledTimes(2));
   }, 20000);
 
   it('does not send a held quote when the amount changed during the biometric prompt', async () => {
