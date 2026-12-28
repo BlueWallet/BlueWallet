@@ -311,16 +311,15 @@ const ScanLNDInvoice = () => {
         presentAlert({ message: loc.lnd.paymentInProgress });
         return pop();
       }
-      let message = arkErrorMessage(Err);
+      const message = arkErrorMessage(Err);
       // An Arkade address is paid by a plain send with no dedupe: a lost response can hide a payment that went through.
-      if (wallet instanceof LightningArkWallet && wallet.isAddressValid(destination) && !(Err instanceof ArkWalletError)) {
-        // Refreshed before the button comes back, so the history can show the payment.
-        await fetchAndSaveWalletTransactions(wallet.getID()).catch(() => {});
-        message = `${message}\n\n${loc.lnd.arkadeSendCheck}`;
-      }
-      setIsLoading(false);
+      const mayHaveSent = wallet instanceof LightningArkWallet && wallet.isAddressValid(destination) && !(Err instanceof ArkWalletError);
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
-      return presentAlert({ message });
+      presentAlert({ message: mayHaveSent ? `${message}\n\n${loc.lnd.arkadeSendCheck}` : message });
+      // The button comes back only after the refresh, so the history can show the payment by then.
+      if (mayHaveSent) await fetchAndSaveWalletTransactions(wallet.getID()).catch(() => {});
+      setIsLoading(false);
+      return;
     }
 
     navigate('Success', {

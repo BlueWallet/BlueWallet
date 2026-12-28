@@ -171,7 +171,7 @@ describe('LnurlPay on an Arkade wallet', () => {
     await waitFor(() => expect(quoteSend).toHaveBeenCalledTimes(2));
   }, 20000);
 
-  it('drops the quote after a failed Arkade send, and warns once the history is refreshed', async () => {
+  it('drops the quote after a failed Arkade send, warns at once and holds the button until the history is refreshed', async () => {
     const quoteSend = jest.spyOn(wallet, 'quoteSend').mockResolvedValue(quote('lnurl-arkade', 0));
     const sendQuote = jest.spyOn(wallet, 'sendQuote').mockRejectedValue(new Error('response lost'));
     let refreshed: () => void = noop;
@@ -180,11 +180,10 @@ describe('LnurlPay on an Arkade wallet', () => {
 
     await confirmTwice(screen);
 
-    await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
-    expect(screen.queryByText(loc.lnd.payButton)).toBeNull();
-    expect(mockAlert).not.toHaveBeenCalled();
-    refreshed();
     await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: `response lost\n\n${loc.lnd.arkadeSendCheck}` }));
+    expect(mockRefresh).toHaveBeenCalled();
+    expect(screen.queryByText(loc.lnd.payButton)).toBeNull();
+    refreshed();
 
     fireEvent.press(await screen.findByText(loc.lnd.payButton, {}, SLOW));
     await waitFor(() => expect(quoteSend).toHaveBeenCalledTimes(2));

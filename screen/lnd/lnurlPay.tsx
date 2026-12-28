@@ -244,16 +244,13 @@ const LnurlPay: React.FC = () => {
         presentAlert({ message: loc.lnd.paymentInProgress });
         return pop();
       }
-      let message = arkErrorMessage(err);
-      if (mayHaveSent) {
-        // Refreshed before the button comes back, so the history can show the payment.
-        await fetchAndSaveWalletTransactions(walletID).catch(() => {});
-        message = `${message}\n\n${loc.lnd.arkadeSendCheck}`;
-      }
+      const message = arkErrorMessage(err);
       setIsLoading(false);
-      setPayButtonDisabled(false);
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
-      return presentAlert({ message });
+      presentAlert({ message: mayHaveSent ? `${message}\n\n${loc.lnd.arkadeSendCheck}` : message });
+      // The button comes back only after the refresh, so the history can show the payment by then.
+      if (mayHaveSent) await fetchAndSaveWalletTransactions(walletID).catch(() => {});
+      setPayButtonDisabled(false);
     }
   };
 

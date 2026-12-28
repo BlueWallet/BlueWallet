@@ -49,8 +49,9 @@ jest.mock('@react-navigation/native', () => {
     useLocale: () => ({ direction: 'ltr' }),
   };
 });
+const mockRefresh = jest.fn();
 jest.mock('../../hooks/context/useStorage', () => ({
-  useStorage: () => ({ wallets: [wallet], fetchAndSaveWalletTransactions: async () => {}, saveToDisk: async () => {} }),
+  useStorage: () => ({ wallets: [wallet], fetchAndSaveWalletTransactions: () => mockRefresh(), saveToDisk: async () => {} }),
 }));
 jest.mock('../../hooks/useBiometrics', () => ({
   useBiometrics: () => ({ isBiometricUseCapableAndEnabled: async () => mockBiometrics.on }),
@@ -125,6 +126,7 @@ describe('ScanLNDInvoice Arkade quote', () => {
   beforeEach(() => {
     jest.spyOn(console, 'log').mockImplementation(() => {});
     mockAlert.mockClear();
+    mockRefresh.mockReset().mockResolvedValue(undefined);
   });
   afterEach(() => {
     jest.restoreAllMocks();
@@ -203,16 +205,30 @@ describe('ScanLNDInvoice Arkade quote', () => {
     expect(screen.queryByText(loc.lnd.confirmPayment)).toBeNull();
   });
 
-  it.each([
-    ['warns that a failed send may have gone through', new Error('response lost'), `response lost\n\n${loc.lnd.arkadeSendCheck}`],
-    ['does not warn when the wallet refused to send', new ArkWalletError('other-operator'), loc.lnd.arkadeOtherOperator],
-  ])('to an Arkade address %s', async (_, error, message) => {
+  const payArkadeAddressFailing = async (error: Error) => {
     jest.spyOn(wallet, 'payInvoice').mockRejectedValue(error);
     const arkAddress = 'ark1qq4hfssprtcgnjzf8qlw2f78yvjau5kldfugg29k34y7j96q2w4t5z8sz5n95k570z5r004szc9h2q3qprkzdd5zveujdpx24srcrqg8hf6j4v';
     const screen = await openOn(arkAddress);
     fireEvent.changeText(screen.getByTestId('BitcoinAmountInput'), '1000');
     fireEvent.press(screen.getByText(loc.lnd.payButton));
+    return screen;
+  };
 
-    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message }));
+  it('warns at once about a failed Arkade send, and holds the button until the history is refreshed', async () => {
+    let refreshed: () => void = noop;
+    mockRefresh.mockImplementation(() => new Promise<void>(resolve => (refreshed = resolve)));
+    const screen = await payArkadeAddressFailing(new Error('response lost'));
+
+    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: `response lost\n\n${loc.lnd.arkadeSendCheck}` }));
+    expect(mockRefresh).toHaveBeenCalled();
+    expect(screen.queryByText(loc.lnd.payButton)).toBeNull();
+    await act(async () => refreshed());
+    expect(screen.getByText(loc.lnd.payButton)).toBeTruthy();
+  });
+
+  it('does not warn when the wallet refused to send to an Arkade address', async () => {
+    await payArkadeAddressFailing(new ArkWalletError('other-operator'));
+    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: loc.lnd.arkadeOtherOperator }));
+    expect(mockRefresh).not.toHaveBeenCalled();
   });
 });
