@@ -584,16 +584,20 @@ export class LightningArkWallet extends LightningCustodianWallet {
     const wallet = this._wallet;
     if (!wallet) return () => {};
     // Change, renewals and lockup refunds are not payments: only a new non-gated RECEIVED history row is.
+    // A deposit is keyed by its txid alone: boarding it adds a commitment txid, which must not make it look new.
     const receipts = async () =>
       new Set(
         (await wallet.getTransactionHistory())
           .filter(tx => tx.type === TxType.TxReceived && tx.tag !== 'gated')
-          .map(tx => `${tx.key.boardingTxid}:${tx.key.commitmentTxid}:${tx.key.arkTxid}`),
+          .map(tx => tx.key.boardingTxid || `${tx.key.commitmentTxid}:${tx.key.arkTxid}`),
       );
     const seen = await receipts();
     const stop = await wallet.notifyIncomingFunds(funds => {
       if (funds.type === 'utxo') {
-        if (funds.coins.length > 0) callback();
+        // A known deposit is reported again when it confirms.
+        const fresh = funds.coins.some(coin => !seen.has(coin.txid));
+        funds.coins.forEach(coin => seen.add(coin.txid));
+        if (fresh) callback();
         return;
       }
       if (funds.newVtxos.length === 0) return;

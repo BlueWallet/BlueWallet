@@ -1195,8 +1195,14 @@ describe('LightningArkWallet — subscribeToIncomingFunds', () => {
     settled: true,
     createdAt: 0,
   });
-  const existing = [row('old', 'offchain'), row('sent', 'offchain', TxType.TxSent)];
+  // An on-chain deposit: the SDK gives it a commitment txid once it is boarded.
+  const deposit = (boardingTxid: string, commitmentTxid = '') => ({
+    ...row('', 'boarding'),
+    key: { boardingTxid, commitmentTxid, arkTxid: '' },
+  });
+  const existing = [row('old', 'offchain'), row('sent', 'offchain', TxType.TxSent), deposit('waiting')];
   const vtxoEvent = { type: 'vtxo', newVtxos: [{}], spentVtxos: [] };
+  const utxoEvent = (txid: string) => ({ type: 'utxo', coins: [{ txid }] });
 
   // `history` is what getTransactionHistory returns after the subscribe-time baseline (`existing`).
   const subscribe = async (history: object[] | Error, ...events: object[]) => {
@@ -1241,7 +1247,24 @@ describe('LightningArkWallet — subscribeToIncomingFunds', () => {
   });
 
   it('fires for boarding coins without reading history again', async () => {
-    const { callback } = await subscribe(new Error('unused'), { type: 'utxo', coins: [{}] });
+    const { callback } = await subscribe(new Error('unused'), utxoEvent('new'));
+    assert.strictEqual(callback.mock.calls.length, 1);
+  });
+
+  it('stays quiet when a deposit it already knew of confirms', async () => {
+    const { callback } = await subscribe(existing, utxoEvent('waiting'));
+    assert.strictEqual(callback.mock.calls.length, 0);
+  });
+
+  it('stays quiet when a deposit it already knew of is boarded', async () => {
+    const boarded = [...existing.slice(0, -1), deposit('waiting', 'commitment')];
+    const { callback } = await subscribe(boarded, vtxoEvent);
+    assert.strictEqual(callback.mock.calls.length, 0);
+  });
+
+  it('fires once for a new deposit, and not again when it confirms and is boarded', async () => {
+    const boarded = [...existing, deposit('new', 'commitment')];
+    const { callback } = await subscribe(boarded, utxoEvent('new'), utxoEvent('new'), vtxoEvent);
     assert.strictEqual(callback.mock.calls.length, 1);
   });
 
