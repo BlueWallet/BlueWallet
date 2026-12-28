@@ -6,6 +6,7 @@ import { uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
 import {
   assertSecretsHidden,
   countElements,
+  dismissAlertByText,
   extractTextFromElementById,
   getSwitchValue,
   goBack,
@@ -594,6 +595,19 @@ describe('BlueWallet UI Tests - import BIP84 wallet', () => {
       .whileElement(by.id('WalletDetailsScroll'))
       .scroll(500, 'down');
     await tapAndTapAgainIfElementIsNotVisible('XpubButton', 'CopyTextToClipboard');
+    await goBack();
+
+    // sign an empty message (typing opens the keyboard, which hides the buttons), then verify the signature
+    await waitFor(element(by.id('SignVerify')))
+      .toBeVisible()
+      .whileElement(by.id('WalletDetailsScroll'))
+      .scroll(500, 'down');
+    await tapAndTapAgainIfElementIsNotVisible('SignVerify', 'Message');
+    await element(by.text('Sign')).tap();
+    await waitForText('Share...');
+    await element(by.text('Verify')).tap();
+    await waitForText('Verification successful!');
+    await dismissAlertByText('OK');
     await goBack();
     await goBack();
     await goBack();
