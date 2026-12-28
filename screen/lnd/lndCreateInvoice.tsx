@@ -38,6 +38,7 @@ import assert from 'assert';
 import { useScanQRCode } from '../../hooks/useScanQRCode';
 import { LNDStackParamsList } from '../../navigation/LNDStackParamsList';
 import { errorMessage } from '../../helpers/errorMessage';
+import { arkErrorMessage } from '../../helpers/arkErrorMessage';
 
 const LNDCreateInvoice = () => {
   const scanQRCode = useScanQRCode();
@@ -372,7 +373,7 @@ const LNDCreateInvoice = () => {
     } catch (Err) {
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
       setIsLoading(false);
-      presentAlert({ message: errorMessage(Err) });
+      presentAlert({ message: arkErrorMessage(Err) });
     }
   };
 

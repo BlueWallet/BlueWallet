@@ -27,6 +27,7 @@ import { BlueSpacing20 } from '../../components/BlueSpacing';
 import { BlueLoading } from '../../components/BlueLoading';
 import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
 import { errorMessage } from '../../helpers/errorMessage';
+import { arkErrorMessage } from '../../helpers/arkErrorMessage';
 import type { RouteQuote } from '@arkade-os/sdk';
 
 const _cacheFiatToSat: Record<string, string> = {};
@@ -241,7 +242,7 @@ const LnurlPay: React.FC = () => {
       setIsLoading(false);
       setPayButtonDisabled(false);
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
-      return presentAlert({ message: (err as Error).message });
+      return presentAlert({ message: arkErrorMessage(err) });
     }
   };
 

@@ -105,6 +105,33 @@ export class PaymentInProgressError extends Error {
   }
 }
 
+export type ArkErrorCode =
+  | 'already-paid'
+  | 'already-paying'
+  | 'amount-required'
+  | 'other-operator'
+  | 'below-min'
+  | 'above-max'
+  | 'send-recoverable'
+  | 'send-refunded'
+  | 'send-refunding'
+  | 'send-failed'
+  | 'receive-unavailable';
+
+/** A refusal or failure the user is told about; `arkErrorMessage` puts it into words. Nothing is in flight when one is thrown. */
+export class ArkWalletError extends Error {
+  constructor(
+    readonly code: ArkErrorCode,
+    readonly params?: Record<string, number>,
+  ) {
+    super(code);
+    this.name = 'ArkWalletError';
+  }
+}
+
+/** Why `canDeleteWallet` refuses; `count` is the number of failed payments still being refunded. */
+type DeletionRefusal = { reason: 'unverified' | 'swap-pending' | 'refund-pending'; count?: number };
+
 const staticWalletCache: Record<string, Wallet> = {};
 const staticSwapClientCache: Record<string, SwapClient> = {};
 const staticSwapRepositoryCache: Record<string, RealmAssetSwapRepository> = {};
@@ -978,10 +1005,8 @@ export class LightningArkWallet extends LightningCustodianWallet {
     if (!this._swapClient) throw new Error('Swap client not initialized');
     for (const swap of await this._swapClient.swaps()) {
       if (swap.lock?.hash !== paymentHash) continue;
-      if (SETTLED_OUTCOMES.has(swap.outcome)) throw new Error('This invoice is already paid.');
-      if (!REFUNDED_OUTCOMES.has(swap.outcome) && !FAILED_OUTCOMES.has(swap.outcome)) {
-        throw new Error(`This invoice already has a live swap (${swap.id}). Wait for its outcome instead of paying again.`);
-      }
+      if (SETTLED_OUTCOMES.has(swap.outcome)) throw new ArkWalletError('already-paid');
+      if (!REFUNDED_OUTCOMES.has(swap.outcome) && !FAILED_OUTCOMES.has(swap.outcome)) throw new ArkWalletError('already-paying');
     }
   }
 
@@ -1015,7 +1040,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
     if (invoice !== undefined) {
       const { payment_hash, num_satoshis } = this.decodeInvoice(invoice);
       // The swap library cannot add an amount to an invoice, and refuses one without.
-      if (!num_satoshis) throw new Error('This wallet can only pay invoices that include an amount.');
+      if (!num_satoshis) throw new ArkWalletError('amount-required');
       await this._assertInvoiceUnpaid(payment_hash);
       try {
         return await lightningRail(client).quote({ raw }, ctx);
@@ -1029,7 +1054,8 @@ export class LightningArkWallet extends LightningCustodianWallet {
     for (const rail of lnurlRails({ client: createLnurlClient(), arkade: ark, comment })) router.use(rail);
     const options = await router.options({ raw, amount: amountSat });
     if (!options.length) {
-      throw new Error(isValidArkAddress(raw) ? 'This Arkade address is on another operator' : 'No Arkade route for this destination');
+      if (isValidArkAddress(raw)) throw new ArkWalletError('other-operator');
+      throw new Error('No Arkade route for this destination');
     }
     return firstQuote(options);
   }
@@ -1039,8 +1065,8 @@ export class LightningArkWallet extends LightningCustodianWallet {
     if (!isSwapError(error, 'UnsupportedRoute')) return error;
     const limits = await this.getSendLimits().catch(() => null);
     const sats = Number(this.decodeInvoice(invoice).num_satoshis);
-    if (limits && sats < limits.min) return new Error(`Minimum you can send is ${limits.min} sat`);
-    if (limits && sats > limits.max) return new Error(`Maximum you can send is ${limits.max} sat`);
+    if (limits && sats < limits.min) return new ArkWalletError('below-min', { min: limits.min });
+    if (limits && sats > limits.max) return new ArkWalletError('above-max', { max: limits.max });
     return error;
   }
 
@@ -1053,7 +1079,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
     try {
       result = await handle.settled({ timeoutMs: SEND_SETTLE_WAIT_MS });
     } catch (e) {
-      if (e instanceof SwapPaymentFailedError) throw new Error(this._sendFailureMessage(e.outcome, e.swap.id));
+      if (e instanceof SwapPaymentFailedError) throw new ArkWalletError(this._sendFailureCode(e.outcome));
       if (handle.status === 'pending' || handle.status === 'sent') {
         throw new PaymentInProgressError(handle.settled().then(late => this._paidReceipt(late)));
       }
@@ -1079,21 +1105,18 @@ export class LightningArkWallet extends LightningCustodianWallet {
     };
   }
 
-  private _sendFailureMessage(outcome: Outcome, swapId: string): string {
+  private _sendFailureCode(outcome: Outcome): ArkErrorCode {
     switch (outcome) {
       case 'failed':
-        return 'Lightning payment failed. Your funds are safe — recover them from the transaction details if needed.';
+      case 'needs_recovery':
+        return 'send-recoverable';
       case 'refunded':
       case 'cancelled':
-        return 'Lightning payment was refunded.';
-      case 'lapsed':
-        return 'Lightning payment expired before it could be claimed.';
-      case 'needs_recovery':
-        return `Lightning payment needs recovery (${swapId}). Open the transaction details to recover.`;
+        return 'send-refunded';
       case 'refunding':
-        return 'Lightning payment is being refunded. Your funds are on their way back.';
+        return 'send-refunding';
       default:
-        return `Lightning payment did not settle (outcome: ${outcome}).`;
+        return 'send-failed';
     }
   }
 
@@ -1176,10 +1199,10 @@ export class LightningArkWallet extends LightningCustodianWallet {
   async addInvoice(amt: number, memo: string) {
     const payRequest = await (await this._getLnurlReceiver()).payRequest();
     const option = payRequest.paymentOptions?.find(o => o.type === 'lightning' && o.available !== false);
-    if (payRequest.paymentOptions && !option) throw new Error('Lightning receive is unavailable right now');
+    if (payRequest.paymentOptions && !option) throw new ArkWalletError('receive-unavailable');
 
     const answer = await createLnurlClient().requestInvoice(payRequest, { amountSat: amt, paymentOption: option?.id });
-    if (answer.kind !== 'bolt11') throw new Error('LNURL server did not return a Lightning invoice');
+    if (answer.kind !== 'bolt11') throw new ArkWalletError('receive-unavailable');
 
     const { payment_hash, expiry } = this.decodeInvoice(answer.pr);
     this._lnurlInvoices.push({
@@ -1335,21 +1358,20 @@ export class LightningArkWallet extends LightningCustodianWallet {
   // still delete anyway from the refusal alert.
   // ---------------------------------------------------------------------------
 
-  async canDeleteWallet(): Promise<{ safe: boolean; message?: string }> {
+  async canDeleteWallet(): Promise<{ safe: boolean } & Partial<DeletionRefusal>> {
     const refusal = await this._boltzDeletionRefusal();
-    if (refusal) return { safe: false, message: refusal };
+    if (refusal) return { safe: false, ...refusal };
     // An empty swap history needs no network, so init gets no vote on it.
     if (await this._swapHistoryIsEmpty()) return { safe: true };
     try {
       if (!this._swapClient || !this._swapRepository) await this.init();
     } catch (e) {
-      return { safe: false, message: `Cannot verify swap state while offline: ${errorMessage(e)}` };
+      console.log('[ARK] deletion check could not init:', errorMessage(e));
+      return { safe: false, reason: 'unverified' };
     }
-    if (!this._swapClient || !this._swapRepository || !this._wallet) {
-      return { safe: false, message: 'Cannot verify swap state while offline' };
-    }
+    if (!this._swapClient || !this._swapRepository || !this._wallet) return { safe: false, reason: 'unverified' };
     const [recordsRead] = await Promise.all([this.refreshSwapRecords(), this.refreshSwapStatuses()]);
-    if (!recordsRead) return { safe: false, message: 'Cannot verify swap state: the swap records could not be read' };
+    if (!recordsRead) return { safe: false, reason: 'unverified' };
 
     const unsafe: ArkSwapView[] = [];
     for (const view of this.getSwapViews()) {
@@ -1361,31 +1383,22 @@ export class LightningArkWallet extends LightningCustodianWallet {
     let indexer: LockupSpendIndexer;
     try {
       indexer = await this._wallet.getOutputIndexer();
-    } catch {
-      return {
-        safe: false,
-        message: `Cannot verify ${unsafe.length} pending Lightning swap(s) while offline. Let them settle first.`,
-      };
+    } catch (e) {
+      console.log('[ARK] deletion check has no indexer:', errorMessage(e));
+      return { safe: false, reason: 'unverified' };
     }
 
     for (const view of unsafe) {
       const swapPkScript = view.record.lockupPkScript;
       const paymentHash = view.record.lock?.hash;
-      if (!swapPkScript || !paymentHash) {
-        return {
-          safe: false,
-          message: `This wallet has a pending Lightning swap (${view.outcome}). Deleting now may make its funds unrecoverable. Let it settle first.`,
-        };
-      }
+      if (!swapPkScript || !paymentHash) return { safe: false, reason: 'swap-pending' };
       try {
         const fate = await readLockupFate(indexer, { swapPkScript: hexToUint8Array(swapPkScript), paymentHash });
         if (fate?.fate === 'returned' || fate?.fate === 'claimed') continue;
-        return {
-          safe: false,
-          message: `This wallet has a pending Lightning swap (${view.outcome}). Deleting now may make its funds unrecoverable. Let it settle first.`,
-        };
+        return { safe: false, reason: 'swap-pending' };
       } catch (e) {
-        return { safe: false, message: `Cannot verify pending Lightning swaps while offline: ${errorMessage(e)}` };
+        console.log('[ARK] deletion check could not read a lockup:', errorMessage(e));
+        return { safe: false, reason: 'unverified' };
       }
     }
     return { safe: true };
@@ -1396,7 +1409,7 @@ export class LightningArkWallet extends LightningCustodianWallet {
    * Boltz lockup can be rebuilt only from its row, and deleting the wallet
    * deletes the rows; only a send whose lockup still holds a coin has funds at stake.
    */
-  private async _boltzDeletionRefusal(): Promise<string | undefined> {
+  private async _boltzDeletionRefusal(): Promise<DeletionRefusal | undefined> {
     try {
       const realm = await getArkadeRealm(this.getNamespace());
       const rows = Array.from(realm.objects<BoltzSwapRow>(BoltzSwapSchema.name));
@@ -1406,9 +1419,10 @@ export class LightningArkWallet extends LightningCustodianWallet {
       if (!this._wallet) throw new Error('Arkade wallet not initialized');
       const funded = await fundedStrandedSendCount(realm, this._wallet);
       if (funded === 0) return undefined;
-      return `This wallet has ${funded} failed Lightning payment(s) whose funds are still being returned. Deleting it now would lose them. Open the app again later so the refund can complete.`;
-    } catch {
-      return 'Cannot verify failed Lightning payments right now. Connect to the internet and try again.';
+      return { reason: 'refund-pending', count: funded };
+    } catch (e) {
+      console.log('[ARK] deletion check could not read Boltz lockups:', errorMessage(e));
+      return { reason: 'unverified' };
     }
   }
 

@@ -5,7 +5,7 @@ import bolt11 from 'bolt11';
 import { ThemeProvider } from '@react-navigation/native';
 import ScanLNDInvoice from '../../screen/lnd/ScanLNDInvoice';
 import { BlueDefaultTheme } from '../../components/themes';
-import { LightningArkWallet, PaymentInProgressError } from '../../class/wallets/lightning-ark-wallet';
+import { ArkWalletError, LightningArkWallet, PaymentInProgressError } from '../../class/wallets/lightning-ark-wallet';
 import loc from '../../loc';
 
 const wallet = new LightningArkWallet();
@@ -185,9 +185,8 @@ describe('ScanLNDInvoice Arkade quote', () => {
   });
 
   it('reports a lapsed swap by its own message, not as an expired quote', async () => {
-    const lapsed = 'Lightning payment expired before it could be claimed.';
-    await confirmFailing(new Error(lapsed));
-    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: lapsed }));
+    await confirmFailing(new ArkWalletError('send-failed'));
+    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: loc.lndViewInvoice.payment_failed }));
     expect(mockAlert).not.toHaveBeenCalledWith({ message: loc.lnd.quoteExpired });
   });
 

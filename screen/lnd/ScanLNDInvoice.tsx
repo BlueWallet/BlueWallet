@@ -29,6 +29,7 @@ import { useKeyboard } from '../../hooks/useKeyboard';
 import { BlueLoading } from '../../components/BlueLoading';
 import { LightningArkWallet, PaymentInProgressError } from '../../class/wallets/lightning-ark-wallet';
 import { errorMessage } from '../../helpers/errorMessage';
+import { arkErrorMessage } from '../../helpers/arkErrorMessage';
 import { navigationRef } from '../../NavigationService';
 import type { RouteQuote } from '@arkade-os/sdk';
 import dayjs from 'dayjs';
@@ -258,7 +259,7 @@ const ScanLNDInvoice = () => {
       } catch (Err) {
         console.log(errorMessage(Err));
         triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
-        presentAlert({ message: errorMessage(Err) });
+        presentAlert({ message: arkErrorMessage(Err) });
       } finally {
         setIsLoading(false);
       }
@@ -311,7 +312,7 @@ const ScanLNDInvoice = () => {
       }
       setIsLoading(false);
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
-      return presentAlert({ message: errorMessage(Err) });
+      return presentAlert({ message: arkErrorMessage(Err) });
     }
 
     navigate('Success', {

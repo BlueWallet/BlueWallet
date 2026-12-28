@@ -215,10 +215,16 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
         const preflight = await (wallet as LightningArkWallet).canDeleteWallet();
         if (!preflight.safe) {
           triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+          const message =
+            preflight.reason === 'refund-pending'
+              ? loc.formatString(loc.wallets.details_delete_refund_pending, { count: preflight.count ?? 0 })
+              : preflight.reason === 'swap-pending'
+                ? loc.wallets.details_delete_swap_pending
+                : loc.wallets.details_delete_unverified;
           const deleteAnyway = await new Promise<boolean>(resolve =>
             presentAlert({
               title: loc.errors.error,
-              message: preflight.message ?? loc.wallets.details_delete_wallet_error_message,
+              message,
               buttons: [
                 { text: loc._.cancel, style: 'cancel', onPress: () => resolve(false) },
                 { text: loc.wallets.details_delete_anyway, style: 'destructive', onPress: () => resolve(true) },

@@ -423,14 +423,14 @@ describe('LightningArkWallet — quoting a BOLT11', () => {
       },
       markets: async () => [lightningMarket(5000n, 50000n)],
     };
-    await assert.rejects(w.quoteSend(INVOICE), /Minimum you can send is 5000 sat/);
+    await assert.rejects(w.quoteSend(INVOICE), { code: 'below-min', params: { min: 5000 } });
   });
 
   it('refuses to quote an invoice a live swap is already paying', async () => {
     const quote = jest.fn();
     (w as any)._swapClient = { swaps: async () => [{ id: 'rfq:q', outcome: 'funded', lock: { hash: 'cd'.repeat(32) } }], quote };
     for (const target of [INVOICE, `lightning:${INVOICE}`]) {
-      await assert.rejects(w.quoteSend(target), /already has a live swap \(rfq:q\)/);
+      await assert.rejects(w.quoteSend(target), { code: 'already-paying' });
     }
     assert.strictEqual(quote.mock.calls.length, 0);
   });
@@ -446,7 +446,7 @@ describe('LightningArkWallet — quoting a BOLT11', () => {
       }),
       '11'.repeat(32),
     ).paymentRequest!;
-    await assert.rejects(w.quoteSend(amountless, { amountSat: 1000 }), /only pay invoices that include an amount/);
+    await assert.rejects(w.quoteSend(amountless, { amountSat: 1000 }), { code: 'amount-required' });
     assert.strictEqual(quote.mock.calls.length, 0);
   });
 
@@ -471,7 +471,7 @@ describe('LightningArkWallet — quoting a BOLT11', () => {
   it('refuses to quote an invoice a swap already paid', async () => {
     const quote = jest.fn();
     (w as any)._swapClient = { swaps: async () => [{ id: 'rfq:q', outcome: 'paid', lock: { hash: 'cd'.repeat(32) } }], quote };
-    await assert.rejects(w.quoteSend(INVOICE), /already paid/);
+    await assert.rejects(w.quoteSend(INVOICE), { code: 'already-paid' });
     assert.strictEqual(quote.mock.calls.length, 0);
   });
 
@@ -533,7 +533,7 @@ describe('LightningArkWallet — sending a quote', () => {
           throw refunded;
         }),
       ),
-      /Lightning payment was refunded/,
+      { code: 'send-refunded' },
     );
     assert.strictEqual((w.last_paid_invoice_result as any)?.payment_preimage, undefined);
   });
@@ -558,7 +558,7 @@ describe('LightningArkWallet — sending a quote', () => {
   it('refuses to send a held quote whose invoice was paid after quoting', async () => {
     (w as any)._swapClient = { swaps: async () => [{ id: 'rfq:other', outcome: 'paid', lock: { hash: 'cd'.repeat(32) } }] };
     const send = jest.fn();
-    await assert.rejects(w.sendQuote({ ...settling(paid), meta: { paymentHash: 'cd'.repeat(32) }, send }), /already paid/);
+    await assert.rejects(w.sendQuote({ ...settling(paid), meta: { paymentHash: 'cd'.repeat(32) }, send }), { code: 'already-paid' });
     assert.strictEqual(send.mock.calls.length, 0);
   });
 });
@@ -631,7 +631,7 @@ describe('LightningArkWallet — deletion guard', () => {
     lockupHolds(1);
     const verdict = await w.canDeleteWallet();
     assert.strictEqual(verdict.safe, false);
-    assert.match(verdict.message ?? '', /1 failed Lightning payment/);
+    assert.deepStrictEqual([verdict.reason, verdict.count], ['refund-pending', 1]);
   });
 
   it('allows deletion once a Boltz send lockup is empty, whatever its last status', async () => {
@@ -652,7 +652,7 @@ describe('LightningArkWallet — deletion guard', () => {
     lockupHolds(1).mockRejectedValue(new Error('Spendable VTXO read requires an online contract sync'));
     const verdict = await w.canDeleteWallet();
     assert.strictEqual(verdict.safe, false);
-    assert.match(verdict.message ?? '', /Cannot verify failed Lightning payments/);
+    assert.strictEqual(verdict.reason, 'unverified');
   });
 
   it('allows deleting a wallet with no swap history without the network', async () => {
@@ -677,7 +677,7 @@ describe('LightningArkWallet — deletion guard', () => {
 
     const verdict = await w.canDeleteWallet();
     assert.strictEqual(verdict.safe, false, 'failed is terminal but the lockup still holds value');
-    assert.ok(verdict.message);
+    assert.strictEqual(verdict.reason, 'swap-pending');
   });
 
   it('a cancelled send never funded its lockup, so it allows deletion without a chain read', async () => {
@@ -712,7 +712,7 @@ describe('LightningArkWallet — deletion guard', () => {
 
     const verdict = await w.canDeleteWallet();
     assert.strictEqual(verdict.safe, false);
-    assert.match(verdict.message ?? '', /offline/);
+    assert.strictEqual(verdict.reason, 'unverified');
   });
 });
 
