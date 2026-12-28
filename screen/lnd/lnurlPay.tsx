@@ -29,6 +29,7 @@ import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamL
 import { errorMessage } from '../../helpers/errorMessage';
 import { arkErrorMessage } from '../../helpers/arkErrorMessage';
 import type { RouteQuote } from '@arkade-os/sdk';
+import dayjs from 'dayjs';
 
 const _cacheFiatToSat: Record<string, string> = {};
 
@@ -324,6 +325,11 @@ const LnurlPay: React.FC = () => {
                 <BlueText style={styles.alignSelfCenter}>
                   {loc.formatString(loc.lnd.quoteTotal, { total: `${held.quote.total} ${BitcoinUnit.SATS}` })}
                 </BlueText>
+                {typeof held.quote.meta?.expiresAt === 'number' && (
+                  <BlueText style={styles.alignSelfCenter}>
+                    {loc.formatString(loc.lnd.quoteExpires, { time: dayjs(held.quote.meta.expiresAt * 1000).format('LLL') })}
+                  </BlueText>
+                )}
                 <BlueSpacing20 />
               </>
             )}
