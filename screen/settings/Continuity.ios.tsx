@@ -12,7 +12,7 @@ const Continuity = () => {
     <>
       <SettingsListItem
         title={continuityLabel}
-        subtitle={loc.settings.general_continuity_e}
+        subtitle={loc.settings.general_handoff_description}
         switch={{ value: isHandOffUseEnabled, onValueChange: setIsHandOffUseEnabledAsyncStorage }}
       />
       <SettingsListItem
