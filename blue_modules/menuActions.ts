@@ -47,6 +47,7 @@ export type MenuAction =
   | 'openFile'
   | 'manageWallets'
   | 'backToWallets'
+  | 'toggleSidebar'
   | 'keyboardShortcuts';
 export type MenuActionHandlers = Partial<Record<ScreenMenuAction, () => void>>;
 export type MenuActionState = { disabled?: boolean; checked?: boolean };
@@ -137,6 +138,7 @@ export const menuShortcuts: readonly {
   key: string;
   scope:
     | 'anywhere'
+    | 'sidebar'
     | 'walletOverview'
     | 'sendCapableTransaction'
     | 'receiveCapableTransaction'
@@ -176,6 +178,7 @@ export const menuShortcuts: readonly {
   { action: 'toggleBlockDetails', key: 'Alt+B', scope: 'confirmedOnchainTransaction', platform: 'ios' },
   { action: 'toggleAdvancedDetails', key: 'Alt+A', scope: 'transaction', platform: 'ios' },
   { action: 'backToWallets', key: 'Shift+W', scope: 'walletDetails' },
+  { action: 'toggleSidebar', key: 'Alt+S', scope: 'sidebar', platform: 'ios' },
   { action: 'isItMyAddress', key: 'Shift+I', scope: 'anywhere' },
   { action: 'broadcastTransaction', key: 'Shift+B', scope: 'anywhere' },
   { action: 'generateWord', key: 'Shift+G', scope: 'anywhere' },

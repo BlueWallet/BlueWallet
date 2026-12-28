@@ -1,7 +1,9 @@
 import React from 'react';
 import { act, render } from '@testing-library/react-native';
 import { View } from 'react-native';
+import { DrawerStatusContext } from '@react-navigation/drawer';
 import { FButton, FContainer } from '../../components/FloatButtons';
+jest.mock('react-native-drawer-layout', () => ({ Drawer: () => null }));
 
 jest.mock('../../components/themes', () => {
   const actual = jest.requireActual('../../components/themes');
@@ -62,6 +64,17 @@ describe('FContainer', () => {
 
     expect(buttonWidths(result)).toEqual([219, 219]);
     expect(expectedWidth(600, 2)).toBe(219);
+  });
+
+  it('updates button orientation when the drawer opens or closes', () => {
+    const result = render(<DrawerStatusContext.Provider value="open">{buttons(3)}</DrawerStatusContext.Provider>);
+    measureParent(result, 350);
+    act(() => jest.advanceTimersByTime(200));
+    expect(result.UNSAFE_getAllByType(FButton).map(button => button.props.isVertical)).toEqual([true, true, true]);
+
+    result.rerender(<DrawerStatusContext.Provider value="closed">{buttons(3)}</DrawerStatusContext.Provider>);
+    act(() => jest.advanceTimersByTime(200));
+    expect(result.UNSAFE_getAllByType(FButton).map(button => button.props.isVertical)).toEqual([false, false, false]);
   });
 
   it('ignores a layout pass scheduled for a previous width', () => {

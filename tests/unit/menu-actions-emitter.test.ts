@@ -1,5 +1,9 @@
 import { act, renderHook } from '@testing-library/react-native';
-import useMenuActions, { setNativeMenuWalletsInitialized, setNativeOpenFileHandler } from '../../hooks/useMenuActions.native';
+import useMenuActions, {
+  setNativeMenuWalletsInitialized,
+  setNativeOpenFileHandler,
+  setNativeSidebarMenu,
+} from '../../hooks/useMenuActions.native';
 import MenuActionsEmitter from '../../blue_modules/NativeMenuActionsEmitter';
 import { navigationRef, navigateToWalletsList } from '../../NavigationService';
 import type { MenuActionHandlers } from '../../blue_modules/menuActions';
@@ -364,6 +368,36 @@ it('opens files and recent wallets or transactions through current app navigatio
   );
   hook.unmount();
   setNativeOpenFileHandler(undefined);
+});
+
+it('offers a state-aware sidebar command only while the drawer is active', () => {
+  const hook = renderHook(useMenuActions);
+  const toggle = jest.fn();
+  act(() => setNativeSidebarMenu({ isOpen: true, toggle }));
+  expect(jest.mocked(MenuActionsEmitter!.setAvailableActions).mock.lastCall![0]).toContain('toggleSidebar');
+  expect(JSON.parse(jest.mocked(MenuActionsEmitter!.setMenuTitles).mock.lastCall![0]).toggleSidebar).toBe('Hide Sidebar');
+  emit('toggleSidebar');
+  expect(toggle).toHaveBeenCalledTimes(1);
+
+  act(() => setNativeSidebarMenu({ isOpen: false, toggle }));
+  expect(JSON.parse(jest.mocked(MenuActionsEmitter!.setMenuTitles).mock.lastCall![0]).toggleSidebar).toBe('Show Sidebar');
+  jest.mocked(navigationRef.getRootState).mockReturnValue({
+    stale: false,
+    type: 'stack',
+    key: 'root',
+    index: 1,
+    routeNames: ['DrawerRoot', 'KeyboardShortcuts'],
+    routes: [
+      { name: 'DrawerRoot', key: 'drawer' },
+      { name: 'KeyboardShortcuts', key: 'shortcuts' },
+    ],
+  });
+  notifyNavigation('state');
+  expect(jest.mocked(MenuActionsEmitter!.setAvailableActions).mock.lastCall![0]).not.toContain('toggleSidebar');
+  emit('toggleSidebar');
+  expect(toggle).toHaveBeenCalledTimes(1);
+  act(() => setNativeSidebarMenu(undefined));
+  hook.unmount();
 });
 
 it('ignores a stale recent action whose wallet was deleted', () => {

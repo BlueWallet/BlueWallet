@@ -2,6 +2,8 @@ import assert from 'assert';
 
 import { convertToBuffer, EActionType, entropyToHex, eReducer, getEntropy } from '../../screen/wallets/ProvideEntropy';
 
+jest.mock('react-native-drawer-layout', () => ({ Drawer: () => null }));
+
 describe('Entropy reducer and format', () => {
   it('handles push and pop correctly', () => {
     let state = eReducer(undefined, { type: EActionType.noop });

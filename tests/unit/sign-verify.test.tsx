@@ -9,6 +9,8 @@ import { BlueDefaultTheme } from '../../components/themes';
 import { LegacyWallet } from '../../class/wallets/legacy-wallet';
 import loc from '../../loc';
 
+jest.mock('react-native-drawer-layout', () => ({ Drawer: () => null }));
+
 // private key 1, never holds funds
 const mockWallet = new LegacyWallet();
 mockWallet.setSecret('KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn');

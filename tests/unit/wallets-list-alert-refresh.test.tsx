@@ -6,6 +6,10 @@ import presentAlert from '../../components/Alert';
 
 const refreshWallets = jest.fn();
 const wallets: any[] = [];
+let mockDrawerStatus = 'closed';
+let mockWindowWidth = 390;
+let mockWindowHeight = 844;
+jest.mock('@react-navigation/drawer', () => ({ useDrawerStatus: () => mockDrawerStatus }));
 jest.mock('../../blue_modules/hapticFeedback', () => ({
   ...jest.requireActual('../../blue_modules/hapticFeedback'),
   __esModule: true,
@@ -26,7 +30,7 @@ jest.mock('../../components/themes', () => ({ useTheme: () => ({ colors: {} }) }
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
-  default: () => ({ width: 390, height: 844, fontScale: 1, scale: 3 }),
+  default: () => ({ width: mockWindowWidth, height: mockWindowHeight, fontScale: 1, scale: 3 }),
 }));
 jest.mock('../../blue_modules/environment', () => ({ isDesktop: false, isIOS26OrHigher: true }));
 jest.mock('../../components/SafeAreaSectionList', () => {
@@ -51,9 +55,28 @@ jest.mock('../../components/TotalWalletsBalance', () => 'TotalWalletsBalance');
 describe('WalletsList refresh completion', () => {
   beforeEach(() => {
     jest.useFakeTimers();
+    mockDrawerStatus = 'closed';
+    mockWindowWidth = 390;
+    mockWindowHeight = 844;
     wallets.length = 0;
     refreshWallets.mockReset().mockResolvedValue(undefined);
     jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  });
+
+  it('updates the wallet carousel when the drawer status changes', async () => {
+    mockWindowWidth = 1024;
+    mockWindowHeight = 768;
+    const screen = render(<WalletsList />);
+    await act(async () => {});
+    expect(screen.queryByTestId('WalletsList')).not.toBeNull();
+
+    mockDrawerStatus = 'open';
+    screen.rerender(<WalletsList />);
+    expect(screen.queryByTestId('WalletsList')).toBeNull();
+
+    mockDrawerStatus = 'closed';
+    screen.rerender(<WalletsList />);
+    expect(screen.queryByTestId('WalletsList')).not.toBeNull();
   });
 
   it('does not clear refreshing when a carousel snap finishes under an alert', async () => {
