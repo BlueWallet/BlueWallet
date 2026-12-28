@@ -16,7 +16,11 @@ import android.view.KeyboardShortcutGroup
 import android.view.KeyboardShortcutInfo
 import android.view.Menu
 import android.view.MenuItem
-import android.view.Window
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.PopupMenu
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.MenuItemCompat
 import com.facebook.react.ReactActivity
@@ -51,6 +55,27 @@ class MainActivity : ReactActivity() {
 
     override fun onHandoffActivityDataRequested(request: HandoffActivityDataRequestInfo): HandoffActivityData? {
         return continuityData
+    }
+
+    private var walletMenuPopup: PopupMenu? = null
+
+    private fun openWalletMenu() {
+        if (walletMenuPopup != null) return
+        val root = window.decorView as? ViewGroup ?: return
+        val anchor = View(this)
+        root.addView(anchor, FrameLayout.LayoutParams(1, 1, Gravity.TOP or Gravity.END))
+        val popup = PopupMenu(this, anchor, Gravity.END)
+        if (!onPrepareOptionsMenu(popup.menu)) {
+            root.removeView(anchor)
+            return
+        }
+        popup.setOnMenuItemClickListener { onOptionsItemSelected(it) }
+        popup.setOnDismissListener {
+            walletMenuPopup = null
+            root.removeView(anchor)
+        }
+        walletMenuPopup = popup
+        popup.show()
     }
 
     private fun menuModule(): MenuActionsModule? =
@@ -151,8 +176,8 @@ class MainActivity : ReactActivity() {
         val available = module?.availableActions().orEmpty()
         if (available.isNotEmpty() && event.keyCode == KeyEvent.KEYCODE_M && event.hasModifiers(KeyEvent.META_CTRL_ON)) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                // The app uses NoActionBar; open the native options panel directly.
-                window.openPanel(Window.FEATURE_OPTIONS_PANEL, null)
+                // The app uses NoActionBar, so anchor the native menu explicitly.
+                openWalletMenu()
             }
             return true
         }
