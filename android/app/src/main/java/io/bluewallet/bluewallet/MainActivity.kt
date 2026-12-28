@@ -6,7 +6,6 @@ import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.Build
 import android.os.PersistableBundle
-import android.net.Uri
 import android.app.HandoffActivityData
 import android.app.HandoffActivityDataRequestInfo
 import android.os.Handler
@@ -34,11 +33,10 @@ class MainActivity : ReactActivity() {
 
     private var continuityId: String? = null
     private var continuityData: HandoffActivityData? = null
-    private val continuityExtra = "io.bluewallet.bluewallet.CONTINUITY_URL"
 
     fun setContinuityActivity(id: String, url: String) {
         if (Build.VERSION.SDK_INT < 37) return
-        val extras = PersistableBundle().apply { putString(continuityExtra, url) }
+        val extras = PersistableBundle().apply { putString(ContinuityIntent.EXTRA_URL, url) }
         continuityData = HandoffActivityData.Builder(componentName).setExtras(extras).build()
         continuityId = id
         setHandoffEnabled(true, null)
@@ -54,18 +52,6 @@ class MainActivity : ReactActivity() {
     override fun onHandoffActivityDataRequested(request: HandoffActivityDataRequestInfo): HandoffActivityData? {
         return continuityData
     }
-
-    private fun prepareContinuityIntent(intent: Intent) {
-        val url = intent.getStringExtra(continuityExtra) ?: return
-        intent.removeExtra(continuityExtra)
-        val uri = Uri.parse(url)
-        if (uri.scheme == "bluewallet-handoff" && uri.host == "handoff" &&
-            uri.path in listOf("/receive", "/transaction")) {
-            intent.action = Intent.ACTION_VIEW
-            intent.data = uri
-        }
-    }
-
 
     private fun menuModule(): MenuActionsModule? =
         (application as MainApplication).reactHost.currentReactContext
@@ -221,7 +207,7 @@ class MainActivity : ReactActivity() {
             intent.removeExtra("google.message_id")
             intent.removeExtra("pushNotification")
         }
-        prepareContinuityIntent(intent)
+        ContinuityIntent.prepare(intent, if (Build.VERSION.SDK_INT >= 35) initialCaller?.uid else null)
         super.onCreate(null)
         if (resources.getBoolean(R.bool.portrait_only)) {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -229,7 +215,7 @@ class MainActivity : ReactActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
-        prepareContinuityIntent(intent)
+        ContinuityIntent.prepare(intent, if (Build.VERSION.SDK_INT >= 35) currentCaller?.uid else null)
         super.onNewIntent(intent)
         // a tap that restarts a killed process comes before React is up, keep it as the launching notification
         if (!AppLifecycleFacadeHolder.get().isReactInitialized && NotificationIntentAdapter.canHandleIntent(intent)) {

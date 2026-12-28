@@ -97,3 +97,16 @@ describe('Android Continuity links', () => {
     expect(remove).toHaveBeenCalled();
   });
 });
+
+describe('reserved Continuity routes', () => {
+  const { filterContinuityURL } = require('../../navigation/linking');
+  it.each([
+    'bluewallet://handoff/receive?address=attacker',
+    'bluewallet:///handoff/xpub?xpub=attacker',
+    'https://bluewallet.io/handoff/transaction?hash=attacker',
+    'bluewallet://%68andoff%2Freceive?address=attacker',
+    'https://bluewallet.io/HANDOFF%2Freceive?address=attacker',
+  ])('rejects external link %s', async url => {
+    await expect(filterContinuityURL(url)).resolves.toBeNull();
+  });
+});

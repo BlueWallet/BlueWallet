@@ -69,7 +69,23 @@ export const getShortcutWalletDestination = (selectionMode: ShortcutWalletSelect
 // Incoming Android activities arrive as internal URLs. Check the preference on the
 // asynchronous navigation path instead of reading SharedPreferences on the UI thread.
 export const filterContinuityURL = async (url: string | null): Promise<string | null> => {
-  if (!url || !url.startsWith('bluewallet-handoff://')) return url;
+  if (!url) return null;
+  if (!url.startsWith('bluewallet-handoff://')) {
+    // These paths are registered for internal activities, not public deep links.
+    // Decode before checking so encoded path separators cannot bypass the guard.
+    const path = url.split(/[?#]/, 1)[0];
+    try {
+      if (
+        decodeURIComponent(path)
+          .split('/')
+          .some(segment => segment.toLowerCase() === 'handoff')
+      )
+        return null;
+    } catch {
+      return null;
+    }
+    return url;
+  }
   try {
     return (await canOpenContinuityURL()) ? url : null;
   } catch {
