@@ -752,7 +752,11 @@ const ReceiveDetails = () => {
         ) : null}
         {showReceiveSkeleton && renderReceiveSkeleton()}
         {showAddress && address !== undefined && (
-          <HandOffComponent title={loc.send.details_address} type={HandOffActivityType.ReceiveOnchain} userInfo={{ address }} />
+          <HandOffComponent
+            title={loc.send.details_address}
+            type={HandOffActivityType.ReceiveOnchain}
+            userInfo={{ address, walletID, ...(isCustom ? { customAmount, customLabel, customUnit, bip21encoded } : {}) }}
+          />
         )}
         {showConfirmedBalance && renderConfirmedBalance()}
         {showPendingBalance && renderPendingBalance()}

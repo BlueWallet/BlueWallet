@@ -208,4 +208,29 @@ class SettingsModule(reactContext: ReactApplicationContext) : NativeSettingsModu
             promise.reject("ERROR", e.message)
         }
     }
+    @ReactMethod
+    override fun setContinuityEnabled(enabled: Boolean, promise: Promise) {
+        sharedPref.edit().putBoolean("continuityEnabled", enabled).apply()
+        promise.resolve(enabled)
+    }
+
+    @ReactMethod
+    override fun getContinuityEnabled(promise: Promise) {
+        promise.resolve(sharedPref.getBoolean("continuityEnabled", false))
+    }
+
+    @ReactMethod
+    override fun setContinuityActivity(id: String, url: String) {
+        reactApplicationContext.runOnUiQueueThread {
+            (reactApplicationContext.currentActivity as? MainActivity)?.setContinuityActivity(id, url)
+        }
+    }
+
+    @ReactMethod
+    override fun clearContinuityActivity(id: String) {
+        reactApplicationContext.runOnUiQueueThread {
+            (reactApplicationContext.currentActivity as? MainActivity)?.clearContinuityActivity(id)
+        }
+    }
+
 }

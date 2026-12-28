@@ -1,4 +1,7 @@
 import { LinkingOptions } from '@react-navigation/native';
+import { Linking } from 'react-native';
+import { canOpenContinuityURL } from './continuityPreference';
+import { getInitialHandoffURL, subscribeToHandoff } from './handoffLinking';
 import { Chain } from '../models/bitcoinUnits';
 import { RootParamList } from './RootParamList';
 
@@ -63,8 +66,37 @@ export const getShortcutWalletDestination = (selectionMode: ShortcutWalletSelect
       };
 };
 
+// Incoming Android activities arrive as internal URLs. Check the preference on the
+// asynchronous navigation path instead of reading SharedPreferences on the UI thread.
+export const filterContinuityURL = async (url: string | null): Promise<string | null> => {
+  if (!url || !url.startsWith('bluewallet-handoff://')) return url;
+  try {
+    return (await canOpenContinuityURL()) ? url : null;
+  } catch {
+    return null;
+  }
+};
+
 export const linking: LinkingOptions<RootParamList> = {
-  prefixes: ['bluewallet://', 'https://bluewallet.io'],
+  prefixes: ['bluewallet://', 'https://bluewallet.io', 'bluewallet-handoff://'],
+  async getInitialURL() {
+    const url = await Linking.getInitialURL();
+    return url ? await filterContinuityURL(url) : await getInitialHandoffURL();
+  },
+  subscribe(listener) {
+    let subscribed = true;
+    const urlSubscription = Linking.addEventListener('url', ({ url }) => {
+      filterContinuityURL(url).then(filtered => {
+        if (subscribed && filtered) listener(filtered);
+      });
+    });
+    const unsubscribeHandoff = subscribeToHandoff(listener);
+    return () => {
+      subscribed = false;
+      urlSubscription.remove();
+      unsubscribeHandoff();
+    };
+  },
   config: {
     initialRouteName: 'DrawerRoot',
     screens: {
@@ -77,6 +109,9 @@ export const linking: LinkingOptions<RootParamList> = {
             initialRouteName: 'WalletsList',
             screens: {
               ManageWallets: 'manage-wallets',
+              ReceiveDetails: { path: 'handoff/receive', parse: { isCustom: (value: string) => value === 'true' } },
+              WalletXpub: 'handoff/xpub',
+              TransactionStatus: 'handoff/transaction',
             },
           } as never,
         },

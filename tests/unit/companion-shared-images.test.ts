@@ -17,6 +17,7 @@ const mockStorage = {
   isStorageEncrypted: async () => false,
 };
 
+jest.mock('../../navigation/handoffLinking', () => ({ getInitialHandoffURL: jest.fn(), subscribeToHandoff: () => () => {} }));
 jest.mock('../../hooks/context/useStorage', () => ({
   useStorage: () => mockStorage,
 }));

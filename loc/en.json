@@ -295,6 +295,7 @@
     "general": "General",
     "integration": "Integration",
     "general_continuity": "Continuity",
+    "general_continuity_android_e": "Continue a receive request or transaction on another supported Android device using Continue On.",
     "general_continuity_e": "When enabled, you will be able to view selected wallets, and transactions, using your other Apple iCloud connected devices.",
     "header": "Settings",
     "language": "Language",

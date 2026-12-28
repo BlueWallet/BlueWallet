@@ -371,9 +371,8 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             "userInfo": userActivity.userInfo ?? [:]
         ]
 
-        userDefaultsGroup?.setValue(userActivityData, forKey: "onUserActivityOpen")
-
-        if ["io.bluewallet.bluewallet.receiveonchain", "io.bluewallet.bluewallet.xpub", "io.bluewallet.bluewallet.blockexplorer"].contains(activityType) {
+        if ["io.bluewallet.bluewallet.receiveonchain", "io.bluewallet.bluewallet.xpub", "io.bluewallet.bluewallet.blockexplorer", "io.bluewallet.bluewallet.transaction"].contains(activityType) {
+            userDefaultsGroup?.setValue(userActivityData, forKey: "onUserActivityOpen")
           EventEmitter.shared()?.sendUserActivity(userActivityData)
             return true
         }

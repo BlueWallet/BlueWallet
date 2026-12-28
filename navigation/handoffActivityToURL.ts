@@ -1,0 +1,34 @@
+import { HandOffActivityType } from '../components/types';
+
+export function handoffActivityToURL(value: unknown): string | null {
+  if (!value || typeof value !== 'object') return null;
+  const activity = value as { activityType?: string; userInfo?: Record<string, unknown> };
+  const info = activity.userInfo;
+  if (!info || typeof info !== 'object') return null;
+  const fields: Record<string, string> = {};
+  let path: string;
+  if (activity.activityType === HandOffActivityType.ReceiveOnchain && typeof info.address === 'string' && info.address) {
+    path = 'receive';
+    for (const key of ['address', 'walletID', 'customAmount', 'customLabel', 'customUnit', 'bip21encoded']) {
+      if (typeof info[key] === 'string' && info[key]) fields[key] = info[key] as string;
+    }
+    if (fields.bip21encoded) fields.isCustom = 'true';
+  } else if (activity.activityType === HandOffActivityType.Xpub && typeof info.xpub === 'string' && info.xpub) {
+    path = 'xpub';
+    fields.xpub = info.xpub;
+  } else if (
+    activity.activityType === HandOffActivityType.Transaction &&
+    typeof info.hash === 'string' &&
+    /^[a-fA-F0-9]{64}$/.test(info.hash) &&
+    typeof info.walletID === 'string' &&
+    info.walletID
+  ) {
+    path = 'transaction';
+    fields.hash = info.hash;
+    fields.walletID = info.walletID;
+  } else return null;
+  const query = Object.entries(fields)
+    .map(([key, val]) => `${encodeURIComponent(key)}=${encodeURIComponent(val)}`)
+    .join('&');
+  return `bluewallet-handoff://handoff/${path}?${query}`;
+}

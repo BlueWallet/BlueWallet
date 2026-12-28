@@ -338,6 +338,8 @@
 	<array>
 		<string>io.bluewallet.bluewallet.receiveonchain</string>
 		<string>io.bluewallet.bluewallet.xpub</string>
+		<string>io.bluewallet.bluewallet.blockexplorer</string>
+		<string>io.bluewallet.bluewallet.transaction</string>
 	</array>
 	<key>RCTNewArchEnabled</key>
 	<true/>

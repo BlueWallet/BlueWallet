@@ -25,6 +25,8 @@ import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/h
 import { uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
 import AddressLabelBadge from '../../components/AddressLabelBadge';
 import BlueText from '../../components/BlueText';
+import HandOffComponent from '../../components/HandOffComponent';
+import { HandOffActivityType } from '../../components/types';
 import { HDSegwitBech32Transaction } from '../../class/hd-segwit-bech32-transaction';
 import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-wallet';
 import { Transaction, TWallet } from '../../class/wallets/types';
@@ -1162,6 +1164,7 @@ const TransactionStatus: React.FC = () => {
 
   return (
     <SafeAreaScrollView contentContainerStyle={styles.scrollContent}>
+      <HandOffComponent title={loc.transactions.details_title} type={HandOffActivityType.Transaction} userInfo={{ hash, walletID }} />
       {/* Value Section */}
       <View style={styles.valueCard}>
         <View style={styles.valueContent}>

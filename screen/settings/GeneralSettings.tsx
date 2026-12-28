@@ -7,6 +7,7 @@ import { useStorage } from '../../hooks/context/useStorage';
 import { useSettings } from '../../hooks/context/useSettings';
 import { isDesktop } from '../../blue_modules/environment';
 import { SettingsSection, SettingsListItem, SettingsScrollView } from '../../components/SettingsSection';
+import Continuity from './Continuity';
 
 enum SettingsPrivacySection {
   None,
@@ -31,8 +32,6 @@ const GeneralSettings: React.FC = () => {
     setIsClipboardGetContentEnabledStorage,
     isTotalBalanceEnabled,
     setIsTotalBalanceEnabledStorage,
-    isHandOffUseEnabled,
-    setIsHandOffUseEnabledAsyncStorage,
   } = useSettings();
   const [isLoading, setIsLoading] = useState<number>(SettingsPrivacySection.All);
   const [storageIsEncrypted, setStorageIsEncrypted] = useState<boolean>(true);
@@ -101,29 +100,12 @@ const GeneralSettings: React.FC = () => {
     openSettings();
   }, []);
 
-  const onHandOffUseEnabledChange = useCallback(
-    async (value: boolean) => {
-      await setIsHandOffUseEnabledAsyncStorage(value);
-    },
-    [setIsHandOffUseEnabledAsyncStorage],
-  );
-
   const encryptedDisabledNote = storageIsEncrypted ? `\n${loc.settings.encrypted_feature_disabled}` : '';
 
   return (
     <SettingsScrollView testID="GeneralSettingsScreen">
       <SettingsSection title={loc.settings.integration}>
-        {Platform.OS === 'ios' && (
-          <SettingsListItem
-            title={loc.settings.general_continuity}
-            subtitle={loc.settings.general_continuity_e}
-            switch={{
-              value: isHandOffUseEnabled,
-              onValueChange: onHandOffUseEnabledChange,
-            }}
-            bottomDivider={false}
-          />
-        )}
+        <Continuity />
       </SettingsSection>
 
       <SettingsSection title={loc.settings.privacy}>
