@@ -57,11 +57,14 @@ const LNDViewInvoice = () => {
   const swap: ArkSwapView | undefined = swapId && arkWallet ? arkWallet.getSwapById(swapId) : undefined;
   const outcome = swap?.outcome;
   const [isActioning, setIsActioning] = useState<boolean>(false);
+  // The library never re-reads a terminal swap, so a recovered `failed` one stays `failed`.
+  const [isRecovered, setIsRecovered] = useState<boolean>(false);
 
   const isSettled = !!outcome && (outcome === 'paid' || outcome === 'claimed' || outcome === 'filled');
   // Claim is automatic, so the only manual action left is recover() — and
   // `needs_recovery` is a diagnosis, not a permission (see onRecoverPressed).
-  const needsRecovery = outcome === 'needs_recovery';
+  // A `needs_recovery` swap turns `failed` when a refund errors late, and recover() still takes it.
+  const canRecover = !isRecovered && (outcome === 'needs_recovery' || outcome === 'failed');
 
   // Subscribe to the client's update stream for our swap so the spinner →
   // success transition is driven by drive events, not the 3s polling lag.
@@ -100,6 +103,7 @@ const LNDViewInvoice = () => {
         // wallet and may sweep other outpoints first — "not this cycle".
         presentAlert({ message: loc.lndViewInvoice.recovery_deferred });
       } else {
+        setIsRecovered(true);
         triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
       }
       await refreshAfterAction();
@@ -322,7 +326,7 @@ const LNDViewInvoice = () => {
         );
       }
 
-      if (needsRecovery && swap) {
+      if (canRecover && swap) {
         const notYet = swap.record.refundLocktime && swap.record.refundLocktime * 1000 > Date.now();
         return (
           <View style={[styles.activeRoot, stylesHook.root]}>
@@ -331,7 +335,9 @@ const LNDViewInvoice = () => {
                 ? loc.formatString(loc.lndViewInvoice.recovery_not_yet, {
                     time: dayjs((swap.record.refundLocktime as number) * 1000).format('LLL'),
                   })
-                : loc.lndViewInvoice.recovery_prompt}
+                : outcome === 'failed'
+                  ? loc.lndViewInvoice.payment_failed
+                  : loc.lndViewInvoice.recovery_prompt}
             </BlueTextCentered>
             <BlueSpacing20 />
             <Button
@@ -348,7 +354,7 @@ const LNDViewInvoice = () => {
       // unknown outcome (record cache not loaded yet) reads as in progress.
       if (swapId) {
         const message =
-          outcome === 'refunded' || outcome === 'cancelled'
+          isRecovered || outcome === 'refunded' || outcome === 'cancelled'
             ? loc.lndViewInvoice.payment_refunded
             : outcome === 'failed' || outcome === 'lapsed'
               ? loc.lndViewInvoice.payment_failed
