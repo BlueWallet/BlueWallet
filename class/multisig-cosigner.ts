@@ -2,7 +2,7 @@ import BIP32Factory from 'bip32';
 import b58 from 'bs58check';
 
 import ecc from '../blue_modules/noble_ecc';
-import { concatUint8Arrays, hexToUint8Array } from '../blue_modules/uint8array-extras';
+import { concatUint8Arrays, hexToUint8Array, uint8ArrayToHex } from '../blue_modules/uint8array-extras';
 import { MultisigHDWallet } from './wallets/multisig-hd-wallet';
 import assert from 'assert';
 const bip32 = BIP32Factory(ecc);
@@ -270,7 +270,7 @@ export class MultisigCosigner {
     data = data.slice(1);
     data = data.slice(4);
     data = data.slice(4, 36);
-    return data.toString('hex');
+    return uint8ArrayToHex(data);
   }
 
   getKeyHex() {
@@ -279,7 +279,7 @@ export class MultisigCosigner {
     data = data.slice(1);
     data = data.slice(4);
     data = data.slice(36);
-    return data.toString('hex');
+    return uint8ArrayToHex(data);
   }
 
   getParentFingerprintHex() {
@@ -287,12 +287,12 @@ export class MultisigCosigner {
     data = data.slice(4);
     data = data.slice(1);
     data = data.slice(0, 4);
-    return data.toString('hex');
+    return uint8ArrayToHex(data);
   }
 
   getDepthNumber() {
     let data = b58.decode(this.getXpub());
     data = data.slice(4, 5);
-    return data.readInt8();
+    return new DataView(data.buffer, data.byteOffset, data.byteLength).getInt8(0);
   }
 }
