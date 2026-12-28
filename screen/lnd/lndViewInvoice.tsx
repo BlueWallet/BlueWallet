@@ -277,7 +277,7 @@ const LNDViewInvoice = () => {
         let description;
         let invoiceDate;
         if (invoice.type === 'paid_invoice' && invoice.value) {
-          amount = invoice.value;
+          amount = Math.abs(invoice.value);
         } else if (invoice.type === 'user_invoice' && invoice.amt) {
           amount = invoice.amt;
         } else if (invoice.value) {
