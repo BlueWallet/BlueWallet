@@ -21,7 +21,7 @@ import { BitcoinUnit, Chain } from '../../models/bitcoinUnits';
 import { useStorage } from '../../hooks/context/useStorage';
 import { DismissKeyboardInputAccessory, DismissKeyboardInputAccessoryViewID } from '../../components/DismissKeyboardInputAccessory';
 import { LightningCustodianWallet } from '../../class/wallets/lightning-custodian-wallet';
-import { LightningArkWallet, PaymentInProgressError } from '../../class/wallets/lightning-ark-wallet';
+import { ArkWalletError, LightningArkWallet, PaymentInProgressError } from '../../class/wallets/lightning-ark-wallet';
 import { pop } from '../../NavigationService';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
 import { BlueLoading } from '../../components/BlueLoading';
@@ -173,17 +173,21 @@ const LnurlPay: React.FC = () => {
         throw new Error('Unknown unit type');
     }
 
+    let mayHaveSent = false;
     try {
       let pr: string;
       if (wallet instanceof LightningArkWallet && held?.amountSats === amountSats) {
         try {
           await wallet.sendQuote(held.quote);
         } catch (e) {
-          if ((e as { name?: string })?.name !== 'QuoteExpired') throw e;
+          if ((e as { name?: string })?.name === 'QuoteExpired') throw new Error(loc.lnd.quoteExpired);
+          // The Arkade rail is a plain send with no dedupe: a lost response can hide a payment that went through.
+          mayHaveSent = !held.pr && !(e instanceof ArkWalletError);
+          throw e;
+        } finally {
+          // Sent or not, this quote is spent: paying again takes a new one.
           setHeld(undefined);
-          throw new Error(loc.lnd.quoteExpired);
         }
-        setHeld(undefined);
         if (!held.pr) {
           triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
           navigate('ScanLNDInvoiceRoot', {
@@ -239,10 +243,16 @@ const LnurlPay: React.FC = () => {
         presentAlert({ message: loc.lnd.paymentInProgress });
         return pop();
       }
+      let message = arkErrorMessage(err);
+      if (mayHaveSent) {
+        // Refreshed before the button comes back, so the history can show the payment.
+        await fetchAndSaveWalletTransactions(walletID).catch(() => {});
+        message = `${message}\n\n${loc.lnd.arkadeSendCheck}`;
+      }
       setIsLoading(false);
       setPayButtonDisabled(false);
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
-      return presentAlert({ message: arkErrorMessage(err) });
+      return presentAlert({ message });
     }
   };
 

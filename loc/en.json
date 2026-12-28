@@ -67,6 +67,7 @@
     "alreadyPaid": "This invoice is already paid.",
     "alreadyPaying": "This invoice is already being paid. Wait for the result before paying it again.",
     "arkadeOtherOperator": "This Arkade address is on another operator.",
+    "arkadeSendCheck": "The payment may still have gone through. Check this wallet's transactions before paying again.",
     "sendRecoverable": "The Lightning payment failed. Your funds are safe. If needed, recover them from the transaction details.",
     "sendRefunding": "The Lightning payment is being refunded. Your funds are on their way back.",
     "title": "Manage Funds",

@@ -27,7 +27,7 @@ import { LightningCustodianWallet } from '../../class/wallets/lightning-custodia
 import { DecodedInvoice } from '../../class/wallets/types';
 import { useKeyboard } from '../../hooks/useKeyboard';
 import { BlueLoading } from '../../components/BlueLoading';
-import { LightningArkWallet, PaymentInProgressError } from '../../class/wallets/lightning-ark-wallet';
+import { ArkWalletError, LightningArkWallet, PaymentInProgressError } from '../../class/wallets/lightning-ark-wallet';
 import { errorMessage } from '../../helpers/errorMessage';
 import { arkErrorMessage } from '../../helpers/arkErrorMessage';
 import { navigationRef } from '../../NavigationService';
@@ -292,14 +292,15 @@ const ScanLNDInvoice = () => {
           await wallet.sendQuote(heldQuote);
         } catch (Err) {
           if ((Err as { name?: string })?.name === 'QuoteExpired') {
-            dropHeldQuote();
             setIsLoading(false);
             triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
             return presentAlert({ message: loc.lnd.quoteExpired });
           }
           throw Err;
+        } finally {
+          // Sent or not, this quote is spent: paying again takes a new one.
+          dropHeldQuote();
         }
-        dropHeldQuote();
       } else {
         await wallet.payInvoice(destination, amountSats);
       }
@@ -310,9 +311,16 @@ const ScanLNDInvoice = () => {
         presentAlert({ message: loc.lnd.paymentInProgress });
         return pop();
       }
+      let message = arkErrorMessage(Err);
+      // An Arkade address is paid by a plain send with no dedupe: a lost response can hide a payment that went through.
+      if (wallet instanceof LightningArkWallet && wallet.isAddressValid(destination) && !(Err instanceof ArkWalletError)) {
+        // Refreshed before the button comes back, so the history can show the payment.
+        await fetchAndSaveWalletTransactions(wallet.getID()).catch(() => {});
+        message = `${message}\n\n${loc.lnd.arkadeSendCheck}`;
+      }
       setIsLoading(false);
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
-      return presentAlert({ message: arkErrorMessage(Err) });
+      return presentAlert({ message });
     }
 
     navigate('Success', {

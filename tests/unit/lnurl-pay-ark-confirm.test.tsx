@@ -48,8 +48,9 @@ jest.mock('@react-navigation/native', () => {
     useLocale: () => ({ direction: 'ltr' }),
   };
 });
+const mockRefresh = jest.fn();
 jest.mock('../../hooks/context/useStorage', () => ({
-  useStorage: () => ({ wallets: [wallet], fetchAndSaveWalletTransactions: async () => {} }),
+  useStorage: () => ({ wallets: [wallet], fetchAndSaveWalletTransactions: () => mockRefresh() }),
 }));
 jest.mock('../../hooks/useBiometrics', () => ({
   useBiometrics: () => ({ isBiometricUseCapableAndEnabled: () => mockBiometrics.enabled() }),
@@ -96,6 +97,7 @@ describe('LnurlPay on an Arkade wallet', () => {
     mockAlert.mockClear();
     mockPop.mockClear();
     mockRoute.lnurl = 'bob@pay.example';
+    mockRefresh.mockReset().mockResolvedValue(undefined);
     mockBiometrics.enabled.mockReset().mockResolvedValue(false);
     mockBiometrics.unlock.mockReset().mockResolvedValue(true);
   });
@@ -167,6 +169,42 @@ describe('LnurlPay on an Arkade wallet', () => {
     await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: loc.lnd.quoteExpired }));
     fireEvent.press(await screen.findByText(loc.lnd.payButton, {}, SLOW));
     await waitFor(() => expect(quoteSend).toHaveBeenCalledTimes(2));
+  }, 20000);
+
+  it('drops the quote after a failed Arkade send, and warns once the history is refreshed', async () => {
+    const quoteSend = jest.spyOn(wallet, 'quoteSend').mockResolvedValue(quote('lnurl-arkade', 0));
+    const sendQuote = jest.spyOn(wallet, 'sendQuote').mockRejectedValue(new Error('response lost'));
+    let refreshed: () => void = noop;
+    mockRefresh.mockImplementation(() => new Promise<void>(resolve => (refreshed = resolve)));
+    const screen = render(tree());
+
+    await confirmTwice(screen);
+
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+    expect(screen.queryByText(loc.lnd.payButton)).toBeNull();
+    expect(mockAlert).not.toHaveBeenCalled();
+    refreshed();
+    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: `response lost\n\n${loc.lnd.arkadeSendCheck}` }));
+
+    fireEvent.press(await screen.findByText(loc.lnd.payButton, {}, SLOW));
+    await waitFor(() => expect(quoteSend).toHaveBeenCalledTimes(2));
+    expect(sendQuote).toHaveBeenCalledTimes(1);
+  }, 20000);
+
+  it('drops the quote after a failed Lightning send without the Arkade warning', async () => {
+    jest
+      .spyOn(wallet, 'quoteSend')
+      .mockRejectedValueOnce(new Error('No Arkade route for this destination'))
+      .mockResolvedValueOnce(quote('lightning', 7));
+    jest.spyOn(Lnurl.prototype, 'requestBolt11FromLnurlPayService').mockResolvedValue({ pr: INVOICE } as any);
+    jest.spyOn(wallet, 'sendQuote').mockRejectedValue(new Error('solver unreachable'));
+    const screen = render(tree());
+
+    await confirmTwice(screen);
+
+    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: 'solver unreachable' }));
+    expect(await screen.findByText(loc.lnd.payButton, {}, SLOW)).toBeTruthy();
+    expect(mockRefresh).not.toHaveBeenCalled();
   }, 20000);
 
   it('does not send a held quote when the amount changed during the biometric prompt', async () => {

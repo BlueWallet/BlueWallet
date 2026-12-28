@@ -118,6 +118,7 @@ const confirmFailing = async (error: Error) => {
   fireEvent.press(screen.getByText(loc.lnd.payButton));
   await waitFor(() => expect(screen.getByText(loc.lnd.confirmPayment)).toBeTruthy());
   fireEvent.press(screen.getByText(loc.lnd.confirmPayment));
+  return screen;
 };
 
 describe('ScanLNDInvoice Arkade quote', () => {
@@ -194,5 +195,24 @@ describe('ScanLNDInvoice Arkade quote', () => {
     await confirmFailing(new PaymentInProgressError(new Promise(() => {})));
     await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: loc.lnd.paymentInProgress }));
     expect(mockPop).toHaveBeenCalled();
+  });
+
+  it('drops the quote after a failed send, without the Arkade warning on Lightning', async () => {
+    const screen = await confirmFailing(new Error('solver unreachable'));
+    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: 'solver unreachable' }));
+    expect(screen.queryByText(loc.lnd.confirmPayment)).toBeNull();
+  });
+
+  it.each([
+    ['warns that a failed send may have gone through', new Error('response lost'), `response lost\n\n${loc.lnd.arkadeSendCheck}`],
+    ['does not warn when the wallet refused to send', new ArkWalletError('other-operator'), loc.lnd.arkadeOtherOperator],
+  ])('to an Arkade address %s', async (_, error, message) => {
+    jest.spyOn(wallet, 'payInvoice').mockRejectedValue(error);
+    const arkAddress = 'ark1qq4hfssprtcgnjzf8qlw2f78yvjau5kldfugg29k34y7j96q2w4t5z8sz5n95k570z5r004szc9h2q3qprkzdd5zveujdpx24srcrqg8hf6j4v';
+    const screen = await openOn(arkAddress);
+    fireEvent.changeText(screen.getByTestId('BitcoinAmountInput'), '1000');
+    fireEvent.press(screen.getByText(loc.lnd.payButton));
+
+    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message }));
   });
 });
