@@ -3,6 +3,7 @@ export type ScreenMenuAction =
   | 'send'
   | 'receive'
   | 'walletDetails'
+  | 'toggleContinuity'
   | 'copyAddress'
   | 'copyTransactionId'
   | 'copyTransactionHex'
@@ -123,6 +124,7 @@ export function availableMenuActions(screen: string | undefined, registered: rea
   if (screen === 'WalletsList' || screen === 'WalletTransactions') actions.push('addWallet', 'importWallet');
   if (walletDetailScreens.has(screen)) actions.push('backToWallets');
   actions.push(...(screenActions[screen] ?? []).filter(action => registered.includes(action)));
+  if (registered.includes('toggleContinuity')) actions.push('toggleContinuity');
   return actions;
 }
 

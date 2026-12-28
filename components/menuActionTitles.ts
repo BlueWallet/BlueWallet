@@ -14,6 +14,7 @@ export function getMenuActionTitles(): MenuActionTitles {
     send: loc.send.header,
     receive: loc.receive.header,
     walletDetails: loc.wallets.details_title,
+    toggleContinuity: loc.settings.general_continuity,
     copyAddress: loc.menu.copy_address,
     copyTransactionId: loc.transactions.details_copy_txid,
     copyTransactionHex: loc.transactions.details_copy_tx_hex,

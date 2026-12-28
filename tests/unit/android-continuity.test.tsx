@@ -1,8 +1,10 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { act, render } from '@testing-library/react-native';
 import { HandOffActivityType } from '../../components/types';
 import NativeSettings from '../../codegen/NativeSettingsModule';
 import HandOffComponent from '../../components/HandOffComponent.android';
+
+import useScreenMenuActions from '../../hooks/useScreenMenuActions';
 
 jest.mock('react-native/Libraries/Utilities/Platform', () => ({
   __esModule: true,
@@ -14,17 +16,13 @@ jest.mock('../../codegen/NativeSettingsModule', () => ({
 }));
 jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('../../hooks/context/useSettings', () => ({ useSettings: () => ({ isHandOffUseEnabled: false }) }));
-jest.mock('../../components/BlueText', () => 'Text');
-jest.mock('../../components/TooltipMenu', () => {
-  const { Text: MockText } = require('react-native');
-  return ({ onPressMenuItem }: { onPressMenuItem: () => void }) => <MockText onPress={onPressMenuItem}>Toggle</MockText>;
-});
-jest.mock('../../loc', () => ({ __esModule: true, default: { settings: { general_continuity: 'Continuity' } } }));
+jest.mock('../../hooks/useScreenMenuActions', () => jest.fn());
 
 describe('Android Continue On', () => {
-  it('allows a per-screen opt-in and clears the advertised activity on unmount', () => {
+  it('allows per-screen opt-in from the native menu and clears the activity', () => {
     const view = render(<HandOffComponent type={HandOffActivityType.ReceiveOnchain} userInfo={{ address: 'bc1qexample' }} />);
-    fireEvent.press(view.getByText('Toggle'));
+    const handlers = (useScreenMenuActions as jest.Mock).mock.lastCall[0];
+    act(() => handlers.toggleContinuity());
     expect(NativeSettings?.setContinuityActivity).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('address=bc1qexample'));
     view.unmount();
     expect(NativeSettings?.clearContinuityActivity).toHaveBeenCalled();
@@ -32,8 +30,8 @@ describe('Android Continue On', () => {
 
   it('does not advertise extended public keys', () => {
     jest.clearAllMocks();
-    const view = render(<HandOffComponent type={HandOffActivityType.Xpub} userInfo={{ xpub: 'xpub-example' }} />);
-    expect(view.queryByText('Toggle')).toBeNull();
+    render(<HandOffComponent type={HandOffActivityType.Xpub} userInfo={{ xpub: 'xpub-example' }} />);
+    expect((useScreenMenuActions as jest.Mock).mock.lastCall[0].toggleContinuity).toBeUndefined();
     expect(NativeSettings?.setContinuityActivity).not.toHaveBeenCalled();
   });
 });

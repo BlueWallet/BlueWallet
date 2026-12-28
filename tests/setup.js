@@ -583,3 +583,9 @@ jest.mock('react-native-tcp-socket', () => {
 });
 
 global.alert = () => {};
+
+jest.mock('../blue_modules/NativeEventEmitter', () => ({
+  __esModule: true,
+  default: { addListener: jest.fn(), removeListeners: jest.fn(), getMostRecentUserActivity: jest.fn().mockResolvedValue(null) },
+}));
+jest.mock('react-native-handoff', () => ({ __esModule: true, default: () => null }));

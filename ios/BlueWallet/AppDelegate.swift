@@ -505,6 +505,7 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             ("walletDetails", "Wallet Details…", "info.circle", #selector(walletDetailsMenuAction), "d", .command, .file),
             ("reloadTransactions", "Reload Transactions", "arrow.clockwise", #selector(reloadTransactionsAction), "r", .command, .view),
             ("backToWallets", "Back to Wallets", "wallet.pass", #selector(backToWalletsMenuAction), "w", [.command, .shift], .view),
+            ("toggleContinuity", "Continuity", "rectangle.on.rectangle", #selector(toggleContinuityMenuAction), "h", [.command, .shift], .view),
             ("copyAddress", "Copy Address", "doc.on.doc", #selector(copyAddressMenuAction), "c", [.command, .shift], .edit),
             ("copyTransactionId", "Copy Transaction ID", "doc.on.doc", #selector(copyTransactionIdMenuAction), "c", [.command, .shift], .edit),
             ("copyTransactionHex", "Copy Transaction Hex", "doc.on.doc", #selector(copyTransactionHexMenuAction), "c", [.command, .alternate, .shift], .edit),
@@ -814,6 +815,10 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
 
     @objc func backToWalletsMenuAction(_ keyCommand: UIKeyCommand) {
         MenuActionsController.shared.perform("backToWallets")
+    }
+
+    @objc func toggleContinuityMenuAction(_ keyCommand: UIKeyCommand) {
+        MenuActionsController.shared.perform("toggleContinuity")
     }
 
     @objc func copyAddressMenuAction(_ keyCommand: UIKeyCommand) {

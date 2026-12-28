@@ -4,9 +4,7 @@ import { useIsFocused } from '@react-navigation/native';
 import NativeSettings from '../codegen/NativeSettingsModule';
 import { handoffActivityToURL } from '../navigation/handoffActivityToURL';
 import { useSettings } from '../hooks/context/useSettings';
-import loc from '../loc';
-import BlueText from './BlueText';
-import ToolTipMenu from './TooltipMenu';
+import useScreenMenuActions from '../hooks/useScreenMenuActions';
 import { HandOffActivityType, HandOffComponentProps } from './types';
 
 let nextId = 0;
@@ -35,18 +33,11 @@ const HandOffComponent: React.FC<HandOffComponentProps> = ({ type, userInfo }) =
     return () => NativeSettings?.clearContinuityActivity(activityId);
   }, [focused, enabled, url]);
 
-  if (!isContinuitySupported || !url) return null;
-  return (
-    <ToolTipMenu
-      title={loc.settings.general_continuity}
-      accessibilityLabel={loc.settings.general_continuity}
-      shouldOpenOnLongPress={false}
-      actions={[{ id: 'handoff', text: loc.settings.general_continuity, menuState: enabled }]}
-      onPressMenuItem={() => setOverride(!enabled)}
-    >
-      <BlueText>{loc.settings.general_continuity}</BlueText>
-    </ToolTipMenu>
-  );
+  useScreenMenuActions({ toggleContinuity: isContinuitySupported && url ? () => setOverride(!enabled) : undefined }, undefined, {
+    toggleContinuity: { checked: enabled },
+  });
+
+  return null;
 };
 
 export const setIsHandOffUseEnabled = async (value: boolean) => {
