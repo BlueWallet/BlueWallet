@@ -182,7 +182,8 @@ const LnurlPay: React.FC = () => {
         } catch (e) {
           const expired = (e as { name?: string })?.name === 'QuoteExpired';
           // A failed Lightning quote is kept: a retry reuses its invoice, so a swap already paying it refuses the second send.
-          if (expired || !held.pr) setHeld(undefined);
+          // Not once that swap is over: every retry of the quote would only answer with it again.
+          if (expired || !held.pr || (e instanceof ArkWalletError && e.final)) setHeld(undefined);
           if (expired) throw new Error(loc.lnd.quoteExpired);
           // The Arkade rail is a plain send with no dedupe: a lost response can hide a payment that went through.
           mayHaveSent = !held.pr && !(e instanceof ArkWalletError);

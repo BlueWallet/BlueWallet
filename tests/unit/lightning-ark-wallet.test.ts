@@ -524,16 +524,24 @@ describe('LightningArkWallet — sending a quote', () => {
     assert.strictEqual(w.last_paid_invoice_result?.payment_preimage, '07'.repeat(32));
   });
 
-  it('reports a swap that ended without paying instead of success', async () => {
+  // `final` is what lets the LNURL screen ask for a new invoice, so only a swap that is over may carry it.
+  it.each([
+    ['refunded', 'send-refunded', true],
+    ['cancelled', 'send-refunded', true],
+    ['failed', 'send-recoverable', true],
+    ['lapsed', 'send-failed', true],
+    ['refunding', 'send-refunding', false],
+    ['needs_recovery', 'send-recoverable', false],
+  ] as const)('reports a swap that ended %s as %s instead of success, final: %s', async (outcome, code, final) => {
     seedRecord(undefined);
-    const refunded = new SwapPaymentFailedError('lightning', 'refunded', { id: 'rfq:quote-send-1' } as any);
+    const failure = new SwapPaymentFailedError('lightning', outcome, { id: 'rfq:quote-send-1' } as any);
     await assert.rejects(
       w.sendQuote(
         settling(async () => {
-          throw refunded;
+          throw failure;
         }),
       ),
-      { code: 'send-refunded' },
+      { code, final },
     );
     assert.strictEqual((w.last_paid_invoice_result as any)?.payment_preimage, undefined);
   });

@@ -123,6 +123,8 @@ export class ArkWalletError extends Error {
   constructor(
     readonly code: ArkErrorCode,
     readonly params?: Record<string, number>,
+    /** The swap behind the send is over, and its invoice may be paid again. */
+    readonly final = false,
   ) {
     super(code);
     this.name = 'ArkWalletError';
@@ -1079,7 +1081,10 @@ export class LightningArkWallet extends LightningCustodianWallet {
     try {
       result = await handle.settled({ timeoutMs: SEND_SETTLE_WAIT_MS });
     } catch (e) {
-      if (e instanceof SwapPaymentFailedError) throw new ArkWalletError(this._sendFailureCode(e.outcome));
+      if (e instanceof SwapPaymentFailedError) {
+        const final = REFUNDED_OUTCOMES.has(e.outcome) || FAILED_OUTCOMES.has(e.outcome);
+        throw new ArkWalletError(this._sendFailureCode(e.outcome), undefined, final);
+      }
       if (handle.status === 'pending' || handle.status === 'sent') {
         throw new PaymentInProgressError(handle.settled().then(late => this._paidReceipt(late)));
       }

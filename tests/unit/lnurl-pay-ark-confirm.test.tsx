@@ -6,7 +6,7 @@ import { ThemeProvider } from '@react-navigation/native';
 import LnurlPay from '../../screen/lnd/lnurlPay';
 import { BlueDefaultTheme } from '../../components/themes';
 import Lnurl, { LnurlPayServicePayload } from '../../class/lnurl';
-import { LightningArkWallet, PaymentInProgressError } from '../../class/wallets/lightning-ark-wallet';
+import { ArkWalletError, LightningArkWallet, PaymentInProgressError } from '../../class/wallets/lightning-ark-wallet';
 import loc from '../../loc';
 
 const wallet = new LightningArkWallet();
@@ -215,6 +215,28 @@ describe('LnurlPay on an Arkade wallet', () => {
     fireEvent.press(await screen.findByText(loc.lnd.payButton, {}, SLOW));
     await waitFor(() => expect(requestBolt11).toHaveBeenCalledTimes(2));
   }, 20000);
+
+  it.each([
+    ['drops', 'over', true],
+    ['keeps', 'still open', false],
+  ])(
+    '%s the Lightning quote when its swap is %s',
+    async (_, __, final) => {
+      jest.spyOn(wallet, 'quoteSend').mockImplementation(async target => {
+        if (target !== INVOICE) throw new Error('No Arkade route for this destination');
+        return quote('lightning', 7);
+      });
+      jest.spyOn(Lnurl.prototype, 'requestBolt11FromLnurlPayService').mockResolvedValue({ pr: INVOICE } as any);
+      jest.spyOn(wallet, 'sendQuote').mockRejectedValue(new ArkWalletError('send-recoverable', undefined, final));
+      const screen = render(tree());
+
+      await confirmTwice(screen);
+
+      await waitFor(() => expect(mockAlert).toHaveBeenCalledWith({ message: loc.lnd.sendRecoverable }));
+      expect(await screen.findByText(final ? loc.lnd.payButton : loc.lnd.confirmPayment, {}, SLOW)).toBeTruthy();
+    },
+    20000,
+  );
 
   it('does not send a held quote when the amount changed during the biometric prompt', async () => {
     jest.spyOn(wallet, 'quoteSend').mockResolvedValue(quote('lnurl-arkade', 0));
