@@ -118,7 +118,7 @@ export type ArkErrorCode =
   | 'send-failed'
   | 'receive-unavailable';
 
-/** A refusal or failure the user is told about; `arkErrorMessage` puts it into words. Nothing is in flight when one is thrown. */
+/** A refusal or failure the user is told about; `arkErrorMessage` puts it into words. */
 export class ArkWalletError extends Error {
   constructor(
     readonly code: ArkErrorCode,
