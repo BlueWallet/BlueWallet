@@ -820,16 +820,18 @@ export class LightningArkWallet extends LightningCustodianWallet {
       const timestamp = record.createdAt;
 
       let type: 'payment_request' | 'paid_invoice' = 'payment_request';
-      let memoPrefix = '';
+      let swapStatus: LightningTransaction['swapStatus'];
       let ispaid = false;
 
       if (SETTLED_OUTCOMES.has(outcome)) {
         ispaid = true;
         type = 'paid_invoice';
       } else if (REFUNDED_OUTCOMES.has(outcome)) {
-        memoPrefix = 'Refunded: ';
+        swapStatus = 'refunded';
       } else if (FAILED_OUTCOMES.has(outcome)) {
-        memoPrefix = 'Failed: ';
+        swapStatus = 'failed';
+      } else if (outcome === 'needs_recovery') {
+        swapStatus = 'needs_recovery';
       }
 
       const settlingTxid = record.refundTxid ?? record.fundingTxid;
@@ -838,16 +840,14 @@ export class LightningArkWallet extends LightningCustodianWallet {
         txid: `swap-${swapId}`,
         type,
         walletID,
-        description: memoPrefix + memo,
-        memo: memoPrefix + memo,
+        description: memo,
+        memo,
         value,
         timestamp,
         ispaid,
-        // A non-empty memoPrefix is set only for terminal refunded/failed
-        // swaps. Surfacing it explicitly lets the UI tell "in flight"
-        // (`ispaid:false`, no prefix) apart from "dead" (`ispaid:false`,
-        // prefix set) without string-matching the memo.
-        failed: memoPrefix !== '',
+        // Dead only once refunded or failed: a swap that needs recovery still counts as pending.
+        failed: swapStatus === 'refunded' || swapStatus === 'failed',
+        swapStatus,
         payment_hash: paymentHash,
         payment_request: bolt11invoice,
         amt: value,

@@ -164,7 +164,13 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
     [arkRowKind, item],
   );
 
-  const listTitleKey = useMemo((): 'pending' | 'sent' | 'received' => {
+  // A `swap-` row is a payment this wallet made, never an invoice to pay: until it settles, show where it got to.
+  const unsettledSwap =
+    (item as { txid?: string }).txid?.startsWith('swap-') && !item.ispaid ? (item.swapStatus ?? ('pending' as const)) : undefined;
+  const isDeadSwap = unsettledSwap === 'refunded' || unsettledSwap === 'failed';
+
+  const listTitleKey = useMemo((): 'pending' | 'sent' | 'received' | NonNullable<LightningTransaction['swapStatus']> => {
+    if (unsettledSwap) return unsettledSwap;
     if (isPendingRefill) return 'pending';
     if (item.category === 'receive' && item.confirmations! < 3) return 'pending';
     if (item.type === 'bitcoind_tx') return item.value! < 0 ? 'sent' : 'received';
@@ -175,15 +181,18 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
     }
     if (!item.confirmations) return 'pending';
     return item.value! < 0 ? 'sent' : 'received';
-  }, [isPendingRefill, item.category, item.confirmations, item.type, item.value, item.ispaid]);
+  }, [unsettledSwap, isPendingRefill, item.category, item.confirmations, item.type, item.value, item.ispaid]);
 
   const listTitle = useMemo(() => {
     if (listTitleKey === 'pending') return loc.transactions.pending;
     if (listTitleKey === 'sent') return loc.transactions.list_title_sent;
+    if (listTitleKey === 'refunded') return loc.transactions.list_title_refunded;
+    if (listTitleKey === 'failed') return loc.transactions.list_title_failed;
+    if (listTitleKey === 'needs_recovery') return loc.transactions.list_title_needs_recovery;
     return loc.transactions.list_title_received;
   }, [listTitleKey]);
 
-  const isPending = listTitleKey === 'pending';
+  const isPending = listTitleKey === 'pending' || listTitleKey === 'needs_recovery';
 
   const dateLine = useMemo(() => {
     const formatted = isPending ? transactionTimeToReadable(item.timestamp) : formatTransactionListDate(item.timestamp * 1000);
@@ -197,7 +206,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   }, [item.value, itemPriceUnit]);
 
   const rowTitle = useMemo(() => {
-    if (item.type === 'user_invoice' || item.type === 'payment_request') {
+    if (!unsettledSwap && (item.type === 'user_invoice' || item.type === 'payment_request')) {
       const currentDate = new Date();
       const now = Math.floor(currentDate.getTime() / 1000);
       const invoiceExpiration = item.timestamp + (item.expire_time ?? 3600);
@@ -208,12 +217,14 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
       }
     }
     return formattedAmount;
-  }, [item, formattedAmount]);
+  }, [item, formattedAmount, unsettledSwap]);
 
   const rowTitleStyle = useMemo<TextStyle>(() => {
     let color = colors.successColor;
 
-    if (item.type === 'user_invoice' || item.type === 'payment_request') {
+    if (isDeadSwap) {
+      color = '#9AA0AA';
+    } else if (!unsettledSwap && (item.type === 'user_invoice' || item.type === 'payment_request')) {
       const currentDate = new Date();
       const now = (currentDate.getTime() / 1000) | 0; // eslint-disable-line no-bitwise
       const invoiceExpiration = item.timestamp + (item.expire_time ?? 3600);
@@ -241,6 +252,8 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
       paddingLeft: insets.left,
     } as TextStyle;
   }, [
+    unsettledSwap,
+    isDeadSwap,
     colors.successColor,
     colors.foregroundColor,
     item.type,
@@ -254,6 +267,13 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   ]);
 
   const determineTransactionTypeAndAvatar = () => {
+    if (unsettledSwap) {
+      return {
+        label: unsettledSwap === 'pending' ? loc.transactions.pending_transaction : listTitle,
+        icon: isDeadSwap ? <TransactionExpiredIcon /> : <TransactionPendingIcon />,
+      };
+    }
+
     // A refill awaiting settlement: show it as pending, not as a completed receive.
     if (isPendingRefill) {
       return {

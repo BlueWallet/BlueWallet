@@ -268,7 +268,7 @@ describe('LightningArkWallet — getTransactions mapping (v2)', () => {
     assert.strictEqual(txs[0].type, 'paid_invoice');
   });
 
-  it('a refunded send shows the attempted amount with a Refunded: label, not a net of zero', () => {
+  it('a refunded send shows the attempted amount marked refunded, not a net of zero', () => {
     seedCaches(w, [sendRecord({ fundingTxid: 'funding-txid-1', refundTxid: 'refund-txid-1' })], {
       'rfq:quote-send-1': 'refunded',
     });
@@ -285,9 +285,22 @@ describe('LightningArkWallet — getTransactions mapping (v2)', () => {
     const txs = w.getTransactions();
     assert.strictEqual(txs.length, 1, 'terminal swaps keep their rows');
     assert.strictEqual(txs[0].value, -1020);
-    assert.ok(String(txs[0].memo).startsWith('Refunded: '));
+    assert.strictEqual(txs[0].swapStatus, 'refunded');
     assert.strictEqual(txs[0].failed, true);
     assert.strictEqual(txs[0].ispaid, false);
+  });
+
+  it('says how an unpaid send ended, and keeps one needing recovery pending', () => {
+    for (const [outcome, swapStatus, failed] of [
+      ['funded', undefined, false],
+      ['needs_recovery', 'needs_recovery', false],
+      ['failed', 'failed', true],
+      ['cancelled', 'refunded', true],
+    ] as const) {
+      seedCaches(w, [sendRecord()], { 'rfq:quote-send-1': outcome });
+      const [row] = w.getTransactions();
+      assert.deepStrictEqual([row.swapStatus, row.failed], [swapStatus, failed], outcome);
+    }
   });
 
   it('collapses several lockupSpendTxids to one row', () => {

@@ -116,6 +116,8 @@ export type LightningTransaction = {
   // true for in-flight rows. Consumers that gate on pending vs. dead state
   // (e.g. the wallet-card pending pill) must treat `failed` rows as terminal.
   failed?: boolean;
+  /** How an Arkade send that has not paid ended up, or where it is stuck; unset while it is in flight. */
+  swapStatus?: 'refunded' | 'failed' | 'needs_recovery';
   walletID?: string;
   value?: number;
   amt?: number;
