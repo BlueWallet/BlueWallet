@@ -1,6 +1,7 @@
 import React from 'react';
 import { Platform } from 'react-native';
 import { SettingsListItem } from '../../components/SettingsSection';
+import { continuityLabel } from '../../components/continuityLabel';
 import { useSettings } from '../../hooks/context/useSettings';
 import loc from '../../loc';
 
@@ -10,7 +11,7 @@ const Continuity = () => {
 
   return (
     <SettingsListItem
-      title={loc.settings.general_continuity}
+      title={continuityLabel}
       subtitle={loc.settings.general_continuity_android_e}
       switch={{ value: isHandOffUseEnabled, onValueChange: setIsHandOffUseEnabledAsyncStorage }}
       bottomDivider={false}

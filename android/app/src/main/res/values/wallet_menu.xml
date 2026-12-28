@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="wallet_menu_continuity" type="id" />
-    <string name="wallet_menu_continuity">Continuity</string>
+    <string name="wallet_menu_continuity">Continue On</string>
     <item name="wallet_menu_group" type="id" />
     <item name="wallet_menu_open_file" type="id" />
     <item name="wallet_menu_recent" type="id" />
