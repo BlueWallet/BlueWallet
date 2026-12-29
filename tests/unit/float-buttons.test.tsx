@@ -5,6 +5,15 @@ import { DrawerStatusContext } from '@react-navigation/drawer';
 import { FButton, FContainer } from '../../components/FloatButtons';
 jest.mock('react-native-drawer-layout', () => ({ Drawer: () => null }));
 
+let mockWindowWidth = 1600;
+let mockWindowHeight = 1000;
+let mockIsDesktop = false;
+jest.mock('../../blue_modules/environment', () => ({
+  get isDesktop() {
+    return mockIsDesktop;
+  },
+}));
+
 jest.mock('../../components/themes', () => {
   const actual = jest.requireActual('../../components/themes');
   return { ...actual, useTheme: () => actual.BlueDefaultTheme };
@@ -21,7 +30,7 @@ jest.mock('react-native-linear-gradient', () => {
 
 jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
   __esModule: true,
-  default: () => ({ width: 1600, height: 1000, fontScale: 1, scale: 2 }),
+  default: () => ({ width: mockWindowWidth, height: mockWindowHeight, fontScale: 1, scale: 2 }),
 }));
 
 // Mirrors LAYOUT in FloatButtons.tsx
@@ -54,6 +63,9 @@ describe('FContainer', () => {
   afterEach(() => {
     act(() => jest.runOnlyPendingTimers());
     jest.useRealTimers();
+    mockWindowWidth = 1600;
+    mockWindowHeight = 1000;
+    mockIsDesktop = false;
   });
 
   it('sizes buttons from the measured parent width, not the window width', () => {
@@ -73,6 +85,26 @@ describe('FContainer', () => {
     expect(result.UNSAFE_getAllByType(FButton).map(button => button.props.isVertical)).toEqual([true, true, true]);
 
     result.rerender(<DrawerStatusContext.Provider value="closed">{buttons(3)}</DrawerStatusContext.Provider>);
+    act(() => jest.advanceTimersByTime(200));
+    expect(result.UNSAFE_getAllByType(FButton).map(button => button.props.isVertical)).toEqual([false, false, false]);
+  });
+
+  it('uses window width for standalone layout independently of desktop and window height', () => {
+    mockIsDesktop = true;
+    mockWindowWidth = 600;
+    const result = renderButtons(3);
+    measureParent(result, 350);
+    act(() => jest.advanceTimersByTime(200));
+    expect(result.UNSAFE_getAllByType(FButton).map(button => button.props.isVertical)).toEqual([false, false, false]);
+
+    mockWindowWidth = 800;
+    mockWindowHeight = 390;
+    result.rerender(buttons(3));
+    act(() => jest.advanceTimersByTime(200));
+    expect(result.UNSAFE_getAllByType(FButton).map(button => button.props.isVertical)).toEqual([true, true, true]);
+
+    mockWindowWidth = 600;
+    result.rerender(buttons(3));
     act(() => jest.advanceTimersByTime(200));
     expect(result.UNSAFE_getAllByType(FButton).map(button => button.props.isVertical)).toEqual([false, false, false]);
   });

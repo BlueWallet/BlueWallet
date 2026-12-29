@@ -660,13 +660,13 @@ const FContainerContent = forwardRef<View, FContainerContentProps>(({ isDrawerOp
 
 export const FContainer = forwardRef<View, FContainerProps>((props, ref) => {
   const drawerStatus = React.useContext(DrawerStatusContext);
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   return (
     <FContainerContent
       {...props}
       ref={ref}
       isDrawerOpen={drawerStatus === 'open'}
-      isStandaloneWide={drawerStatus === undefined && (Math.min(width, height) >= WIDE_LAYOUT_MIN_LENGTH || isDesktop)}
+      isStandaloneWide={drawerStatus === undefined && width >= WIDE_LAYOUT_MIN_LENGTH}
     />
   );
 });
