@@ -633,17 +633,14 @@ export const FContainer = forwardRef<View, FContainerProps>((props, ref) => {
   const effectiveNewWidth = newWidth ?? layoutWidth.current;
   const isPositioned = Boolean(effectiveNewWidth) && parentWidth !== undefined;
 
-  const combinedStyles = useMemo(
-    () => [
-      containerStyles.root,
-      props.inline ? containerStyles.rootInline : containerStyles.rootAbsolute,
-      bottomInsets,
-      isPositioned ? (isVertical ? containerStyles.rootPostVertical : containerStyles.rootPost) : containerStyles.rootPre,
-      isVertical ? containerHeight : { minHeight: scaledButtonHeight },
-      { transform: [{ translateY: slideAnimation }] },
-    ],
-    [props.inline, bottomInsets, isPositioned, isVertical, containerHeight, slideAnimation, scaledButtonHeight],
-  );
+  const combinedStyles = [
+    containerStyles.root,
+    props.inline ? containerStyles.rootInline : containerStyles.rootAbsolute,
+    bottomInsets,
+    isPositioned ? (isVertical ? containerStyles.rootPostVertical : containerStyles.rootPost) : containerStyles.rootPre,
+    isVertical ? containerHeight : { minHeight: scaledButtonHeight },
+    { transform: [{ translateY: slideAnimation }] },
+  ];
 
   return (
     <View
