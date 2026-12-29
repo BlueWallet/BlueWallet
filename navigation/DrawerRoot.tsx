@@ -13,7 +13,7 @@ import DrawerList from '../screen/wallets/DrawerList';
 import DetailViewStackScreensStack from './DetailViewScreensStack';
 import { DrawerParamList } from './DrawerParamList';
 import useCompanionListeners from '../hooks/useCompanionListeners';
-import { setNativeSidebarMenu } from '../hooks/useMenuActions';
+import { setNativeDrawerMenu } from '../hooks/useMenuActions';
 import { isDesktop, isPhone } from '../blue_modules/environment';
 import { LazyLoadingIndicator } from './LazyLoadingIndicator';
 import { permanentDrawerRouter } from './permanentDrawerRouter';
@@ -22,14 +22,14 @@ const Drawer = createDrawerNavigator<DrawerParamList>();
 const DRAWER_PREFERENCE_KEY = 'DrawerSidebarManuallyClosed';
 type DrawerNavigation = DrawerScreenProps<DrawerParamList, 'DetailViewStackScreensStack'>['navigation'];
 const DrawerNavigationContext = createContext<{
-  registerNavigation: (navigation: DrawerNavigation | null) => void;
+  registerDrawerNavigation: (drawerNavigation: DrawerNavigation | null) => void;
   closeDrawer: () => void;
   openDrawer: () => void;
-  setDrawerClosedPreference: (closed: boolean) => void;
+  setDrawerClosedPreference: (isDrawerClosed: boolean) => void;
   canToggleDrawer: boolean;
   canHostDrawer: boolean;
 }>({
-  registerNavigation: () => {},
+  registerDrawerNavigation: () => {},
   closeDrawer: () => {},
   openDrawer: () => {},
   setDrawerClosedPreference: () => {},
@@ -51,20 +51,21 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
   );
 };
 
-const DrawerScreen = ({ navigation }: DrawerScreenProps<DrawerParamList, 'DetailViewStackScreensStack'>) => {
-  const { registerNavigation, closeDrawer, openDrawer, setDrawerClosedPreference, canToggleDrawer } = useContext(DrawerNavigationContext);
+const DrawerScreen = ({ navigation: drawerNavigation }: DrawerScreenProps<DrawerParamList, 'DetailViewStackScreensStack'>) => {
+  const { registerDrawerNavigation, closeDrawer, openDrawer, setDrawerClosedPreference, canToggleDrawer } =
+    useContext(DrawerNavigationContext);
   const isDrawerOpen = useDrawerStatus() === 'open';
 
   useEffect(() => {
     if (!isDesktop || !canToggleDrawer) return;
-    setNativeSidebarMenu({ isOpen: isDrawerOpen, toggle: isDrawerOpen ? closeDrawer : openDrawer });
-    return () => setNativeSidebarMenu(undefined);
+    setNativeDrawerMenu({ isDrawerOpen, toggleDrawer: isDrawerOpen ? closeDrawer : openDrawer });
+    return () => setNativeDrawerMenu(undefined);
   }, [canToggleDrawer, isDrawerOpen, closeDrawer, openDrawer]);
 
   useEffect(() => {
-    registerNavigation(navigation);
-    return () => registerNavigation(null);
-  }, [navigation, registerNavigation]);
+    registerDrawerNavigation(drawerNavigation);
+    return () => registerDrawerNavigation(null);
+  }, [drawerNavigation, registerDrawerNavigation]);
 
   return <DetailViewStackScreensStack onToggleDrawer={() => setDrawerClosedPreference(isDrawerOpen)} canToggleDrawer={canToggleDrawer} />;
 };
@@ -72,43 +73,45 @@ const DrawerScreen = ({ navigation }: DrawerScreenProps<DrawerParamList, 'Detail
 const DrawerRoot = () => {
   const { width, height } = useWindowDimensions();
   const isCompactHandset = isPhone && Math.min(width, height) < WIDE_LAYOUT_MIN_LENGTH;
-  const isWide = !isCompactHandset && width >= WIDE_LAYOUT_MIN_LENGTH;
-  const [drawerReady, setDrawerReady] = useState(isCompactHandset);
+  const canToggleDrawer = !isCompactHandset && width >= WIDE_LAYOUT_MIN_LENGTH;
+  const [isDrawerReady, setIsDrawerReady] = useState(isCompactHandset);
   const drawerNavigation = useRef<DrawerNavigation | null>(null);
-  const unsubscribeState = useRef<(() => void) | undefined>(undefined);
-  const manuallyClosed = useRef(false);
-  const preferenceLoaded = useRef(false);
-  const preferenceChanged = useRef(false);
-  const pendingPreferenceWrite = useRef<Promise<void>>(Promise.resolve());
-  const isWideRef = useRef(isWide);
-  isWideRef.current = isWide;
+  const unsubscribeDrawerState = useRef<(() => void) | undefined>(undefined);
+  const isDrawerManuallyClosed = useRef(false);
+  const isDrawerPreferenceLoaded = useRef(false);
+  const didChangeDrawerPreference = useRef(false);
+  const pendingDrawerPreferenceWrite = useRef<Promise<void>>(Promise.resolve());
+  const canToggleDrawerRef = useRef(canToggleDrawer);
+  canToggleDrawerRef.current = canToggleDrawer;
   const syncDrawer = useCallback(() => {
-    const navigation = drawerNavigation.current;
-    if (!navigation) return;
-    const isDrawerOpen = getDrawerStatusFromState(navigation.getState()) === 'open';
-    if (preferenceLoaded.current && isWideRef.current && !manuallyClosed.current && !isDrawerOpen) navigation.openDrawer();
-    else if ((!isWideRef.current || (preferenceLoaded.current && manuallyClosed.current)) && isDrawerOpen) navigation.closeDrawer();
-    else if (preferenceLoaded.current) setDrawerReady(true);
+    const currentDrawerNavigation = drawerNavigation.current;
+    if (!currentDrawerNavigation) return;
+    const isDrawerOpen = getDrawerStatusFromState(currentDrawerNavigation.getState()) === 'open';
+    if (isDrawerPreferenceLoaded.current && canToggleDrawerRef.current && !isDrawerManuallyClosed.current && !isDrawerOpen)
+      currentDrawerNavigation.openDrawer();
+    else if ((!canToggleDrawerRef.current || (isDrawerPreferenceLoaded.current && isDrawerManuallyClosed.current)) && isDrawerOpen)
+      currentDrawerNavigation.closeDrawer();
+    else if (isDrawerPreferenceLoaded.current) setIsDrawerReady(true);
   }, []);
-  const registerNavigation = useCallback(
-    (navigation: DrawerNavigation | null) => {
-      unsubscribeState.current?.();
-      unsubscribeState.current = undefined;
-      drawerNavigation.current = navigation;
-      if (navigation) {
-        unsubscribeState.current = navigation.addListener('state', syncDrawer);
+  const registerDrawerNavigation = useCallback(
+    (nextDrawerNavigation: DrawerNavigation | null) => {
+      unsubscribeDrawerState.current?.();
+      unsubscribeDrawerState.current = undefined;
+      drawerNavigation.current = nextDrawerNavigation;
+      if (nextDrawerNavigation) {
+        unsubscribeDrawerState.current = nextDrawerNavigation.addListener('state', syncDrawer);
         syncDrawer();
       }
     },
     [syncDrawer],
   );
-  const setDrawerClosedPreference = useCallback((closed: boolean) => {
-    preferenceLoaded.current = true;
-    manuallyClosed.current = closed;
-    preferenceChanged.current = true;
-    pendingPreferenceWrite.current = pendingPreferenceWrite.current
+  const setDrawerClosedPreference = useCallback((isDrawerClosed: boolean) => {
+    isDrawerPreferenceLoaded.current = true;
+    isDrawerManuallyClosed.current = isDrawerClosed;
+    didChangeDrawerPreference.current = true;
+    pendingDrawerPreferenceWrite.current = pendingDrawerPreferenceWrite.current
       .catch(() => {})
-      .then(() => AsyncStorage.setItem(DRAWER_PREFERENCE_KEY, String(closed)))
+      .then(() => AsyncStorage.setItem(DRAWER_PREFERENCE_KEY, String(isDrawerClosed)))
       .catch(error => console.warn('Failed to save sidebar preference', error));
   }, []);
   const closeDrawer = useCallback(() => {
@@ -121,41 +124,41 @@ const DrawerRoot = () => {
   }, [setDrawerClosedPreference]);
   const drawerContext = useMemo(
     () => ({
-      registerNavigation,
+      registerDrawerNavigation,
       closeDrawer,
       openDrawer,
       setDrawerClosedPreference,
-      canToggleDrawer: isWide,
+      canToggleDrawer,
       canHostDrawer: !isCompactHandset,
     }),
-    [registerNavigation, closeDrawer, openDrawer, setDrawerClosedPreference, isWide, isCompactHandset],
+    [registerDrawerNavigation, closeDrawer, openDrawer, setDrawerClosedPreference, canToggleDrawer, isCompactHandset],
   );
 
   useEffect(() => {
     syncDrawer();
-  }, [isWide, syncDrawer]);
+  }, [canToggleDrawer, syncDrawer]);
   useEffect(() => {
     if (isCompactHandset) {
-      setDrawerReady(true);
+      setIsDrawerReady(true);
       return;
     }
-    if (preferenceLoaded.current) {
+    if (isDrawerPreferenceLoaded.current) {
       syncDrawer();
       return;
     }
-    setDrawerReady(false);
+    setIsDrawerReady(false);
     let active = true;
     AsyncStorage.getItem(DRAWER_PREFERENCE_KEY)
       .then(value => {
-        if (!active || preferenceChanged.current) return;
-        preferenceLoaded.current = true;
-        manuallyClosed.current = value === 'true';
+        if (!active || didChangeDrawerPreference.current) return;
+        isDrawerPreferenceLoaded.current = true;
+        isDrawerManuallyClosed.current = value === 'true';
         syncDrawer();
       })
       .catch(error => {
         console.warn('Failed to load sidebar preference', error);
         if (active) {
-          preferenceLoaded.current = true;
+          isDrawerPreferenceLoaded.current = true;
           syncDrawer();
         }
       });
@@ -168,25 +171,28 @@ const DrawerRoot = () => {
   return (
     <View style={styles.drawerContent}>
       <View
-        style={[styles.drawerContent, !drawerReady && styles.hidden]}
-        pointerEvents={drawerReady ? 'auto' : 'none'}
-        accessibilityElementsHidden={!drawerReady}
-        importantForAccessibility={drawerReady ? 'auto' : 'no-hide-descendants'}
+        style={[styles.drawerContent, !isDrawerReady && styles.hidden]}
+        pointerEvents={isDrawerReady ? 'auto' : 'none'}
+        accessibilityElementsHidden={!isDrawerReady}
+        importantForAccessibility={isDrawerReady ? 'auto' : 'no-hide-descendants'}
       >
         <DrawerNavigationContext.Provider value={drawerContext}>
           <Drawer.Navigator
             UNSTABLE_router={permanentDrawerRouter}
-            screenOptions={({ navigation }) => ({
-              drawerStyle: {
-                width: getDrawerStatusFromState(navigation.getState()) === 'open' ? Math.min(320, width) : 0,
-                height: '100%',
-                ...(getDrawerStatusFromState(navigation.getState()) === 'closed' ? { borderLeftWidth: 0, borderRightWidth: 0 } : {}),
-              },
-              drawerType: 'permanent',
-              overlayStyle: { backgroundColor: 'rgba(0, 0, 0, 0.4)' },
-              swipeEnabled: false,
-              headerShown: false,
-            })}
+            screenOptions={({ navigation: screenDrawerNavigation }) => {
+              const isDrawerOpen = getDrawerStatusFromState(screenDrawerNavigation.getState()) === 'open';
+              return {
+                drawerStyle: {
+                  width: isDrawerOpen ? Math.min(320, width) : 0,
+                  height: '100%',
+                  ...(!isDrawerOpen ? { borderLeftWidth: 0, borderRightWidth: 0 } : {}),
+                },
+                drawerType: 'permanent',
+                overlayStyle: { backgroundColor: 'rgba(0, 0, 0, 0.4)' },
+                swipeEnabled: false,
+                headerShown: false,
+              };
+            }}
             drawerContent={DrawerContent}
             initialRouteName="DetailViewStackScreensStack"
             defaultStatus="closed"
@@ -195,7 +201,7 @@ const DrawerRoot = () => {
           </Drawer.Navigator>
         </DrawerNavigationContext.Provider>
       </View>
-      {!drawerReady && (
+      {!isDrawerReady && (
         <View style={StyleSheet.absoluteFill}>
           <LazyLoadingIndicator />
         </View>

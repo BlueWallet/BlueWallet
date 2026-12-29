@@ -33,8 +33,9 @@ import { useStorage } from '../hooks/context/useStorage';
 import { WalletTransactionsStatus } from '../components/Context/StorageProvider';
 import AddWalletButton from '../components/AddWalletButton';
 import getWalletTransactionsOptions from './helpers/getWalletTransactionsOptions';
+import { getWalletListHeaderRightItems } from './helpers/getWalletListHeaderRightItems';
 import { createSettingsScreenOptions, getSettingsHeaderOptions } from './helpers/getSettingsHeaderOptions';
-import { isDesktop, isIOS26OrHigher } from '../blue_modules/environment';
+import { isDesktop } from '../blue_modules/environment';
 import * as BlueElectrum from '../blue_modules/BlueElectrum';
 import { ConnectionPollContext } from './ConnectionPollContext';
 import type { DetailViewStackParamList } from './DetailViewStackParamList';
@@ -117,7 +118,6 @@ const LazyReceiveMoreOptionsSheet = withLazySuspense(ReceiveMoreOptionsSheet);
 const ReceiveAddressLabelSheet = lazy(() => import('../screen/receive/ReceiveAddressLabelSheet'));
 const LazyReceiveAddressLabelSheet = withLazySuspense(ReceiveAddressLabelSheet);
 
-type HeaderRightItem = ReturnType<NonNullable<NativeStackNavigationOptions['unstable_headerRightItems']>>[number];
 type HeaderLeftProps = Parameters<NonNullable<NativeStackNavigationOptions['headerLeft']>>[0];
 
 const TransactionStatusByIdentity = ({ route }: { route: { params: { hash?: string; walletID?: string } } }) => (
@@ -237,7 +237,11 @@ const DetailViewStackScreensStack = ({ onToggleDrawer, canToggleDrawer }: { onTo
   }, [onToggleDrawer]);
   const renderDrawerToggle = useCallback(
     ({ tintColor }: HeaderLeftProps) => (
-      <DrawerHeaderToggle isDrawerOpen={isDrawerOpen} onToggle={handleDrawerToggle} tintColor={tintColor ?? theme.colors.foregroundColor} />
+      <DrawerHeaderToggle
+        isDrawerOpen={isDrawerOpen}
+        onToggleDrawer={handleDrawerToggle}
+        tintColor={tintColor ?? theme.colors.foregroundColor}
+      />
     ),
     [handleDrawerToggle, isDrawerOpen, theme.colors.foregroundColor],
   );
@@ -412,55 +416,32 @@ const DetailViewStackScreensStack = ({ onToggleDrawer, canToggleDrawer }: { onTo
       title: '',
       headerLargeTitle: false,
       headerShadowVisible: false,
-      ...(isIOS26OrHigher ? { headerTransparent: true } : { headerStyle: { backgroundColor: theme.colors.customHeader } }),
+      ...(Platform.OS === 'ios' ? { headerTransparent: true } : { headerStyle: { backgroundColor: theme.colors.customHeader } }),
       headerLeft: renderHeaderLeft,
       headerRight: () => RightBarButtons,
-      ...(isIOS26OrHigher
-        ? {
-            unstable_headerLeftItems: (): NativeStackHeaderItem[] => {
-              const items: NativeStackHeaderItem[] = [];
-              const element = renderConnectionStatus();
-              if (element != null) items.push({ type: 'custom', element, hidesSharedBackground: true });
-              if (canToggleDrawer) {
-                items.push({ type: 'custom', element: renderDrawerToggle({}), hidesSharedBackground: true });
-              }
-              return items;
-            },
-            unstable_headerRightItems: () => {
-              const items: HeaderRightItem[] = [];
-              if (!isDrawerOpen) {
-                items.push({
-                  type: 'button',
-                  label: loc.wallets.add_title,
-                  icon: { type: 'sfSymbol', name: 'plus' },
-                  variant: 'prominent',
-                  tintColor: theme.colors.headerProminentButtonBackgroundColor,
-                  identifier: 'AddWalletButton',
-                  accessibilityLabel: loc.wallets.add_title,
-                  onPress: navigateToAddWallet,
-                });
-              }
-              if (!isDesktop) {
-                items.push({
-                  type: 'button',
-                  label: loc.settings.default_title,
-                  icon: { type: 'sfSymbol', name: 'ellipsis' },
-                  identifier: 'SettingsButton',
-                  accessibilityLabel: loc.settings.default_title,
-                  onPress: navigateToSettings,
-                });
-              }
-              return items;
-            },
-          }
-        : {}),
+      unstable_headerLeftItems: (): NativeStackHeaderItem[] => {
+        const items: NativeStackHeaderItem[] = [];
+        const element = renderConnectionStatus();
+        if (element != null) items.push({ type: 'custom', element, hidesSharedBackground: true });
+        if (canToggleDrawer) {
+          items.push({ type: 'custom', element: renderDrawerToggle({}), hidesSharedBackground: true });
+        }
+        return items;
+      },
+      unstable_headerRightItems: () =>
+        getWalletListHeaderRightItems({
+          isDrawerOpen,
+          isDesktop,
+          onAddWallet: navigateToAddWallet,
+          onSettings: navigateToSettings,
+          onManageWallets: navigateToManageWallets,
+        }),
     };
   }, [
     RightBarButtons,
     canToggleDrawer,
     isDrawerOpen,
     theme.colors.customHeader,
-    theme.colors.headerProminentButtonBackgroundColor,
     theme.colors.foregroundColor,
     theme.colors.lightButton,
     theme.colors.redBG,
@@ -471,6 +452,7 @@ const DetailViewStackScreensStack = ({ onToggleDrawer, canToggleDrawer }: { onTo
     isElectrumDisabled,
     navigateToElectrumSettings,
     navigateToAddWallet,
+    navigateToManageWallets,
     navigateToSettings,
     renderDrawerToggle,
     walletTransactionUpdateStatus,
@@ -770,8 +752,6 @@ const createReceiveDetailsOptions = (theme: ReturnType<typeof useTheme>) =>
       headerBackVisible: false,
     },
     (options, { route }) => {
-      if (!isIOS26OrHigher) return options;
-
       const shareMessage = route.params.headerShareMessage;
       return {
         ...options,

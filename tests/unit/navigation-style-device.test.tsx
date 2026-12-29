@@ -1,9 +1,12 @@
 import { receiveSheetOptions } from '../../components/navigationStyle';
 
 let mockIsPhone = false;
+let mockIsIOS26OrHigher = false;
 jest.mock('../../blue_modules/environment', () => ({
   isDesktop: false,
-  isIOS26OrHigher: true,
+  get isIOS26OrHigher() {
+    return mockIsIOS26OrHigher;
+  },
   get isPhone() {
     return mockIsPhone;
   },
@@ -25,8 +28,9 @@ it('keeps the classic close control on iPad and Mac when the sidebar is closed',
   expect(options().unstable_headerRightItems).toBeUndefined();
 });
 
-it('uses native header items on supported iPhones', () => {
+it.each([false, true])('uses native header items on iPhones regardless of iOS 26 (%s)', isIOS26OrHigher => {
   mockIsPhone = true;
+  mockIsIOS26OrHigher = isIOS26OrHigher;
   expect(options().unstable_headerRightItems).toBeDefined();
 });
 

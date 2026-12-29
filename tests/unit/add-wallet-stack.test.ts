@@ -46,13 +46,9 @@ describe('createImportWalletOptions', () => {
       | (() => Array<{ menu?: { items: Array<{ onPress?: () => void }> } }>)
       | undefined;
 
-    if (unstableItems) {
-      const menuButton = unstableItems()[0];
-      menuButton.menu?.items[0].onPress?.();
-    } else {
-      const headerRightElement = (options.headerRight as unknown as () => { props: { onPressMenuItem: (id: string) => void } })();
-      headerRightElement.props.onPressMenuItem('passphrase');
-    }
+    expect(unstableItems).toEqual(expect.any(Function));
+    const menuButton = unstableItems!()[0];
+    menuButton.menu?.items[0].onPress?.();
 
     expect(dismissSpy).toHaveBeenCalledTimes(1);
     expect(setParams).toHaveBeenCalledWith({ askPassphraseMenuState: true });

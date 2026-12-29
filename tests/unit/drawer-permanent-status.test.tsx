@@ -88,10 +88,10 @@ jest.mock('../../navigation/DetailViewScreensStack', () => {
   const Stack = createStack();
   const Wallet = ({ onToggleDrawer, canToggleDrawer }: { onToggleDrawer: () => void; canToggleDrawer: boolean }) => {
     const navigation = useMockNavigation();
-    const status = useDrawerStatus();
+    const drawerStatus = useDrawerStatus();
     return (
       <>
-        <MockText>{`status:${status}`}</MockText>
+        <MockText>{`status:${drawerStatus}`}</MockText>
         <MockText>{`canToggleDrawer:${canToggleDrawer}`}</MockText>
         <Button title="Close drawer" onPress={() => navigation.closeDrawer()} />
         <Button

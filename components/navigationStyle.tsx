@@ -3,7 +3,7 @@ import type { ParamListBase, RouteProp } from '@react-navigation/native';
 import React from 'react';
 import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 
-import { isDesktop, isPhone, isIOS26OrHigher } from '../blue_modules/environment';
+import { isDesktop, isPhone } from '../blue_modules/environment';
 import loc from '../loc';
 import type { DetailViewStackParamList } from '../navigation/DetailViewStackParamList';
 import { Theme } from './themes';
@@ -151,16 +151,16 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
       ];
 
       // Native header items are only supported reliably on iPhone.
-      const useIOS26HeaderItems = isIOS26OrHigher && isPhone;
+      const useNativeHeaderItems = Platform.OS === 'ios' && isPhone;
 
       if (closeButton === CloseButtonPosition.Right) {
-        if (useIOS26HeaderItems) {
+        if (useNativeHeaderItems) {
           unstable_headerRightItems = buildUnstableCloseButtonItems;
         } else {
           headerRight = renderCloseButtonElement;
         }
       } else if (closeButton === CloseButtonPosition.Left) {
-        if (useIOS26HeaderItems) {
+        if (useNativeHeaderItems) {
           unstable_headerLeftItems = buildUnstableCloseButtonItems;
         } else {
           headerLeft = renderCloseButtonElement;

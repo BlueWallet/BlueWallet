@@ -18,7 +18,7 @@ let consumers = 0;
 let dispose: (() => void) | undefined;
 let openFileHandler: (() => void) | undefined;
 let walletsInitialized = false;
-let sidebarMenu: { isOpen: boolean; toggle: () => void } | undefined;
+let drawerMenu: { isDrawerOpen: boolean; toggleDrawer: () => void } | undefined;
 
 export function setNativeOpenFileHandler(handler: (() => void) | undefined): void {
   openFileHandler = handler;
@@ -33,7 +33,7 @@ function currentContext() {
   const handlers: MenuActionHandlers = Object.assign({}, ...registrations.map(registration => registration.handlers));
   const states: MenuActionStates = Object.assign({}, ...registrations.map(registration => registration.states));
   const actions = availableMenuActions(route?.name, Object.keys(handlers) as ScreenMenuAction[], unlocked);
-  if (unlocked && root?.routes[root.index]?.name === 'DrawerRoot' && sidebarMenu) actions.push('toggleSidebar');
+  if (unlocked && root?.routes[root.index]?.name === 'DrawerRoot' && drawerMenu) actions.push('toggleSidebar');
   return {
     handlers,
     states,
@@ -48,14 +48,14 @@ function syncMenu() {
   MenuActionsEmitter?.setMenuTitles(
     JSON.stringify({
       ...getMenuActionTitles(),
-      ...(sidebarMenu ? { toggleSidebar: sidebarMenu.isOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar } : {}),
+      ...(drawerMenu ? { toggleSidebar: drawerMenu.isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar } : {}),
     }),
   );
   MenuActionsEmitter?.setRecentItems(JSON.stringify(getRecentMenuItems()));
 }
 
-export function setNativeSidebarMenu(menu: { isOpen: boolean; toggle: () => void } | undefined): void {
-  sidebarMenu = menu;
+export function setNativeDrawerMenu(nextDrawerMenu: { isDrawerOpen: boolean; toggleDrawer: () => void } | undefined): void {
+  drawerMenu = nextDrawerMenu;
   syncMenu();
 }
 
@@ -120,7 +120,7 @@ function subscribe() {
         navigateToWalletsList();
         break;
       case 'toggleSidebar':
-        sidebarMenu?.toggle();
+        drawerMenu?.toggleDrawer();
         break;
       case 'addWallet':
         navigationRef.navigate('AddWalletRoot');

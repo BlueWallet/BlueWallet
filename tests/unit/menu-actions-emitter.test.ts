@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import useMenuActions, {
   setNativeMenuWalletsInitialized,
   setNativeOpenFileHandler,
-  setNativeSidebarMenu,
+  setNativeDrawerMenu,
 } from '../../hooks/useMenuActions.native';
 import MenuActionsEmitter from '../../blue_modules/NativeMenuActionsEmitter';
 import { navigationRef, navigateToWalletsList } from '../../NavigationService';
@@ -372,14 +372,14 @@ it('opens files and recent wallets or transactions through current app navigatio
 
 it('offers a state-aware sidebar command only while the drawer is active', () => {
   const hook = renderHook(useMenuActions);
-  const toggle = jest.fn();
-  act(() => setNativeSidebarMenu({ isOpen: true, toggle }));
+  const toggleDrawer = jest.fn();
+  act(() => setNativeDrawerMenu({ isDrawerOpen: true, toggleDrawer }));
   expect(jest.mocked(MenuActionsEmitter!.setAvailableActions).mock.lastCall![0]).toContain('toggleSidebar');
   expect(JSON.parse(jest.mocked(MenuActionsEmitter!.setMenuTitles).mock.lastCall![0]).toggleSidebar).toBe('Hide Sidebar');
   emit('toggleSidebar');
-  expect(toggle).toHaveBeenCalledTimes(1);
+  expect(toggleDrawer).toHaveBeenCalledTimes(1);
 
-  act(() => setNativeSidebarMenu({ isOpen: false, toggle }));
+  act(() => setNativeDrawerMenu({ isDrawerOpen: false, toggleDrawer }));
   expect(JSON.parse(jest.mocked(MenuActionsEmitter!.setMenuTitles).mock.lastCall![0]).toggleSidebar).toBe('Show Sidebar');
   jest.mocked(navigationRef.getRootState).mockReturnValue({
     stale: false,
@@ -395,8 +395,8 @@ it('offers a state-aware sidebar command only while the drawer is active', () =>
   notifyNavigation('state');
   expect(jest.mocked(MenuActionsEmitter!.setAvailableActions).mock.lastCall![0]).not.toContain('toggleSidebar');
   emit('toggleSidebar');
-  expect(toggle).toHaveBeenCalledTimes(1);
-  act(() => setNativeSidebarMenu(undefined));
+  expect(toggleDrawer).toHaveBeenCalledTimes(1);
+  act(() => setNativeDrawerMenu(undefined));
   hook.unmount();
 });
 

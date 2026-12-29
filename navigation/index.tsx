@@ -21,7 +21,6 @@ import ElectrumServerWarning from '../screen/settings/ElectrumServerWarning';
 import { navigationGuardRouter } from './navigationGuard';
 import { ROOT_NAVIGATOR_ID } from './rootNavigatorId';
 import AppShortcut from '../screen/AppShortcut';
-import { isIOS26OrHigher } from '../blue_modules/environment';
 import { WatchOnlyWallet } from '../class/wallets/watch-only-wallet';
 
 // Lazy load all components except UnlockWith
@@ -113,8 +112,6 @@ const MainRoot = () => {
                 closeButtonPosition: CloseButtonPosition.Right,
               },
               (options, { route }) => {
-                if (!isIOS26OrHigher) return options;
-
                 const wallet = wallets.find(candidate => candidate.getID() === route.params.walletID);
                 let shareMessage: string | undefined;
                 try {
@@ -222,8 +219,6 @@ const MainRoot = () => {
                 closeButtonPosition: CloseButtonPosition.Right,
               },
               (options, { route }) => {
-                if (!isIOS26OrHigher) return options;
-
                 const shareMessage = route.params.xpub;
                 return {
                   ...options,

@@ -37,6 +37,7 @@ const AddWalletButton: React.FC<AddWalletButtonProps> = ({ onPress }) => {
       buttonStyle={[styles.ball, { backgroundColor: colors.buttonBackgroundColor }]}
       accessibilityRole="button"
       accessibilityLabel={loc.wallets.add_title}
+      testID="AddWalletButton"
       onPressMenuItem={onPressMenuItem}
       actions={actions}
       shouldOpenOnLongPress
