@@ -1,7 +1,6 @@
 import { DrawerContentScrollView, DrawerContentComponentProps, useDrawerStatus } from '@react-navigation/drawer';
 import React, { memo, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { StyleSheet, View, ViewStyle, Animated, ScrollView } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { TWallet } from '../../class/wallets/types';
 import { Header } from '../../components/Header';
 import { useTheme } from '../../components/themes';
@@ -10,7 +9,8 @@ import loc from '../../loc';
 import { useStorage } from '../../hooks/context/useStorage';
 import TotalWalletsBalance from '../../components/TotalWalletsBalance';
 import { useSettings } from '../../hooks/context/useSettings';
-import { SettingsContent, SettingsDestination } from '../settings/Settings';
+import { navigationRef } from '../../NavigationService';
+import { activeWalletID } from '../../navigation/activeWallet';
 
 enum WalletActionType {
   SetWallets = 'SET_WALLETS',
@@ -80,7 +80,15 @@ const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerCon
   const { colors } = useTheme();
   const { isTotalBalanceEnabled } = useSettings();
   const isDrawerOpen = useDrawerStatus() === 'open';
-  const [sidebarMode, setSidebarMode] = useState<'wallets' | 'settings'>('wallets');
+  const [rootState, setRootState] = useState(() => (navigationRef.isReady() ? navigationRef.getRootState() : undefined));
+  useEffect(() => {
+    const update = () => {
+      if (navigationRef.isReady()) setRootState(navigationRef.getRootState());
+    };
+    const unsubscribe = navigationRef.addListener('state', update);
+    update();
+    return unsubscribe;
+  }, []);
   const prevWalletCount = useRef(wallets.length);
 
   const fadeAnim = useRef(new Animated.Value(1)).current;
@@ -154,15 +162,9 @@ const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerCon
   }, [wallets, fadeAnim]);
 
   const currentSelectedWalletID = useMemo(() => {
-    const detailStack = props.state.routes.find(route => route.name === 'DetailViewStackScreensStack');
-    if (!detailStack?.state) return undefined;
-
-    const { routes, index = 0 } = detailStack.state;
-    const activeRoute = routes[index];
-    const params = activeRoute?.params as { walletID?: unknown; fromWalletID?: unknown; selectedWalletID?: unknown } | undefined;
-    const walletID = params?.walletID ?? params?.fromWalletID ?? params?.selectedWalletID;
+    const walletID = activeWalletID(rootState ?? props.state);
     return typeof walletID === 'string' && state.wallets.some(wallet => wallet.getID() === walletID) ? walletID : undefined;
-  }, [props.state, state.wallets]);
+  }, [props.state, rootState, state.wallets]);
 
   const stylesHook = useMemo(
     () =>
@@ -195,34 +197,9 @@ const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerCon
     });
   }, [drawerNavigation]);
 
-  const onSettingsNavigate = useCallback(
-    (destination: SettingsDestination) => {
-      drawerNavigation.navigate('DetailViewStackScreensStack', {
-        screen: destination,
-      });
-    },
-    [drawerNavigation],
-  );
-
-  const onWalletsPress = useCallback(() => {
-    setSidebarMode('wallets');
-    drawerNavigation.navigate('DetailViewStackScreensStack', {
-      screen: 'WalletsList',
-    });
-  }, [drawerNavigation]);
-
   const onNewWalletPress = useCallback(() => {
     drawerNavigation.navigate('AddWalletRoot');
   }, [drawerNavigation]);
-
-  if (sidebarMode === 'settings') {
-    return (
-      <SafeAreaView style={[stylesHook.root, styles.settingsRoot]} edges={['top']}>
-        <Header leftText={loc.settings.header} onBackPress={onWalletsPress} isDrawerList />
-        <SettingsContent onNavigate={onSettingsNavigate} style={stylesHook.root} />
-      </SafeAreaView>
-    );
-  }
 
   return (
     <DrawerContentScrollView
@@ -264,9 +241,3 @@ const DrawerList: React.FC<DrawerContentComponentProps> = memo((props: DrawerCon
 });
 
 export default DrawerList;
-
-const styles = StyleSheet.create({
-  settingsRoot: {
-    flex: 1,
-  },
-});

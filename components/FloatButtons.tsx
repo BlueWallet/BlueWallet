@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import LinearGradient from 'react-native-linear-gradient';
 import { useTheme } from './themes';
 import { isDesktop } from '../blue_modules/environment';
-import { DrawerStatusContext, useDrawerStatus } from '@react-navigation/drawer';
+import { DrawerStatusContext } from '@react-navigation/drawer';
 import debounce from '../blue_modules/debounce';
 import { WIDE_LAYOUT_MIN_LENGTH } from '../blue_modules/layout';
 import { withAlpha } from './color';
@@ -661,23 +661,16 @@ const FContainerContent = forwardRef<View, FContainerContentProps>(({ isDrawerOp
   );
 });
 
-const DrawerFContainer = forwardRef<View, FContainerProps>((props, ref) => {
-  const isDrawerOpen = useDrawerStatus() === 'open';
-  return <FContainerContent {...props} ref={ref} isDrawerOpen={isDrawerOpen} />;
-});
-
 export const FContainer = forwardRef<View, FContainerProps>((props, ref) => {
   const drawerStatus = React.useContext(DrawerStatusContext);
   const { width, height } = useWindowDimensions();
-  return drawerStatus === undefined ? (
+  return (
     <FContainerContent
       {...props}
       ref={ref}
-      isDrawerOpen={false}
-      isStandaloneWide={Math.min(width, height) >= WIDE_LAYOUT_MIN_LENGTH || isDesktop}
+      isDrawerOpen={drawerStatus === 'open'}
+      isStandaloneWide={drawerStatus === undefined && (Math.min(width, height) >= WIDE_LAYOUT_MIN_LENGTH || isDesktop)}
     />
-  ) : (
-    <DrawerFContainer {...props} ref={ref} />
   );
 });
 
