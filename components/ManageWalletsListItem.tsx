@@ -179,31 +179,33 @@ const ManageWalletsListItem: React.FC<ManageWalletsListItemProps> = ({
       </Swipeable>
     );
   } else if (item.type === ItemType.TransactionSection && item.data) {
+    let walletID: string;
+    let itemPriceUnit: BitcoinUnit;
     try {
       const w = state.wallets.find(wallet => wallet.getTransactions()?.some((tx: Transaction) => tx.hash === item.data.hash));
-
-      const walletID = w ? w.getID() : '';
-
-      const transactionStyle = {
-        borderLeftWidth: 2,
-        borderLeftColor: colors.brandingColor,
-        backgroundColor: colors.background,
-        background: colors.background,
-      };
-
-      return (
-        <TransactionListItem
-          item={item.data}
-          itemPriceUnit={w?.getPreferredBalanceUnit() || BitcoinUnit.BTC}
-          walletID={walletID}
-          renderHighlightedText={renderHighlightedText}
-          style={transactionStyle}
-        />
-      );
+      walletID = w ? w.getID() : '';
+      itemPriceUnit = w?.getPreferredBalanceUnit() || BitcoinUnit.BTC;
     } catch (e) {
       console.warn('Error rendering transaction item:', e);
       return null;
     }
+
+    const transactionStyle = {
+      borderLeftWidth: 2,
+      borderLeftColor: colors.brandingColor,
+      backgroundColor: colors.background,
+      background: colors.background,
+    };
+
+    return (
+      <TransactionListItem
+        item={item.data}
+        itemPriceUnit={itemPriceUnit}
+        walletID={walletID}
+        renderHighlightedText={renderHighlightedText}
+        style={transactionStyle}
+      />
+    );
   } else if (item.type === ItemType.AddressSection) {
     const wallet = state.wallets.find(w => w.getID() === item.data.walletID);
     if (!wallet) return null;
