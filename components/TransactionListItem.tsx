@@ -142,15 +142,16 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   const rightSubtitle = counterparty ? noteForCopy : (txMetadata?.[item.hash]?.memo || item.memo || '').trim() || addressLabel;
 
   // For LightningArkWallet rows, prepend a kind tag to the date subtitle. Such a
-  // wallet transacts entirely via Boltz swaps, so every row is Lightning; the
-  // only genuinely on-chain activity is onboarding/refill (boarding UTXOs),
-  // tagged from the synthetic `boarding-…` txid set in
+  // wallet transacts entirely off-chain: rows are Lightning, except native
+  // Arkade transfers (marked `rail: 'arkade'`) and onboarding/refill, tagged
+  // from the synthetic `boarding-…` txid set in
   // lightning-ark-wallet.getTransactions(). Other wallet types are unaffected.
-  const arkRowKind = useMemo<'Lightning' | 'Refill' | undefined>(() => {
+  const arkRowKind = useMemo<'Lightning' | 'Arkade' | 'Refill' | undefined>(() => {
     const wallet = wallets.find(w => w.getID() === item.walletID);
     if (wallet?.type !== LightningArkWallet.type) return undefined;
     const txid = (item as { txid?: string }).txid;
     if (txid?.startsWith('boarding-')) return 'Refill';
+    if ((item as { rail?: string }).rail === 'arkade') return 'Arkade';
     return 'Lightning';
   }, [item, wallets]);
 
@@ -163,7 +164,13 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
     [arkRowKind, item],
   );
 
-  const listTitleKey = useMemo((): 'pending' | 'sent' | 'received' => {
+  // A `swap-` row is a payment this wallet made, never an invoice to pay: until it settles, show where it got to.
+  const unsettledSwap =
+    (item as { txid?: string }).txid?.startsWith('swap-') && !item.ispaid ? (item.swapStatus ?? ('pending' as const)) : undefined;
+  const isDeadSwap = unsettledSwap === 'refunded' || unsettledSwap === 'failed';
+
+  const listTitleKey = useMemo((): 'pending' | 'sent' | 'received' | NonNullable<LightningTransaction['swapStatus']> => {
+    if (unsettledSwap) return unsettledSwap;
     if (isPendingRefill) return 'pending';
     if (item.category === 'receive' && item.confirmations! < 3) return 'pending';
     if (item.type === 'bitcoind_tx') return item.value! < 0 ? 'sent' : 'received';
@@ -174,15 +181,18 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
     }
     if (!item.confirmations) return 'pending';
     return item.value! < 0 ? 'sent' : 'received';
-  }, [isPendingRefill, item.category, item.confirmations, item.type, item.value, item.ispaid]);
+  }, [unsettledSwap, isPendingRefill, item.category, item.confirmations, item.type, item.value, item.ispaid]);
 
   const listTitle = useMemo(() => {
     if (listTitleKey === 'pending') return loc.transactions.pending;
     if (listTitleKey === 'sent') return loc.transactions.list_title_sent;
+    if (listTitleKey === 'refunded') return loc.transactions.list_title_refunded;
+    if (listTitleKey === 'failed') return loc.transactions.list_title_failed;
+    if (listTitleKey === 'needs_recovery') return loc.transactions.list_title_needs_recovery;
     return loc.transactions.list_title_received;
   }, [listTitleKey]);
 
-  const isPending = listTitleKey === 'pending';
+  const isPending = listTitleKey === 'pending' || listTitleKey === 'needs_recovery';
 
   const dateLine = useMemo(() => {
     const formatted = isPending ? transactionTimeToReadable(item.timestamp) : formatTransactionListDate(item.timestamp * 1000);
@@ -196,7 +206,7 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   }, [item.value, itemPriceUnit]);
 
   const rowTitle = useMemo(() => {
-    if (item.type === 'user_invoice' || item.type === 'payment_request') {
+    if (!unsettledSwap && (item.type === 'user_invoice' || item.type === 'payment_request')) {
       const currentDate = new Date();
       const now = Math.floor(currentDate.getTime() / 1000);
       const invoiceExpiration = item.timestamp + (item.expire_time ?? 3600);
@@ -207,12 +217,14 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
       }
     }
     return formattedAmount;
-  }, [item, formattedAmount]);
+  }, [item, formattedAmount, unsettledSwap]);
 
   const rowTitleStyle = useMemo<TextStyle>(() => {
     let color = colors.successColor;
 
-    if (item.type === 'user_invoice' || item.type === 'payment_request') {
+    if (isDeadSwap) {
+      color = '#9AA0AA';
+    } else if (!unsettledSwap && (item.type === 'user_invoice' || item.type === 'payment_request')) {
       const currentDate = new Date();
       const now = (currentDate.getTime() / 1000) | 0; // eslint-disable-line no-bitwise
       const invoiceExpiration = item.timestamp + (item.expire_time ?? 3600);
@@ -240,6 +252,8 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
       paddingLeft: insets.left,
     } as TextStyle;
   }, [
+    unsettledSwap,
+    isDeadSwap,
     colors.successColor,
     colors.foregroundColor,
     item.type,
@@ -253,6 +267,13 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
   ]);
 
   const determineTransactionTypeAndAvatar = () => {
+    if (unsettledSwap) {
+      return {
+        label: unsettledSwap === 'pending' ? loc.transactions.pending_transaction : listTitle,
+        icon: isDeadSwap ? <TransactionExpiredIcon /> : <TransactionPendingIcon />,
+      };
+    }
+
     // A refill awaiting settlement: show it as pending, not as a completed receive.
     if (isPendingRefill) {
       return {
@@ -268,9 +289,9 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
       };
     }
 
-    // Recovered Arkade Lightning legs are bitcoind_tx but represent Boltz swaps,
-    // not on-chain transfers — render them with the off-chain (Lightning) icon.
-    if (arkRowKind === 'Lightning' && item.type === 'bitcoind_tx') {
+    // Arkade legs are bitcoind_tx but off-chain (swaps and native transfers):
+    // render them with the off-chain icon.
+    if ((arkRowKind === 'Lightning' || arkRowKind === 'Arkade') && item.type === 'bitcoind_tx') {
       return item.value! < 0
         ? { label: loc.transactions.offchain, icon: <TransactionOffchainIcon /> }
         : { label: loc.transactions.incoming_transaction, icon: <TransactionOffchainIncomingIcon /> };
@@ -358,7 +379,9 @@ const TransactionListItemComponent: React.FC<TransactionListItemProps> = ({
           const normalizedPaymentHash =
             typeof rawPaymentHash === 'string' ? rawPaymentHash : uint8ArrayToHex(new Uint8Array(rawPaymentHash.data));
           const loaded = await LN.loadSuccessfulPayment(normalizedPaymentHash);
-          if (loaded) {
+          // LNURL pay saves a payment still in flight without its preimage; the settled row carries it.
+          if (loaded && !LN.getPreimage() && item.payment_preimage) await LN.storeSuccess(normalizedPaymentHash, item.payment_preimage);
+          if (loaded && LN.getPreimage()) {
             navigate('ScanLNDInvoiceRoot', {
               screen: 'LnurlPaySuccess',
               params: {

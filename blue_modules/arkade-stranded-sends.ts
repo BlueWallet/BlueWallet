@@ -8,20 +8,19 @@ import { errorMessage } from '../helpers/errorMessage';
 import { BoltzSwapSchema } from './arkade-adapters/realm/boltzSwapSchema';
 
 /**
- * Refunds Lightning sends that Boltz never resolved before shutting down.
- *
- * A send locked the user's sats in a VHTLC that Boltz could claim with the
- * preimage. Once its refund locktime passes, the `refundWithoutReceiver` leaf
- * lets the sender take an unclaimed lockup back with only the Ark operator.
- * The lockup parameters exist only in the rows @arkade-os/boltz-swap stored,
- * so each one is rebuilt here and handed to the SDK as a `vhtlc` contract;
- * `recoverVtxos()` then settles the matured ones back to the wallet.
+ * Recovers Lightning swaps Boltz never resolved. Past its refund locktime a
+ * send's `refundWithoutReceiver` leaf needs only the Ark operator, and the
+ * lockup parameters survive only in the rows boltz-swap stored. A row is
+ * deleted only once its funds provably cannot move again.
  */
 
 export type BoltzSwapRow = { id: string; type: string; data: string };
 
 // Boltz paid the invoice, so the lockup is its claim, never ours to refund.
 const PAID_STATUSES = ['invoice.paid', 'transaction.claim.pending', 'transaction.claimed'];
+
+// A send at these statuses has no lockup left: we took it back, or Boltz did.
+const SETTLED_SEND_STATUSES = ['transaction.claimed', 'transaction.refunded'];
 
 type StoredSubmarineSwap = {
   status: string;
@@ -48,9 +47,8 @@ const toXOnly = (key: Uint8Array): Uint8Array => (key.length === 33 ? key.subarr
 const toRelativeTimelock = (value: number): RelativeTimelock => ({ type: value < 512 ? 'blocks' : 'seconds', value: BigInt(value) });
 
 /**
- * One `vhtlc` contract for each stored send that may still hold refundable
- * sats. A row is skipped unless its rebuilt lockup matches the stored address
- * exactly.
+ * One `vhtlc` contract per stored send that may still hold refundable sats.
+ * A row is skipped unless its rebuild matches the stored address exactly.
  */
 export function strandedSendContracts(rows: BoltzSwapRow[], senderXOnly: Uint8Array): CreateContractParams[] {
   const contracts: CreateContractParams[] = [];
@@ -80,7 +78,6 @@ export function strandedSendContracts(rows: BoltzSwapRow[], senderXOnly: Uint8Ar
         unilateralRefundWithoutReceiverDelay: toRelativeTimelock(timeouts.unilateralRefundWithoutReceiver),
       });
 
-      // Rebuilt from the serialized params, as the contract manager will.
       const script = VHTLCContractHandler.createScript(params);
       if (script.address(lockup.hrp, lockup.serverPubKey).encode() !== address) {
         console.log(`[ARK] stranded send ${row.id} does not rebuild to its lockup address, skipped`);
@@ -94,10 +91,30 @@ export function strandedSendContracts(rows: BoltzSwapRow[], senderXOnly: Uint8Ar
   return contracts;
 }
 
-/** Scripts of the given lockups that still hold an unspent coin. */
-async function fundedLockups(contractManager: IContractManager, contracts: CreateContractParams[]): Promise<Set<string>> {
-  const held = await contractManager.getContractsWithVtxos({ script: contracts.map(c => c.script) }, undefined, { unspentOnly: true });
+async function fundedLockups(
+  contractManager: IContractManager,
+  contracts: CreateContractParams[],
+  { requireSynced = false } = {},
+): Promise<Set<string>> {
+  const held = await contractManager.getContractsWithVtxos({ script: contracts.map(c => c.script) }, undefined, {
+    unspentOnly: true,
+    requireSynced,
+  });
   return new Set(held.filter(({ vtxos }) => vtxos.length > 0).map(({ contract }) => contract.script));
+}
+
+/**
+ * Stored sends whose lockup still holds a coin: deleting the wallet deletes the
+ * only record that can refund them. Throws when that cannot be read fresh.
+ */
+export async function fundedStrandedSendCount(realm: Realm, wallet: Pick<Wallet, 'identity' | 'getContractManager'>): Promise<number> {
+  const rows = Array.from(realm.objects<BoltzSwapRow>(BoltzSwapSchema.name));
+  const contracts = strandedSendContracts(rows, await wallet.identity.xOnlyPublicKey());
+  if (contracts.length === 0) return 0;
+  const contractManager = await wallet.getContractManager();
+  // An unregistered lockup reads as empty, so register first; here a failure must refuse, not under-count.
+  for (const contract of contracts) await contractManager.createContract(contract);
+  return (await fundedLockups(contractManager, contracts, { requireSynced: true })).size;
 }
 
 function markRows(realm: Realm, rows: BoltzSwapRow[], ids: Set<string>, fields: Partial<StoredSubmarineSwap>) {
@@ -109,11 +126,8 @@ function markRows(realm: Realm, rows: BoltzSwapRow[], ids: Set<string>, fields: 
 }
 
 /**
- * Registers the stranded sends with the wallet, settles the matured ones and
- * marks the sends whose lockup it emptied as refunded.
- * Safe to repeat: registration is an upsert and nothing settles twice.
- *
- * @returns whether it settled or marked a send, so the caller knows to refresh.
+ * Registers the stranded sends, settles the matured ones and marks those whose
+ * lockup it emptied. Safe to repeat; true when the caller should refresh.
  */
 export async function refundStrandedSends(
   realm: Realm,
@@ -132,8 +146,7 @@ export async function refundStrandedSends(
     }
   }
 
-  // Counts only what recoverVtxos() would settle now: swept lockups past
-  // their refund locktime, plus any other swept coins of this wallet.
+  // Only what recoverVtxos() would settle now: lockups past their locktime.
   const vtxoManager = await wallet.getVtxoManager();
   const { recoverable } = await vtxoManager.getRecoverableBalance();
   const swapId = (c: CreateContractParams) => c.metadata?.boltzSwapId as string;
@@ -144,8 +157,7 @@ export async function refundStrandedSends(
 
   if (recoverable > 0n) {
     // Recorded before settling, so a refund this launch cannot confirm is
-    // still marked on a later one. Only recoverVtxos() spends these lockups:
-    // renewal leaves contract coins alone and Boltz is gone.
+    // still marked on a later one.
     const funded = await fundedLockups(contractManager, contracts);
     const fundedIds = swapIds(c => funded.has(c.script));
     markRows(realm, rows, fundedIds, { lockupFunded: true });
@@ -153,10 +165,44 @@ export async function refundStrandedSends(
     await vtxoManager.recoverVtxos();
   }
 
-  // A lockup seen funded that is now empty was refunded: mark its send so it
-  // stops offering a Refund button and is not registered again.
   const stillFunded = await fundedLockups(contractManager, contracts);
   const refunded = swapIds(c => seenFunded.has(swapId(c)) && !stillFunded.has(c.script));
   markRows(realm, rows, refunded, { refunded: true });
   return recoverable > 0n || refunded.size > 0;
+}
+
+/**
+ * Whether a row's funds have provably stopped moving. Anything unrecognised is
+ * kept: a `chain` row's `ephemeralKey` is the only key left for its on-chain
+ * leg, and a kept row costs bytes where a wrong delete costs funds.
+ */
+export function isSettledBoltzRow(row: BoltzSwapRow): boolean {
+  // A receive's lockup is Boltz's own coin behind a hold invoice: unclaimed, the payer was refunded.
+  if (row.type === 'reverse') return true;
+  try {
+    const swap = JSON.parse(row.data);
+    if (row.type === 'submarine') return swap.refunded === true || SETTLED_SEND_STATUSES.includes(swap.status);
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function pruneSettledBoltzRows(realm: Realm): number {
+  const settled = Array.from(realm.objects<BoltzSwapRow>(BoltzSwapSchema.name)).filter(isSettledBoltzRow);
+  if (settled.length === 0) return 0;
+  realm.write(() => {
+    for (const row of settled) realm.delete(row);
+  });
+  return settled.length;
+}
+
+/** Recovers first, so a send this pass marks refunded is pruned by it too. */
+export async function processStrandedBoltzSwaps(
+  realm: Realm,
+  wallet: Pick<Wallet, 'identity' | 'getContractManager' | 'getVtxoManager'>,
+): Promise<boolean> {
+  const refreshed = await refundStrandedSends(realm, wallet);
+  pruneSettledBoltzRows(realm);
+  return refreshed;
 }

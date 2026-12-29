@@ -58,25 +58,6 @@ upgrade.
 
 ---
 
-## `react-native-background-fetch`
-
-Uses a vendored `TSBackgroundFetch.xcframework`, which includes
-Mac Catalyst, instead of the standalone `TSBackgroundFetch` pod, which
-only includes iOS device and simulator binaries. Without this patch, Catalyst
-builds fail to import `TSBackgroundFetch/TSBackgroundFetch.h`.
-
-Since 4.5.0 the package no longer bundles that framework. `ios/Podfile` symlinks
-it in from the last version that did, which `package.json` installs as
-`react-native-background-fetch-catalyst`. `react-native.config.js` keeps that
-copy out of autolinking.
-
-Remove the patch, the alias with its `react-native.config.js` entry and the
-Podfile lines when the upstream pod dependency includes a Catalyst slice. When
-upgrading, verify the package still builds against that framework for all
-three destinations.
-
----
-
 ## `react-native-notifications`
 
 **What:** updates the Android library for React Native 0.88 and AGP 9:

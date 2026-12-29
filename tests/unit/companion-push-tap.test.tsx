@@ -57,7 +57,6 @@ jest.mock('../../blue_modules/notifications', () => ({
   removeAllDeliveredNotifications: jest.fn(),
   setApplicationIconBadgeNumber: jest.fn(),
 }));
-jest.mock('../../blue_modules/arkade-background', () => ({}));
 jest.mock('../../blue_modules/currency', () => ({}));
 jest.mock('../../blue_modules/fs', () => ({}));
 jest.mock('../../class/wallets/lightning-ark-wallet', () => ({ LightningArkWallet: class {} }));

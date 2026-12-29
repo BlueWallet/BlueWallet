@@ -16,6 +16,7 @@ export const SAVE_ACCOUNTING_ACTION_ID = 'save_accounting_history';
 export const SAVE_BACKUP_ACTION_ID = 'save_bip329_backup';
 
 const SATOSHIS_PER_BITCOIN = 100_000_000;
+const SWAP_STATUS = { refunded: 'Refunded', failed: 'Failed', needs_recovery: 'Needs recovery' } as const;
 
 export function finiteExportNumber(value: unknown): number | undefined {
   if (typeof value !== 'number' && typeof value !== 'string') return undefined;
@@ -135,7 +136,17 @@ export function createAccountingHistoryRows(
         (transaction.type === 'bitcoind_tx' &&
           !transaction.txid?.startsWith('boarding-utxo-') &&
           (transaction.confirmations === undefined || (confirmationCount !== undefined && confirmationCount > 0)));
-      status = transaction.failed ? 'Failed' : complete ? 'Complete' : expired ? 'Expired' : 'Pending';
+      // A `swap-` row is a payment this wallet made, not an invoice that can expire.
+      const invoiceExpired = expired && !transaction.txid?.startsWith('swap-');
+      status = transaction.swapStatus
+        ? SWAP_STATUS[transaction.swapStatus]
+        : transaction.failed
+          ? 'Failed'
+          : complete
+            ? 'Complete'
+            : invoiceExpired
+              ? 'Expired'
+              : 'Pending';
       const lightningFee = finiteExportNumber(transaction.fee);
       if (lightningFee !== undefined && Number.isSafeInteger(Math.round(Math.abs(lightningFee)))) {
         feeSats = Math.round(Math.abs(lightningFee));

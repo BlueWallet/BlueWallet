@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation, RouteProp, useLocale, useRoute } from '@react-navigation/native';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Icon from '../../components/Icon';
 import { btcToSatoshi, fiatToBTC, satoshiToBTC, satoshiToLocalCurrency } from '../../blue_modules/currency';
@@ -21,15 +21,20 @@ import { BitcoinUnit, Chain } from '../../models/bitcoinUnits';
 import { useStorage } from '../../hooks/context/useStorage';
 import { DismissKeyboardInputAccessory, DismissKeyboardInputAccessoryViewID } from '../../components/DismissKeyboardInputAccessory';
 import { LightningCustodianWallet } from '../../class/wallets/lightning-custodian-wallet';
+import { ArkWalletError, LightningArkWallet, PaymentInProgressError } from '../../class/wallets/lightning-ark-wallet';
 import { pop } from '../../NavigationService';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
 import { BlueLoading } from '../../components/BlueLoading';
 import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
+import { errorMessage } from '../../helpers/errorMessage';
+import { arkErrorMessage } from '../../helpers/arkErrorMessage';
+import type { RouteQuote } from '@arkade-os/sdk';
+import dayjs from 'dayjs';
 
 const _cacheFiatToSat: Record<string, string> = {};
 
 const LnurlPay: React.FC = () => {
-  const { wallets } = useStorage();
+  const { wallets, fetchAndSaveWalletTransactions } = useStorage();
   const { isBiometricUseCapableAndEnabled } = useBiometrics();
   const route = useRoute<RouteProp<DetailViewStackParamList, 'LnurlPay'>>();
   const { walletID, lnurl } = route.params;
@@ -39,8 +44,19 @@ const LnurlPay: React.FC = () => {
   const [_LN, setLN] = useState<Lnurl | undefined>();
   const [payButtonDisabled, setPayButtonDisabled] = useState<boolean>(true);
   const [payload, setPayload] = useState<LnurlPayServicePayload | undefined>();
+  // What the chosen wallet can send to this payee, in sats.
+  // `null`: nothing this wallet can send fits the payee's range.
+  const [range, setRange] = useState<{ min: number; max: number } | null | undefined>();
   const { navigate } = useNavigation();
   const [amount, setAmount] = useState<string | undefined>();
+  // Ark confirm step: the first tap quotes, the second sends that quote.
+  const [held, setHeld] = useState<{ quote: RouteQuote; amountSats: number; pr?: string }>();
+  // Bumped on every input change, so a quote or tap made for an older destination, wallet or amount is dropped.
+  const quoteGeneration = useRef(0);
+  useEffect(() => {
+    quoteGeneration.current += 1;
+    setHeld(undefined);
+  }, [amount, unit, walletID, lnurl]);
   const { colors } = useTheme();
   const { direction } = useLocale();
   const stylesHook = StyleSheet.create({
@@ -77,9 +93,22 @@ const LnurlPay: React.FC = () => {
   }, [isLoading]);
 
   useEffect(() => {
-    if (payload && _LN) {
+    setRange(undefined);
+    if (!payload) return;
+    if (!(wallet instanceof LightningArkWallet)) return setRange({ min: payload.min, max: payload.max });
+    let live = true;
+    wallet
+      .getLnurlPayRange({ minSendable: payload.min * 1000, maxSendable: payload.max * 1000, paymentOptions: payload.paymentOptions })
+      .then(r => live && setRange(r));
+    return () => {
+      live = false;
+    };
+  }, [payload, wallet]);
+
+  useEffect(() => {
+    if (range) {
       let originalSatAmount: number | false;
-      let newAmount: number | false | string = (originalSatAmount = _LN.getMin());
+      let newAmount: number | false | string = (originalSatAmount = range.min);
       if (!newAmount) {
         presentAlert({ message: 'Internal error: incorrect LNURL amount' });
         return;
@@ -95,11 +124,23 @@ const LnurlPay: React.FC = () => {
       }
       setAmount(newAmount.toString());
     }
-  }, [payload, _LN, unit]);
+  }, [range, unit]);
+
+  // The payee's Arkade rail on our operator, else the BOLT11 its service issues, whose success action the Lnurl keeps.
+  const quoteOnArk = async (ark: LightningArkWallet, ln: Lnurl, amountSats: number, comment?: string) => {
+    try {
+      return { quote: await ark.quoteSend(Lnurl.findlnurl(lnurl) ?? lnurl.trim(), { amountSat: amountSats, comment }), amountSats };
+    } catch (e) {
+      console.log('[ARK] no Arkade rail for this LNURL:', errorMessage(e));
+    }
+    const { pr } = await ln.requestBolt11FromLnurlPayService(amountSats, comment);
+    return { quote: await ark.quoteSend(pr), amountSats, pr };
+  };
 
   const pay = async () => {
     if (!_LN || !amount) return;
     setPayButtonDisabled(true);
+    const generation = quoteGeneration.current;
 
     const isBiometricsEnabled = await isBiometricUseCapableAndEnabled();
     if (isBiometricsEnabled) {
@@ -107,6 +148,11 @@ const LnurlPay: React.FC = () => {
         setPayButtonDisabled(false);
         return;
       }
+    }
+    // The inputs changed during the prompt: this tap was for the old ones.
+    if (generation !== quoteGeneration.current) {
+      setPayButtonDisabled(false);
+      return;
     }
 
     let amountSats: number;
@@ -128,15 +174,49 @@ const LnurlPay: React.FC = () => {
         throw new Error('Unknown unit type');
     }
 
+    let mayHaveSent = false;
     try {
-      let comment: string | undefined;
-      if (_LN.getCommentAllowed()) {
-        comment = await prompt('Comment', '', { cancelable: false, type: 'plain-text' });
+      let pr: string;
+      if (wallet instanceof LightningArkWallet && held?.amountSats === amountSats) {
+        try {
+          await wallet.sendQuote(held.quote);
+        } catch (e) {
+          const expired = (e as { name?: string })?.name === 'QuoteExpired';
+          // A failed Lightning quote is kept: a retry reuses its invoice, so a swap already paying it refuses the second send.
+          // Not once that swap is over: every retry of the quote would only answer with it again.
+          if (expired || !held.pr || (e instanceof ArkWalletError && e.final)) setHeld(undefined);
+          if (expired) throw new Error(loc.lnd.quoteExpired);
+          // The Arkade rail is a plain send with no dedupe: a lost response can hide a payment that went through.
+          mayHaveSent = !held.pr && !(e instanceof ArkWalletError);
+          throw e;
+        }
+        setHeld(undefined);
+        if (!held.pr) {
+          triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
+          navigate('ScanLNDInvoiceRoot', {
+            screen: 'Success',
+            params: { amount: amountSats, amountUnit: BitcoinUnit.SATS, invoiceDescription: payload?.description },
+          });
+          fetchAndSaveWalletTransactions(walletID);
+          setPayButtonDisabled(false);
+          return;
+        }
+        pr = held.pr;
+      } else {
+        let comment: string | undefined;
+        if (_LN.getCommentAllowed()) {
+          comment = await prompt('Comment', '', { cancelable: false, type: 'plain-text' });
+        }
+        if (wallet instanceof LightningArkWallet) {
+          const quoted = await quoteOnArk(wallet, _LN, amountSats, comment);
+          if (generation === quoteGeneration.current) setHeld(quoted);
+          setPayButtonDisabled(false);
+          return;
+        }
+        pr = (await _LN.requestBolt11FromLnurlPayService(amountSats, comment)).pr;
+        await wallet.payInvoice(pr);
       }
-
-      const bolt11payload = await _LN.requestBolt11FromLnurlPayService(amountSats, comment);
-      await wallet.payInvoice(bolt11payload.pr);
-      const decoded = wallet.decodeInvoice(bolt11payload.pr);
+      const decoded = wallet.decodeInvoice(pr);
       setPayButtonDisabled(false);
 
       triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
@@ -155,10 +235,24 @@ const LnurlPay: React.FC = () => {
       setIsLoading(false);
     } catch (err) {
       console.log((err as Error).message);
+      if (err instanceof PaymentInProgressError) {
+        // Saved now without its preimage so a restart keeps the success action; the history row completes it once settled.
+        if (held?.pr) {
+          const { payment_hash } = wallet.decodeInvoice(held.pr);
+          await _LN.storeSuccess(payment_hash, '').catch(() => {});
+          err.receipt.then(r => (r?.payment_preimage ? _LN.storeSuccess(payment_hash, r.payment_preimage) : undefined)).catch(() => {});
+        }
+        fetchAndSaveWalletTransactions(walletID);
+        presentAlert({ message: loc.lnd.paymentInProgress });
+        return pop();
+      }
+      const message = arkErrorMessage(err);
       setIsLoading(false);
-      setPayButtonDisabled(false);
       triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
-      return presentAlert({ message: (err as Error).message });
+      presentAlert({ message: mayHaveSent ? `${message}\n\n${loc.lnd.arkadeSendCheck}` : message });
+      // The button comes back only after the refresh, so the history can show the payment by then.
+      if (mayHaveSent) await fetchAndSaveWalletTransactions(walletID).catch(() => {});
+      setPayButtonDisabled(false);
     }
   };
 
@@ -200,16 +294,18 @@ const LnurlPay: React.FC = () => {
               amount={amount}
               onAmountUnitChange={setUnit}
               onChangeText={setAmount}
-              disabled={payload?.fixed}
+              disabled={range === null || range?.min === range?.max}
               unit={unit}
               inputAccessoryViewID={DismissKeyboardInputAccessoryViewID}
             />
             <DismissKeyboardInputAccessory />
             <BlueText style={styles.alignSelfCenter}>
-              {loc.formatString(loc.lndViewInvoice.please_pay_between_and, {
-                min: formatBalance(payload?.min ?? 0, unit),
-                max: formatBalance(payload?.max ?? 0, unit),
-              })}
+              {range === null
+                ? loc.lnd.lnurlNoRoute
+                : loc.formatString(loc.lndViewInvoice.please_pay_between_and, {
+                    min: formatBalance(range?.min ?? 0, unit),
+                    max: formatBalance(range?.max ?? 0, unit),
+                  })}
             </BlueText>
             <BlueSpacing20 />
             {payload?.image && (
@@ -221,7 +317,25 @@ const LnurlPay: React.FC = () => {
             <BlueText style={styles.alignSelfCenter}>{payload?.description}</BlueText>
             <BlueText style={styles.alignSelfCenter}>{payload?.domain}</BlueText>
             <BlueSpacing20 />
-            {payButtonDisabled ? <BlueLoading /> : <Button title={loc.lnd.payButton} onPress={pay} />}
+            {held && (
+              <>
+                <BlueText style={styles.alignSelfCenter}>
+                  {loc.formatString(loc.lnd.quoteFee, { fee: `${held.quote.fee} ${BitcoinUnit.SATS}` })}
+                </BlueText>
+                <BlueText style={styles.alignSelfCenter}>
+                  {loc.formatString(loc.lnd.quoteTotal, { total: `${held.quote.total} ${BitcoinUnit.SATS}` })}
+                </BlueText>
+                {typeof held.quote.meta?.expiresAt === 'number' && (
+                  <BlueText style={styles.alignSelfCenter}>
+                    {loc.formatString(loc.lnd.quoteExpires, { time: dayjs(held.quote.meta.expiresAt * 1000).format('LLL') })}
+                  </BlueText>
+                )}
+                <BlueSpacing20 />
+              </>
+            )}
+            {range !== null &&
+              (payButtonDisabled ? <BlueLoading /> : <Button title={held ? loc.lnd.confirmPayment : loc.lnd.payButton} onPress={pay} />)}
+            {held && !payButtonDisabled && <Button title={loc._.cancel} onPress={() => setHeld(undefined)} />}
             <BlueSpacing20 />
           </BlueCard>
         </ScrollView>
@@ -230,7 +344,7 @@ const LnurlPay: React.FC = () => {
     );
   };
 
-  return isLoading || !wallet || amount === undefined ? (
+  return isLoading || !wallet || (amount === undefined && range !== null) ? (
     <View style={[styles.root, stylesHook.root]}>
       <BlueLoading />
     </View>
