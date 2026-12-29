@@ -1,5 +1,6 @@
 import React, { forwardRef, useCallback, useImperativeHandle, useMemo, useRef, useEffect } from 'react';
 import {
+  AccessibilityActionEvent,
   FlatList,
   ImageBackground,
   Platform,
@@ -150,6 +151,7 @@ const NewWalletPanel: React.FC<NewWalletPanelProps> = ({ onPress, horizontal }) 
         ]}
         accessibilityRole="button"
         accessibilityLabel={loc.wallets.list_create_a_wallet}
+        accessibilityHint={loc.wallets.list_create_a_wallet_text.replace(/\s*\n\s*/g, ' ')}
       >
         <Animated.View
           style={[
@@ -452,13 +454,31 @@ export const WalletCarouselItem: React.FC<WalletCarouselItemProps> = ({
     latestTransactionText = transactionTimeToReadable(item.getLatestTransactionTime());
   }
 
+  // Keep the card as one concise screen-reader element. In particular, never
+  // disclose a hidden balance through accessibility metadata.
+  const accessibilityLabel = [walletLabel, balance || undefined, loc.wallets.list_latest_transaction, latestTransactionText]
+    .filter(Boolean)
+    .join(', ');
+  const accessibilityActions = handleLongPress ? [{ name: 'manage', label: loc.wallets.manage_title }] : undefined;
+  const onAccessibilityAction = useCallback(
+    (event: AccessibilityActionEvent) => {
+      if (event.nativeEvent.actionName === 'manage') {
+        handleLongPress?.();
+      }
+    },
+    [handleLongPress],
+  );
+
   return (
     <Animated.View
       style={[!horizontal ? [iStyles.rootLargeDevice, customStyle] : [iStyles.root, { width: itemWidth }, customStyle], animatedCardStyle]}
     >
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel={isVisible ? accessibilityLabel : undefined}
         accessibilityState={isSelectedWallet === undefined ? undefined : { selected: isSelectedWallet }}
+        accessibilityActions={accessibilityActions}
+        onAccessibilityAction={onAccessibilityAction}
         focusable={isVisible}
         testID={isVisible ? walletLabel : undefined}
         onPressIn={onPressedIn}
@@ -917,6 +937,8 @@ const WalletsCarousel = forwardRef<CarouselListRefType, WalletsCarouselProps>((p
 
   return isFlatList ? (
     <FlatList
+      accessibilityRole="list"
+      accessibilityLabel={loc.wallets.list_title}
       ref={flatListRef}
       renderItem={renderItem}
       keyExtractor={keyExtractor}
@@ -946,7 +968,12 @@ const WalletsCarousel = forwardRef<CarouselListRefType, WalletsCarouselProps>((p
       extraData={[props.extraData, data, animateChanges, newWalletsMap.current, selectedWallet, lastAddedWalletId.current]}
     />
   ) : (
-    <View style={cStyles.contentLargeScreen} testID={props.testID}>
+    <View
+      style={cStyles.contentLargeScreen}
+      testID={props.testID}
+      accessibilityRole="list"
+      accessibilityLabel={isVisible ? loc.wallets.list_title : undefined}
+    >
       {renderNonFlatListWallets()}
       {onNewWalletPress && <NewWalletPanel onPress={onNewWalletPress} horizontal={horizontal} />}
     </View>

@@ -6,6 +6,7 @@ import * as bitcoin from 'bitcoinjs-lib';
 import * as bip39 from 'bip39';
 import { BIP32Factory } from 'bip32';
 import ecc from '../../blue_modules/noble_ecc';
+import { _setSkipUpdateExchangeRate } from '../../blue_modules/currency';
 import { MultisigHDWallet } from '../../class/wallets/multisig-hd-wallet';
 import { BlueDefaultTheme } from '../../components/themes';
 import PsbtMultisig from '../../screen/send/psbtMultisig';
@@ -78,6 +79,8 @@ jest.mock('../../blue_modules/hapticFeedback', () => ({
   default: () => {},
   HapticFeedbackTypes: { NotificationError: 'NotificationError', NotificationSuccess: 'NotificationSuccess', Selection: 'Selection' },
 }));
+
+_setSkipUpdateExchangeRate();
 
 function makeWallet() {
   const w = new MultisigHDWallet();

@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render, waitFor } from '@testing-library/react-native';
+import { render, waitFor } from '@testing-library/react-native';
 import AddMultisigStep2 from '../../screen/wallets/addMultisigStep2';
 import ViewEditMultisigCosigners from '../../screen/wallets/ViewEditMultisigCosigners';
 import prompt from '../../helpers/prompt';
@@ -60,6 +60,7 @@ describe('multisig prompt failures', () => {
       sheetAskPassphrase: true,
     });
     jest.clearAllMocks();
+    navigation.setParams.mockImplementation((updates: object) => Object.assign(params, updates));
   });
 
   it.each([
@@ -78,8 +79,10 @@ describe('multisig prompt failures', () => {
   ])('clears loading without an alert when the prompt is cancelled: %s', async (_name, Component, testID) => {
     jest.mocked(prompt).mockRejectedValueOnce(new Error('Cancel Pressed'));
     const screen = render(<Component />);
-    await act(async () => {});
-    expect(screen.getByTestId(testID)).toBeTruthy();
+    await waitFor(() => {
+      expect(prompt).toHaveBeenCalled();
+      expect(screen.getByTestId(testID)).toBeTruthy();
+    });
     expect(presentAlert).not.toHaveBeenCalled();
   });
 });
