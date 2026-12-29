@@ -178,7 +178,6 @@ export const menuShortcuts: readonly {
   { action: 'toggleBlockDetails', key: 'Alt+B', scope: 'confirmedOnchainTransaction', platform: 'ios' },
   { action: 'toggleAdvancedDetails', key: 'Alt+A', scope: 'transaction', platform: 'ios' },
   { action: 'backToWallets', key: 'Shift+W', scope: 'walletDetails' },
-  { action: 'toggleSidebar', key: 'Alt+S', scope: 'sidebar', platform: 'ios' },
   { action: 'isItMyAddress', key: 'Shift+I', scope: 'anywhere' },
   { action: 'broadcastTransaction', key: 'Shift+B', scope: 'anywhere' },
   { action: 'generateWord', key: 'Shift+G', scope: 'anywhere' },
