@@ -9,7 +9,7 @@ export interface PasswordInputHandle {
   blur: () => void;
   clear: () => void;
   showError: () => void;
-  showSuccess: () => void;
+  showSuccess: (onFinished?: () => void) => void;
   reset: () => void;
   getValue: () => string;
 }
@@ -73,7 +73,7 @@ export const PasswordInput = forwardRef<PasswordInputHandle, PasswordInputProps>
           setPassword('');
         });
       },
-      showSuccess: () => {
+      showSuccess: (onFinished?: () => void) => {
         triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
         setIsSuccess(true);
 
@@ -96,7 +96,7 @@ export const PasswordInput = forwardRef<PasswordInputHandle, PasswordInputProps>
             duration: 200,
             useNativeDriver: true,
           }),
-        ]).start();
+        ]).start(() => onFinished?.());
       },
       reset: () => {
         setPassword('');
