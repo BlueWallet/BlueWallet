@@ -6,7 +6,8 @@ import { useSettings } from '../hooks/context/useSettings';
 import useScreenMenuActions from '../hooks/useScreenMenuActions';
 import { GROUP_IO_BLUEWALLET } from '../blue_modules/currency';
 import { BlueApp } from '../class/blue-app';
-import { HandOffComponentProps } from './types';
+import { HandOffActivityType, HandOffComponentProps } from './types';
+import { handoffActivityToURL } from '../navigation/handoffActivityToURL';
 
 const HandOffComponent: React.FC<HandOffComponentProps> = ({ type, title, userInfo, url }) => {
   const { isHandOffUseEnabled } = useSettings();
@@ -14,11 +15,18 @@ const HandOffComponent: React.FC<HandOffComponentProps> = ({ type, title, userIn
   const isFocused = useIsFocused();
   const enabled = screenOverride ?? isHandOffUseEnabled;
 
-  useScreenMenuActions({ toggleContinuity: () => setScreenOverride(!enabled) }, undefined, {
+  const eligible =
+    type === HandOffActivityType.Xpub
+      ? !!userInfo && Object.keys(userInfo).length > 0 && !url
+      : type === HandOffActivityType.Transaction
+        ? !!handoffActivityToURL({ activityType: type, userInfo })
+        : true;
+
+  useScreenMenuActions({ toggleContinuity: eligible ? () => setScreenOverride(!enabled) : undefined }, undefined, {
     toggleContinuity: { checked: enabled },
   });
 
-  return isFocused && enabled ? <Handoff type={type} title={title} userInfo={userInfo} url={url} /> : null;
+  return isFocused && enabled && eligible ? <Handoff type={type} title={title} userInfo={userInfo} url={url} /> : null;
 };
 
 const MemoizedHandOffComponent = React.memo(HandOffComponent);

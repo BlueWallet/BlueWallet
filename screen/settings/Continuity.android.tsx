@@ -1,7 +1,7 @@
 import React from 'react';
 import { Linking, Platform } from 'react-native';
 import { SettingsListItem } from '../../components/SettingsSection';
-import { continuityLabel } from '../../components/continuityLabel';
+import { getContinuityLabel } from '../../components/continuityLabel';
 import { useSettings } from '../../hooks/context/useSettings';
 import loc from '../../loc';
 
@@ -12,13 +12,13 @@ const Continuity = () => {
   return (
     <>
       <SettingsListItem
-        title={continuityLabel}
+        title={getContinuityLabel()}
         subtitle={loc.settings.general_continuity_android_e}
         switch={{ value: isHandOffUseEnabled, onValueChange: setIsHandOffUseEnabledAsyncStorage }}
       />
       <SettingsListItem
         title={loc.wallets.learn_more}
-        accessibilityLabel={`${continuityLabel}: ${loc.wallets.learn_more}`}
+        accessibilityLabel={`${getContinuityLabel()}: ${loc.wallets.learn_more}`}
         onPress={() =>
           Linking.openURL('https://developer.android.com/develop/better-together/continue-on').catch(error =>
             console.warn('Unable to open Continue On help:', error),

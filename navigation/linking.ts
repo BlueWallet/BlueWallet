@@ -73,7 +73,7 @@ export const filterContinuityURL = async (url: string | null): Promise<string | 
   if (!url.startsWith('bluewallet-handoff://')) {
     // These paths are registered for internal activities, not public deep links.
     // Decode before checking so encoded path separators cannot bypass the guard.
-    const path = url.split(/[?#]/, 1)[0];
+    const path = url.split(/[?#]/, 1)[0].replace(/^[a-z][a-z0-9+.-]*:/i, '');
     try {
       if (
         decodeURIComponent(path)
@@ -93,14 +93,39 @@ export const filterContinuityURL = async (url: string | null): Promise<string | 
   }
 };
 
+let pendingInitialActivity: string | null = null;
+let deliverInitialActivity: ((url: string) => void) | undefined;
+const withTimeout = <T>(promise: Promise<T>, fallback: T): Promise<T> =>
+  Promise.race([promise.catch(() => fallback), new Promise<T>(resolve => setTimeout(() => resolve(fallback), 150))]);
+
+const deferInitialActivity = (url: string) => {
+  pendingInitialActivity = url;
+  if (deliverInitialActivity) {
+    const deliver = deliverInitialActivity;
+    setTimeout(() => {
+      if (deliverInitialActivity === deliver && pendingInitialActivity === url) {
+        pendingInitialActivity = null;
+        deliver(url);
+      }
+    }, 0);
+  }
+};
+
 export const linking: LinkingOptions<RootParamList> = {
   prefixes: ['bluewallet://', 'https://bluewallet.io', 'bluewallet-handoff://'],
   async getInitialURL() {
-    const url = await Linking.getInitialURL();
-    return url ? await filterContinuityURL(url) : await getInitialHandoffURL();
+    const url = await withTimeout(Linking.getInitialURL(), null);
+    const activity = url ? await withTimeout(filterContinuityURL(url), null) : await withTimeout(getInitialHandoffURL(), null);
+    if (activity?.startsWith('bluewallet-handoff://')) {
+      deferInitialActivity(activity);
+      return null;
+    }
+    return activity;
   },
   subscribe(listener) {
     let subscribed = true;
+    deliverInitialActivity = listener;
+    if (pendingInitialActivity) deferInitialActivity(pendingInitialActivity);
     const urlSubscription = Linking.addEventListener('url', ({ url }) => {
       filterContinuityURL(url).then(filtered => {
         if (subscribed && filtered) listener(filtered);
@@ -109,6 +134,7 @@ export const linking: LinkingOptions<RootParamList> = {
     const unsubscribeHandoff = subscribeToHandoff(listener);
     return () => {
       subscribed = false;
+      if (deliverInitialActivity === listener) deliverInitialActivity = undefined;
       urlSubscription.remove();
       unsubscribeHandoff();
     };
@@ -117,6 +143,7 @@ export const linking: LinkingOptions<RootParamList> = {
     initialRouteName: 'DrawerRoot',
     screens: {
       AppShortcut: ':selectionMode(send|receive|scan)',
+      WalletXpub: 'handoff/xpub',
       DrawerRoot: {
         screens: {
           DetailViewStackScreensStack: {
@@ -126,7 +153,6 @@ export const linking: LinkingOptions<RootParamList> = {
             screens: {
               ManageWallets: 'manage-wallets',
               ReceiveDetails: { path: 'handoff/receive', parse: { isCustom: (value: string) => value === 'true' } },
-              WalletXpub: 'handoff/xpub',
               TransactionStatus: 'handoff/transaction',
             },
           } as never,

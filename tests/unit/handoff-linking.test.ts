@@ -1,7 +1,10 @@
 import { handoffActivityToURL } from '../../navigation/handoffLinking.ios';
 import { HandOffActivityType } from '../../components/types';
 
-jest.mock('../../blue_modules/NativeEventEmitter', () => ({ __esModule: true, default: {} }));
+jest.mock('../../blue_modules/NativeEventEmitter', () => ({
+  __esModule: true,
+  default: { getMostRecentUserActivity: jest.fn().mockResolvedValue(null), addListener: jest.fn(), removeListeners: jest.fn() },
+}));
 jest.mock('../../components/HandOffComponent', () => ({ getIsHandOffUseEnabled: jest.fn() }));
 jest.mock('../../navigation/continuityPreference', () => ({ canOpenContinuityURL: jest.fn() }));
 
@@ -74,7 +77,12 @@ describe('Android Continuity links', () => {
     jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(url);
     canOpenContinuityURL.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     await expect(linking.getInitialURL()).resolves.toBeNull();
-    await expect(linking.getInitialURL()).resolves.toBe(url);
+    await expect(linking.getInitialURL()).resolves.toBeNull();
+    const listener = jest.fn();
+    const unsubscribe = linking.subscribe(listener);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(listener).toHaveBeenCalledWith(url);
+    unsubscribe();
   });
 
   it('gates a running app activity and stops delivery after unsubscribe', async () => {
@@ -102,6 +110,8 @@ describe('reserved Continuity routes', () => {
   const { filterContinuityURL } = require('../../navigation/linking');
   it.each([
     'bluewallet://handoff/receive?address=attacker',
+    'bluewallet:handoff/receive?address=attacker',
+    'bluewallet:%68andoff%2Freceive?address=attacker',
     'bluewallet:///handoff/xpub?xpub=attacker',
     'https://bluewallet.io/handoff/transaction?hash=attacker',
     'bluewallet://%68andoff%2Freceive?address=attacker',
@@ -109,4 +119,19 @@ describe('reserved Continuity routes', () => {
   ])('rejects external link %s', async url => {
     await expect(filterContinuityURL(url)).resolves.toBeNull();
   });
+});
+
+it('times out a stalled native initial URL lookup', async () => {
+  const { Linking } = require('react-native');
+  const { linking } = require('../../navigation/linking');
+  const spy = jest.spyOn(Linking, 'getInitialURL').mockReturnValue(new Promise(() => {}));
+  await expect(linking.getInitialURL()).resolves.toBeNull();
+  spy.mockRestore();
+});
+
+it('maps xpub handoff to the root modal', () => {
+  const { getStateFromPath } = require('@react-navigation/native');
+  const { linking } = require('../../navigation/linking');
+  const state = getStateFromPath('handoff/xpub?xpub=test', linking.config);
+  expect(state.routes.some((route: { name: string }) => route.name === 'WalletXpub')).toBe(true);
 });

@@ -154,6 +154,7 @@ export const menuShortcuts: readonly {
     | 'transaction'
     | 'confirmedOnchainTransaction'
     | 'walletDetails'
+    | 'continuity'
     | 'walletHistoryExport'
     | 'sendDetails';
   platform?: 'ios' | 'android';
@@ -166,6 +167,7 @@ export const menuShortcuts: readonly {
   { action: 'send', key: 'Shift+S', scope: 'sendCapableTransaction' },
   { action: 'receive', key: 'Shift+R', scope: 'receiveCapableTransaction' },
   { action: 'walletDetails', key: 'D', scope: 'transactions' },
+  { action: 'toggleContinuity', key: 'Shift+H', scope: 'continuity' },
   { action: 'copyAddress', key: 'Shift+C', scope: 'receiveAddress' },
   { action: 'copyTransactionId', key: 'Shift+C', scope: 'transactionId' },
   { action: 'copyTransactionHex', key: 'Alt+Shift+C', scope: 'transactionAdvanced', platform: 'ios' },

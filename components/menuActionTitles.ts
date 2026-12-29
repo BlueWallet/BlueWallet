@@ -1,6 +1,6 @@
 import type { MenuActionTitles } from '../blue_modules/menuActions';
 import loc from '../loc';
-import { continuityLabel } from './continuityLabel';
+import { getContinuityLabel } from './continuityLabel';
 
 export function getMenuActionTitles(): MenuActionTitles {
   return {
@@ -15,7 +15,7 @@ export function getMenuActionTitles(): MenuActionTitles {
     send: loc.send.header,
     receive: loc.receive.header,
     walletDetails: loc.wallets.details_title,
-    toggleContinuity: continuityLabel,
+    toggleContinuity: getContinuityLabel(),
     copyAddress: loc.menu.copy_address,
     copyTransactionId: loc.transactions.details_copy_txid,
     copyTransactionHex: loc.transactions.details_copy_tx_hex,
