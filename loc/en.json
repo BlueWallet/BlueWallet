@@ -510,6 +510,7 @@
     "drag_to_reorder": "Drag to reorder",
     "clear_search": "Clear search",
     "details_type": "Type",
+    "details_use_bbqr": "Use BBQr for PSBT QR Codes",
     "details_use_with_hardware_wallet": "Use with Hardware Wallet",
     "details_yes_delete": "Yes, delete",
     "enter_bip38_password": "Enter password to decrypt",

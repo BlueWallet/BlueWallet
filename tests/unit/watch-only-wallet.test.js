@@ -1,7 +1,16 @@
 import assert from 'assert';
 import { Psbt } from 'bitcoinjs-lib';
 
-import { BlueURDecoder, clearUseURv1, decodeUR, encodeUR, extractSingleWorkload, setUseURv1 } from '../../blue_modules/ur';
+import {
+  BlueURDecoder,
+  clearUseURv1,
+  decodeUR,
+  encodeUR,
+  extractSingleWorkload,
+  isWalletIdUseBBQR,
+  setUseURv1,
+  setWalletIdUseBBQR,
+} from '../../blue_modules/ur';
 import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
 import { HDTaprootWallet } from '../../class/wallets/hd-taproot-wallet';
 import { uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
@@ -1218,6 +1227,26 @@ describe('BC-UR', () => {
       'B$ZP0200FMUE4KXZZ7EDBC4JQGAYCKPCIWK6FVW46U6MV672BIFFY44M6NVXMLJ5KFNKT4WVWWRXVU7KXOSQYIHQD4EJU62Z2QX3YSPFZJMOLNU3TOZ6XFML2KA4ETNHFJGLLWBLEMX5JPESMWCCSZBK',
       'B$ZP0201LD2YCA6ECFRRBOIRUNOXRAMNTPZWIR6W5PDLRAEZWK3YI7AZDZ7GLBKKGOWFXOPI5GDR6ZKLHPXIPOV5FDIZK3LH5BTYAAIA',
     ]);
+  });
+
+  it('v2: encodeUR() follows the format saved for the wallet', async () => {
+    await clearUseURv1();
+    const psbtHex =
+      '70736274ff01009a020000000258e87a21b56daf0c23be8e7070456c336f7cbaa5c8757924f545887bb2abdd750000000000ffffffff838d0427d0ec650a68aa46bb0b098aea4422c071b2ca78352a077959d07cea1d0100000000ffffffff0270aaf00800000000160014d85c2b71d0060b09c9886aeb815e50991dda124d00e1f5050000000016001400aea9a2e5f0f876a588df5546e8742d1d87008f000000000000000000';
+
+    assert.ok(!isWalletIdUseBBQR('wallet1'));
+    assert.ok(encodeUR(psbtHex, 100, 'wallet1')[0].startsWith('ur:crypto-psbt/'));
+
+    await setWalletIdUseBBQR('wallet1', true);
+    await setWalletIdUseBBQR('wallet1', true); // saving twice must not need two removals
+    assert.ok(isWalletIdUseBBQR('wallet1'));
+    assert.ok(encodeUR(psbtHex, 100, 'wallet1')[0].startsWith('B$'));
+    assert.ok(encodeUR(psbtHex, 100, 'wallet2')[0].startsWith('ur:crypto-psbt/')); // other wallets are not affected
+    assert.ok(encodeUR(psbtHex, 100, 'wallet1', 'URv2')[0].startsWith('ur:crypto-psbt/')); // forcing a format still wins
+
+    await setWalletIdUseBBQR('wallet1', false);
+    assert.ok(!isWalletIdUseBBQR('wallet1'));
+    assert.ok(encodeUR(psbtHex, 100, 'wallet1')[0].startsWith('ur:crypto-psbt/'));
   });
 
   it('v1: extractSingleWorkload() works', () => {

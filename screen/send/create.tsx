@@ -28,6 +28,7 @@ const SendCreate = () => {
     satoshiPerByte,
     psbtBase64,
     showAnimatedQr,
+    walletID,
     tx,
   } = useRoute<RouteProp<SendDetailsStackParamList, 'CreateTransaction'>>().params;
   const transaction = bitcoin.Transaction.fromHex(tx);
@@ -113,7 +114,7 @@ const SendCreate = () => {
       {showAnimatedQr && psbtBase64 ? (
         <>
           <BlueSpacing20 />
-          <DynamicQRCode value={bitcoin.Psbt.fromBase64(psbtBase64).toHex()} />
+          <DynamicQRCode value={bitcoin.Psbt.fromBase64(psbtBase64).toHex()} walletID={walletID} />
           <BlueSpacing20 />
         </>
       ) : null}
