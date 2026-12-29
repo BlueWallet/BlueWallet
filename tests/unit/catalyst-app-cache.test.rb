@@ -29,14 +29,13 @@ changed_workflow = Marshal.load(Marshal.dump(workflow))
 changed_workflow.fetch('jobs').fetch('test')['timeout-minutes'] = 99
 test_step = changed_workflow.fetch('jobs').fetch('test').fetch('steps').find { |step| step['name'] == 'Run Appium tests' }
 test_step.fetch('env')['E2E_RETRIES'] = '0'
-changed_workflow.fetch('jobs').fetch('build')['timeout-minutes'] = 99
 check('test settings and deadlines must not rebuild', CatalystAppCache.key(**options.merge(workflow: changed_workflow)) == baseline)
 
-build_step = changed_workflow.fetch('jobs').fetch('build').fetch('steps').find { |step| step['name'] == 'Build Mac Catalyst app' }
+build_step = changed_workflow.fetch('jobs').fetch('test').fetch('steps').find { |step| step['name'] == 'Build Mac Catalyst app' }
 build_step['run'] += "\necho changed build input\n"
 check('native build commands must rebuild', CatalystAppCache.key(**options.merge(workflow: changed_workflow)) != baseline)
 renamed_workflow = Marshal.load(Marshal.dump(workflow))
-renamed_workflow.fetch('jobs').fetch('build').fetch('steps').find { |step| step['name'] == 'Build Mac Catalyst app' }['name'] = 'Build app'
+renamed_workflow.fetch('jobs').fetch('test').fetch('steps').find { |step| step['name'] == 'Build Mac Catalyst app' }['name'] = 'Build app'
 begin
   CatalystAppCache.key(**options.merge(workflow: renamed_workflow))
   check('a renamed build step must not drop out of the key silently', false)
