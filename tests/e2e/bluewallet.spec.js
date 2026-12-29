@@ -151,6 +151,20 @@ describe('BlueWallet UI Tests - no wallets', () => {
         .whileElement(by.id('ElectrumSettingsScrollView'))
         .scroll(500, 'down'); // in case emu screen is small and it doesnt fit
       await element(by.id('Save')).tap();
+      // connection is not encrypted, user is warned about that first
+      await waitForId('ElectrumServerWarningProceed');
+      await element(by.id('ElectrumServerWarningProceed')).tap();
+      await waitForText('OK');
+      await element(by.text('OK')).tap();
+      // self-signed certificate: its fingerprint is shown, and server is saved only after user agrees
+      await element(by.id('HostInput')).replaceText('fortress.qtornado.com\n');
+      await waitForKeyboardToClose();
+      await element(by.id('PortInput')).replaceText('443\n');
+      await waitForKeyboardToClose();
+      await element(by.id('SSLPortInput')).tap();
+      await element(by.id('Save')).tap();
+      await waitForId('ElectrumServerWarningFingerprint');
+      await element(by.id('ElectrumServerWarningProceed')).tap();
       await waitForText('OK');
       await element(by.text('OK')).tap();
       await element(by.id('HeaderMenuButton')).tap();

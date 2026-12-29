@@ -91,6 +91,10 @@ export class HDTaprootWallet extends AbstractHDElectrumWallet {
     throw new Error('Internal error: this._node0 or this._node1 is undefined');
   }
 
+  _getBIP47PubkeyByIndex(paymentCode: string, index: number) {
+    return super._getBIP47PubkeyByIndex(paymentCode, index).subarray(1, 33); // x-only, as for the regular addresses
+  }
+
   _addPsbtInput(psbt: Psbt, input: CoinSelectReturnInput, sequence: number, masterFingerprintBuffer: Buffer) {
     if (!input.address) {
       throw new Error('Internal error: no address on Utxo during _addPsbtInput()');
