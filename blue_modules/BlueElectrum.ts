@@ -450,7 +450,7 @@ async function attemptConnectOnce(): Promise<{ ok: boolean; peer: Peer }> {
       batchingDisabledByLimit = false;
       if (ver[0].startsWith('ElectrumPersonalServer') || ver[0].startsWith('electrs') || ver[0].startsWith('Fulcrum')) {
         disableBatching = true;
-        const [electrumImplementation, electrumVersion] = ver[0].split(' ');
+        const [electrumImplementation, electrumVersion] = ver[0].split(/[/ ]/);
         switch (electrumImplementation) {
           case 'electrs':
             if (semVerToInt(electrumVersion) >= semVerToInt('0.9.0')) {
