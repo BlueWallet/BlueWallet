@@ -1,7 +1,9 @@
 import assert from 'assert';
+import * as bitcoin from 'bitcoinjs-lib';
 
 import { HDTaprootWallet } from '../../class/wallets/hd-taproot-wallet';
 import { TaprootWallet } from '../../class/wallets/taproot-wallet';
+import ecc from '../../blue_modules/noble_ecc';
 import { uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
 
 const utxos = [
@@ -197,5 +199,27 @@ describe('Taproot HD (BIP86)', () => {
     const vsize = tx.virtualSize();
     assert.ok(fee >= vsize, `fee ${fee} is below 1 sat/vbyte for ${vsize} vbytes`);
     assert.ok(fee <= vsize + 4, `fee ${fee} overpays for ${vsize} vbytes`);
+  });
+
+  it('can spend coins received to a BIP47 joint address', () => {
+    const hd = new HDTaprootWallet();
+    hd.setSecret('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
+    const payer = 'PM8TJi1RuCrgSHTzGMoayUf8xUW6zYBGXBPSWwTiMhMMwqto7G6NA4z9pN5Kn8Pbhryo2eaHMFRRcidCGdB3VCDXJD4DdPD2ZyG3ScLMEvtStAetvPMo';
+    hd._receive_payment_codes = [payer];
+    const address = hd._getBIP47AddressReceive(payer, 3); // a key with odd y, the harder one to sign for
+    assert.ok(address.startsWith('bc1p'));
+
+    const { tx } = hd.createTransaction(
+      [{ value: 100000, address, txid: 'e97f982766537c5330b50ef521bbcd8811971eb7cc9fd64bda45266136f27b82', vout: 0 }],
+      [{ address: 'bc1pgrhjjw52p6a03v635f7cnl6ttvuz9f34ujhaefm6xqtscd3m473szkl92g' }],
+      1,
+      hd._getInternalAddressByIndex(0),
+    );
+
+    assert(tx);
+    // the signature is the one the joint address asks for
+    const script = bitcoin.address.toOutputScript(address);
+    const hash = tx.hashForWitnessV1(0, [script], [100000n], bitcoin.Transaction.SIGHASH_DEFAULT);
+    assert.ok(ecc.verifySchnorr?.(hash, script.subarray(2), tx.ins[0].witness[0]));
   });
 });
