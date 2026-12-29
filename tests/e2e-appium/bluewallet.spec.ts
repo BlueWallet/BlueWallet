@@ -26,6 +26,7 @@ import {
   readSeed,
   relaunch,
   replaceAmount,
+  replaceFocusedText,
   replaceId,
   scrollDownToId,
   rowPredicate,
@@ -176,12 +177,24 @@ catalystSuite('BlueWallet UI Tests - no wallets', test => {
       await waitForId(driver, 'EncyptedAndPasswordProtectedSwitch');
       await back(driver);
 
-      // network -> electrum server fields; editing the server is Android-only in Detox
+      // network -> electrum server
       await tapId(driver, 'NetworkSettings');
       await waitForId(driver, 'ElectrumSettings');
       await tapId(driver, 'ElectrumSettings');
-      await waitForId(driver, 'PortInput');
-      await waitForId(driver, 'SSLPortInput');
+      // self-signed certificate: its fingerprint is shown before the server is saved. Nothing is saved here,
+      // the rest of this case needs default servers
+      // host field has no testID here: React Native drops it when a field stops being multiline, as this one does once loaded
+      const hostInput = driver.$('-ios predicate string:placeholderValue CONTAINS "10.20.30.40" OR value CONTAINS "10.20.30.40"');
+      await hostInput.waitForExist({ timeout: 30_000 });
+      await hostInput.click();
+      await replaceFocusedText(driver, 'fortress.qtornado.com');
+      await replaceId(driver, 'PortInput', '443');
+      await tapId(driver, 'SSLPortInput');
+      await scrollDownToId(driver, 'ElectrumSettingsScrollView', 'Save');
+      await tapId(driver, 'Save');
+      await waitForId(driver, 'ElectrumServerWarningFingerprint', 60_000);
+      await tapId(driver, 'ElectrumServerWarningCancel');
+      await waitForIdGone(driver, 'ElectrumServerWarningCancel');
       await back(driver);
       if (await driver.$('~NotificationSettings').isExisting()) {
         await tapId(driver, 'NotificationSettings');

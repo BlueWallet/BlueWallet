@@ -41,10 +41,16 @@ actor HostManager {
         guard !availableHosts.isEmpty else {
             return nil
         }
-        // Rotate the first host to the end
-        let currentHost = availableHosts.removeFirst()
-        availableHosts.append(currentHost)
-        return currentHost
+        // Rotate through the hosts, and return nil once every host has used up its retries.
+        // Without this, connectToNextAvailable looped forever when no server was reachable.
+        for _ in 0..<availableHosts.count {
+            let currentHost = availableHosts.removeFirst()
+            availableHosts.append(currentHost)
+            if !shouldSkipHost(currentHost.host) {
+                return currentHost
+            }
+        }
+        return nil
     }
 
     func shouldSkipHost(_ host: String) -> Bool {
@@ -160,7 +166,11 @@ class SwiftTCPClient {
 
         parameters.prohibitExpensivePaths = false
         parameters.expiredDNSBehavior = .allow
+        #if !targetEnvironment(macCatalyst)
+        // Multipath TCP is refused inside the macOS app sandbox ("Operation not permitted"),
+        // which left Mac widgets waiting forever. Keep it for iOS only.
         parameters.multipathServiceType = .handover
+        #endif
         
         let tcpOptions = parameters.defaultProtocolStack.internetProtocol as? NWProtocolTCP.Options
         tcpOptions?.enableFastOpen = false  
@@ -273,12 +283,13 @@ class SwiftTCPClient {
                 let timeoutWorkItem = DispatchWorkItem { [weak self] in
                     guard let self = self else { return }
                     
-                    syncQueue.sync {
-                        if !isContinuationResolved {
-                            self.connectionState = .failed(SwiftTCPClientError.readTimedOut)
-                            print("Connection to \(host):\(port) timed out after \(self.readTimeout) seconds")
-                            completeOnce(.failure(SwiftTCPClientError.readTimedOut))
-                        }
+                    // completeOnce takes syncQueue itself. Calling it from inside syncQueue.sync
+                    // re-entered the same serial queue and crashed the extension on every timeout.
+                    let alreadyResolved = syncQueue.sync { isContinuationResolved }
+                    if !alreadyResolved {
+                        self.connectionState = .failed(SwiftTCPClientError.readTimedOut)
+                        print("Connection to \(host):\(port) timed out after \(self.readTimeout) seconds")
+                        completeOnce(.failure(SwiftTCPClientError.readTimedOut))
                     }
                 }
                 

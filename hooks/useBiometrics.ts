@@ -118,18 +118,13 @@ const useBiometrics = () => {
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [deviceBiometricType, setDeviceBiometricType] = useState<'TouchID' | 'FaceID' | 'Biometrics' | undefined>(undefined);
 
-  useEffect(() => {
-    const fetchBiometricEnabledStatus = async () => {
-      const enabled = await isBiometricUseEnabled();
-      setBiometricEnabled(enabled);
-
-      const biometricType = await type();
-      setDeviceBiometricType(biometricType);
-    };
-
-    fetchBiometricEnabledStatus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const setBiometricUseEnabled = useCallback(
+    async (value: boolean) => {
+      await setItem(STORAGEKEY, value === true ? '1' : '');
+      setBiometricEnabled(value);
+    },
+    [setItem],
+  );
 
   const isDeviceBiometricCapable = useCallback(async () => {
     try {
@@ -174,13 +169,18 @@ const useBiometrics = () => {
     return isEnabled && isCapable;
   }, [isBiometricUseEnabled, isDeviceBiometricCapable]);
 
-  const setBiometricUseEnabled = useCallback(
-    async (value: boolean) => {
-      await setItem(STORAGEKEY, value === true ? '1' : '');
-      setBiometricEnabled(value);
-    },
-    [setItem],
-  );
+  useEffect(() => {
+    const fetchBiometricEnabledStatus = async () => {
+      const enabled = await isBiometricUseEnabled();
+      setBiometricEnabled(enabled);
+
+      const biometricType = await type();
+      setDeviceBiometricType(biometricType);
+    };
+
+    fetchBiometricEnabledStatus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return {
     isDeviceBiometricCapable,
