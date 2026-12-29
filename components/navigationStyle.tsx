@@ -3,7 +3,7 @@ import type { ParamListBase, RouteProp } from '@react-navigation/native';
 import React from 'react';
 import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 
-import { isDesktop, isPhone } from '../blue_modules/environment';
+import { isDesktop } from '../blue_modules/environment';
 import loc from '../loc';
 import type { DetailViewStackParamList } from '../navigation/DetailViewStackParamList';
 import { Theme } from './themes';
@@ -150,8 +150,7 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
         },
       ];
 
-      // Native header items are only supported reliably on iPhone.
-      const useNativeHeaderItems = Platform.OS === 'ios' && isPhone;
+      const useNativeHeaderItems = Platform.OS === 'ios';
 
       if (closeButton === CloseButtonPosition.Right) {
         if (useNativeHeaderItems) {

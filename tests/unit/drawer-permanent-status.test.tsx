@@ -10,13 +10,9 @@ import DrawerRoot from '../../navigation/DrawerRoot';
 let mockWindowWidth = 1024;
 let mockWindowHeight = 600;
 let mockDrawerMountCount = 0;
-let mockIsPhone = false;
 const mockDimensionListeners = new Set<() => void>();
 jest.mock('@react-native-async-storage/async-storage');
 jest.mock('../../blue_modules/environment', () => ({
-  get isPhone() {
-    return mockIsPhone;
-  },
   isDesktop: false,
   isIOS26OrHigher: false,
 }));
@@ -173,12 +169,10 @@ afterEach(async () => {
   mockWindowWidth = 1024;
   mockWindowHeight = 600;
   mockDrawerMountCount = 0;
-  mockIsPhone = false;
 });
 
-it('keeps the sidebar closed on a wide landscape phone', async () => {
-  mockIsPhone = true;
-  mockWindowWidth = 852;
+it('keeps the drawer closed and unmounted below the minimum window width', async () => {
+  mockWindowWidth = 743;
   const readsBefore = (AsyncStorage.getItem as jest.Mock).mock.calls.length;
   render(
     <NavigationContainer>
@@ -192,10 +186,9 @@ it('keeps the sidebar closed on a wide landscape phone', async () => {
   expect(mockDrawerMountCount).toBe(0);
 });
 
-it('allows an unfolded handset to open the sidebar when its window is large enough', async () => {
-  mockIsPhone = true;
-  mockWindowWidth = 800;
-  mockWindowHeight = 800;
+it('opens the drawer at the minimum window width regardless of height', async () => {
+  mockWindowWidth = 744;
+  mockWindowHeight = 390;
   render(
     <NavigationContainer>
       <DrawerRoot />
@@ -205,8 +198,7 @@ it('allows an unfolded handset to open the sidebar when its window is large enou
   expect(screen.getByText('canToggleDrawer:true')).toBeTruthy();
 });
 
-it('loads the preference when a compact handset unfolds and closes again when folded', async () => {
-  mockIsPhone = true;
+it('loads the preference when the window widens and closes when it narrows', async () => {
   mockWindowWidth = 390;
   render(
     <NavigationContainer>

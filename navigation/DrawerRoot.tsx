@@ -14,7 +14,7 @@ import DetailViewStackScreensStack from './DetailViewScreensStack';
 import { DrawerParamList } from './DrawerParamList';
 import useCompanionListeners from '../hooks/useCompanionListeners';
 import { setNativeDrawerMenu } from '../hooks/useMenuActions';
-import { isDesktop, isPhone } from '../blue_modules/environment';
+import { isDesktop } from '../blue_modules/environment';
 import { LazyLoadingIndicator } from './LazyLoadingIndicator';
 import { permanentDrawerRouter } from './permanentDrawerRouter';
 
@@ -27,18 +27,16 @@ const DrawerNavigationContext = createContext<{
   openDrawer: () => void;
   setDrawerClosedPreference: (isDrawerClosed: boolean) => void;
   canToggleDrawer: boolean;
-  canHostDrawer: boolean;
 }>({
   registerDrawerNavigation: () => {},
   closeDrawer: () => {},
   openDrawer: () => {},
   setDrawerClosedPreference: () => {},
   canToggleDrawer: false,
-  canHostDrawer: false,
 });
 const DrawerContent = (props: DrawerContentComponentProps) => {
   const isDrawerOpen = getDrawerStatusFromState(props.state) === 'open';
-  const { canHostDrawer } = useContext(DrawerNavigationContext);
+  const { canToggleDrawer } = useContext(DrawerNavigationContext);
   // Keep native gradient views mounted across drawer toggles so they retain their colors.
   return (
     <View
@@ -46,7 +44,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
       accessibilityElementsHidden={!isDrawerOpen}
       importantForAccessibility={isDrawerOpen ? 'auto' : 'no-hide-descendants'}
     >
-      {canHostDrawer && <DrawerList {...props} />}
+      {canToggleDrawer && <DrawerList {...props} />}
     </View>
   );
 };
@@ -71,10 +69,9 @@ const DrawerScreen = ({ navigation: drawerNavigation }: DrawerScreenProps<Drawer
 };
 
 const DrawerRoot = () => {
-  const { width, height } = useWindowDimensions();
-  const isCompactHandset = isPhone && Math.min(width, height) < WIDE_LAYOUT_MIN_LENGTH;
-  const canToggleDrawer = !isCompactHandset && width >= WIDE_LAYOUT_MIN_LENGTH;
-  const [isDrawerReady, setIsDrawerReady] = useState(isCompactHandset);
+  const { width } = useWindowDimensions();
+  const canToggleDrawer = width >= WIDE_LAYOUT_MIN_LENGTH;
+  const [isDrawerReady, setIsDrawerReady] = useState(!canToggleDrawer);
   const drawerNavigation = useRef<DrawerNavigation | null>(null);
   const unsubscribeDrawerState = useRef<(() => void) | undefined>(undefined);
   const isDrawerManuallyClosed = useRef(false);
@@ -129,16 +126,15 @@ const DrawerRoot = () => {
       openDrawer,
       setDrawerClosedPreference,
       canToggleDrawer,
-      canHostDrawer: !isCompactHandset,
     }),
-    [registerDrawerNavigation, closeDrawer, openDrawer, setDrawerClosedPreference, canToggleDrawer, isCompactHandset],
+    [registerDrawerNavigation, closeDrawer, openDrawer, setDrawerClosedPreference, canToggleDrawer],
   );
 
   useEffect(() => {
     syncDrawer();
   }, [canToggleDrawer, syncDrawer]);
   useEffect(() => {
-    if (isCompactHandset) {
+    if (!canToggleDrawer) {
       setIsDrawerReady(true);
       return;
     }
@@ -165,7 +161,7 @@ const DrawerRoot = () => {
     return () => {
       active = false;
     };
-  }, [isCompactHandset, syncDrawer]);
+  }, [canToggleDrawer, syncDrawer]);
   useCompanionListeners();
 
   return (
