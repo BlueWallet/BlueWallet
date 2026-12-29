@@ -5,7 +5,6 @@ import ViewEditMultisigCosigners from '../../screen/wallets/ViewEditMultisigCosi
 import prompt from '../../helpers/prompt';
 import presentAlert from '../../components/Alert';
 import loc from '../../loc';
-import { retainScanResult } from '../../hooks/useScanQRCode';
 
 const mnemonic = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 const params: Record<string, any> = {};
@@ -31,7 +30,7 @@ jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
   useNavigation: () => navigation,
   useRoute: () => ({ params }),
-  useFocusEffect: (callback: () => void) => require('react').useEffect(callback, [callback]),
+  useFocusEffect: () => {},
   usePreventRemove: () => {},
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
@@ -58,7 +57,7 @@ describe('multisig prompt failures', () => {
       sheetImportResultId: 'scan-result-id',
       sheetAskPassphrase: true,
     });
-    jest.resetAllMocks();
+    jest.clearAllMocks();
     navigation.setParams.mockImplementation((updates: object) => Object.assign(params, updates));
   });
 
@@ -66,7 +65,6 @@ describe('multisig prompt failures', () => {
     ['add cosigner', AddMultisigStep2, 'CreateButton'],
     ['edit cosigner', ViewEditMultisigCosigners, 'VaultCosignersSave'],
   ])('clears loading and reports a prompt failure when importing from the sheet: %s', async (_name, Component, testID) => {
-    if (Component === ViewEditMultisigCosigners) params.sheetImportResultId = retainScanResult(mnemonic);
     jest.mocked(prompt).mockRejectedValueOnce(new Error(loc.errors.prompt_failed));
     const screen = render(<Component />);
     await waitFor(() => expect(presentAlert).toHaveBeenCalledWith({ message: loc.errors.prompt_failed }));
@@ -77,7 +75,6 @@ describe('multisig prompt failures', () => {
     ['add cosigner', AddMultisigStep2, 'CreateButton'],
     ['edit cosigner', ViewEditMultisigCosigners, 'VaultCosignersSave'],
   ])('clears loading without an alert when the prompt is cancelled: %s', async (_name, Component, testID) => {
-    if (Component === ViewEditMultisigCosigners) params.sheetImportResultId = retainScanResult(mnemonic);
     jest.mocked(prompt).mockRejectedValueOnce(new Error('Cancel Pressed'));
     const screen = render(<Component />);
     await waitFor(() => {
