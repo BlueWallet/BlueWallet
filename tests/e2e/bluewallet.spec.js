@@ -1359,6 +1359,8 @@ describe('BlueWallet UI Tests - no wallets', () => {
       .toBeVisible()
       .whileElement(by.id('ViewEditMultisigCosignersFlatList'))
       .scroll(100, 'down');
+    // RN ScrollView takes a tap for itself while it scrolls and for 16ms after that
+    await sleep(1000);
     await element(by.id('VaultCosignerForgetSeed3')).tap();
     // after forget, "I have mnemonics" button should appear for this cosigner
     await waitFor(element(by.id('VaultCosignerImportMnemonics3')))
@@ -1401,6 +1403,7 @@ describe('BlueWallet UI Tests - no wallets', () => {
       .toBeVisible()
       .whileElement(by.id('ViewEditMultisigCosignersFlatList'))
       .scroll(100, 'down');
+    await sleep(1000); // same as above
     await element(by.id('VaultCosignerImportMnemonics3')).tap();
     await waitForId('MnemonicInputSheet');
     await element(by.id('MnemonicInputSheet')).replaceText(
