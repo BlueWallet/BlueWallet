@@ -8,6 +8,7 @@ import { getDrawerStatusFromState } from '@react-navigation/drawer';
 import DrawerRoot from '../../navigation/DrawerRoot';
 
 let mockWindowWidth = 1024;
+let mockWindowHeight = 600;
 let mockDrawerMountCount = 0;
 let mockIsPhone = false;
 const mockDimensionListeners = new Set<() => void>();
@@ -33,7 +34,7 @@ jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
         },
         () => mockWindowWidth,
       ),
-      height: 600,
+      height: mockWindowHeight,
       scale: 1,
       fontScale: 1,
     };
@@ -170,6 +171,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => {});
   mockWindowWidth = 1024;
+  mockWindowHeight = 600;
   mockDrawerMountCount = 0;
   mockIsPhone = false;
 });
@@ -177,6 +179,7 @@ afterEach(async () => {
 it('keeps the sidebar closed on a wide landscape phone', async () => {
   mockIsPhone = true;
   mockWindowWidth = 852;
+  const readsBefore = (AsyncStorage.getItem as jest.Mock).mock.calls.length;
   render(
     <NavigationContainer>
       <DrawerRoot />
@@ -185,6 +188,44 @@ it('keeps the sidebar closed on a wide landscape phone', async () => {
   await act(async () => {});
   expect(screen.getByText('status:closed')).toBeTruthy();
   expect(screen.getByText('canToggleDrawer:false')).toBeTruthy();
+  expect((AsyncStorage.getItem as jest.Mock).mock.calls.length).toBe(readsBefore);
+  expect(mockDrawerMountCount).toBe(0);
+});
+
+it('allows an unfolded handset to open the sidebar when its window is large enough', async () => {
+  mockIsPhone = true;
+  mockWindowWidth = 800;
+  mockWindowHeight = 800;
+  render(
+    <NavigationContainer>
+      <DrawerRoot />
+    </NavigationContainer>,
+  );
+  await waitFor(() => expect(screen.getByText('status:open')).toBeTruthy());
+  expect(screen.getByText('canToggleDrawer:true')).toBeTruthy();
+});
+
+it('loads the preference when a compact handset unfolds and closes again when folded', async () => {
+  mockIsPhone = true;
+  mockWindowWidth = 390;
+  render(
+    <NavigationContainer>
+      <DrawerRoot />
+    </NavigationContainer>,
+  );
+  expect(screen.getByText('status:closed')).toBeTruthy();
+  act(() => {
+    mockWindowWidth = 800;
+    mockWindowHeight = 800;
+    mockDimensionListeners.forEach(listener => listener());
+  });
+  await waitFor(() => expect(screen.getByText('status:open')).toBeTruthy());
+  act(() => {
+    mockWindowWidth = 390;
+    mockWindowHeight = 600;
+    mockDimensionListeners.forEach(listener => listener());
+  });
+  await waitFor(() => expect(screen.getByText('status:closed')).toBeTruthy());
 });
 
 it('restores the manual sidebar preference after resizing and remounting', async () => {
@@ -250,6 +291,17 @@ it('keeps the wide drawer open when a close action is dispatched', async () => {
   fireEvent.press(screen.getByText('Close drawer'));
   expect(screen.getByText('drawer:permanent:open:320')).toBeTruthy();
   expect(screen.getByText('status:open')).toBeTruthy();
+});
+
+it('does not add a Back destination for the open permanent sidebar', async () => {
+  const navigationRef = createNavigationContainerRef();
+  render(
+    <NavigationContainer ref={navigationRef}>
+      <DrawerRoot />
+    </NavigationContainer>,
+  );
+  await waitFor(() => expect(screen.getByText('status:open')).toBeTruthy());
+  expect(navigationRef.canGoBack()).toBe(false);
 });
 
 it('closes and opens the drawer when the window crosses the width breakpoint', async () => {

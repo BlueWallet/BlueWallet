@@ -16,6 +16,7 @@ import useCompanionListeners from '../hooks/useCompanionListeners';
 import { setNativeSidebarMenu } from '../hooks/useMenuActions';
 import { isDesktop, isPhone } from '../blue_modules/environment';
 import { LazyLoadingIndicator } from './LazyLoadingIndicator';
+import { permanentDrawerRouter } from './permanentDrawerRouter';
 
 const Drawer = createDrawerNavigator<DrawerParamList>();
 const DRAWER_PREFERENCE_KEY = 'DrawerSidebarManuallyClosed';
@@ -26,15 +27,18 @@ const DrawerNavigationContext = createContext<{
   openDrawer: () => void;
   setDrawerClosedPreference: (closed: boolean) => void;
   canToggleDrawer: boolean;
+  canHostDrawer: boolean;
 }>({
   registerNavigation: () => {},
   closeDrawer: () => {},
   openDrawer: () => {},
   setDrawerClosedPreference: () => {},
   canToggleDrawer: false,
+  canHostDrawer: false,
 });
 const DrawerContent = (props: DrawerContentComponentProps) => {
   const isDrawerOpen = getDrawerStatusFromState(props.state) === 'open';
+  const { canHostDrawer } = useContext(DrawerNavigationContext);
   // Keep native gradient views mounted across drawer toggles so they retain their colors.
   return (
     <View
@@ -42,7 +46,7 @@ const DrawerContent = (props: DrawerContentComponentProps) => {
       accessibilityElementsHidden={!isDrawerOpen}
       importantForAccessibility={isDrawerOpen ? 'auto' : 'no-hide-descendants'}
     >
-      <DrawerList {...props} />
+      {canHostDrawer && <DrawerList {...props} />}
     </View>
   );
 };
@@ -66,9 +70,10 @@ const DrawerScreen = ({ navigation }: DrawerScreenProps<DrawerParamList, 'Detail
 };
 
 const DrawerRoot = () => {
-  const { width } = useWindowDimensions();
-  const isWide = !isPhone && width >= WIDE_LAYOUT_MIN_LENGTH;
-  const [drawerReady, setDrawerReady] = useState(false);
+  const { width, height } = useWindowDimensions();
+  const isCompactHandset = isPhone && Math.min(width, height) < WIDE_LAYOUT_MIN_LENGTH;
+  const isWide = !isCompactHandset && width >= WIDE_LAYOUT_MIN_LENGTH;
+  const [drawerReady, setDrawerReady] = useState(isCompactHandset);
   const drawerNavigation = useRef<DrawerNavigation | null>(null);
   const unsubscribeState = useRef<(() => void) | undefined>(undefined);
   const manuallyClosed = useRef(false);
@@ -121,14 +126,24 @@ const DrawerRoot = () => {
       openDrawer,
       setDrawerClosedPreference,
       canToggleDrawer: isWide,
+      canHostDrawer: !isCompactHandset,
     }),
-    [registerNavigation, closeDrawer, openDrawer, setDrawerClosedPreference, isWide],
+    [registerNavigation, closeDrawer, openDrawer, setDrawerClosedPreference, isWide, isCompactHandset],
   );
 
   useEffect(() => {
     syncDrawer();
   }, [isWide, syncDrawer]);
   useEffect(() => {
+    if (isCompactHandset) {
+      setDrawerReady(true);
+      return;
+    }
+    if (preferenceLoaded.current) {
+      syncDrawer();
+      return;
+    }
+    setDrawerReady(false);
     let active = true;
     AsyncStorage.getItem(DRAWER_PREFERENCE_KEY)
       .then(value => {
@@ -147,7 +162,7 @@ const DrawerRoot = () => {
     return () => {
       active = false;
     };
-  }, [syncDrawer]);
+  }, [isCompactHandset, syncDrawer]);
   useCompanionListeners();
 
   return (
@@ -160,6 +175,7 @@ const DrawerRoot = () => {
       >
         <DrawerNavigationContext.Provider value={drawerContext}>
           <Drawer.Navigator
+            UNSTABLE_router={permanentDrawerRouter}
             screenOptions={({ navigation }) => ({
               drawerStyle: {
                 width: getDrawerStatusFromState(navigation.getState()) === 'open' ? Math.min(320, width) : 0,
