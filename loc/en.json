@@ -682,6 +682,8 @@
     "toggle_sidebar": "Toggle Sidebar",
     "show_sidebar": "Show Sidebar",
     "hide_sidebar": "Hide Sidebar",
+    "sidebar_opened": "Sidebar shown",
+    "sidebar_closed": "Sidebar hidden",
     "copy_address": "Copy Address",
     "keyboard_shortcuts": "Keyboard Shortcuts…",
     "keyboard_shortcuts_title": "Keyboard Shortcuts",

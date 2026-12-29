@@ -248,7 +248,7 @@ const DetailViewStackScreensStack = ({ onToggleDrawer, canToggleDrawer }: { onTo
       AccessibilityInfo.isScreenReaderEnabled()
         .then(enabled => {
           if (!enabled) return;
-          AccessibilityInfo.announceForAccessibility(isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar);
+          AccessibilityInfo.announceForAccessibility(isDrawerOpen ? loc.menu.sidebar_opened : loc.menu.sidebar_closed);
         })
         .catch(() => {});
     });
@@ -412,44 +412,48 @@ const DetailViewStackScreensStack = ({ onToggleDrawer, canToggleDrawer }: { onTo
       title: '',
       headerLargeTitle: false,
       headerShadowVisible: false,
-      headerStyle: { backgroundColor: theme.colors.customHeader },
+      ...(isIOS26OrHigher ? { headerTransparent: true } : { headerStyle: { backgroundColor: theme.colors.customHeader } }),
       headerLeft: renderHeaderLeft,
       headerRight: () => RightBarButtons,
-      unstable_headerLeftItems: (): NativeStackHeaderItem[] => {
-        const items: NativeStackHeaderItem[] = [];
-        const element = renderConnectionStatus();
-        if (element != null) items.push({ type: 'custom', element, hidesSharedBackground: true });
-        if (canToggleDrawer) {
-          items.push({ type: 'custom', element: renderDrawerToggle({}), hidesSharedBackground: true });
-        }
-        return items;
-      },
-      unstable_headerRightItems: () => {
-        const items: HeaderRightItem[] = [];
-        if (!isDrawerOpen) {
-          items.push({
-            type: 'button',
-            label: loc.wallets.add_title,
-            icon: { type: 'sfSymbol', name: 'plus' },
-            variant: 'prominent',
-            tintColor: theme.colors.headerProminentButtonBackgroundColor,
-            identifier: 'AddWalletButton',
-            accessibilityLabel: 'AddWalletButton',
-            onPress: navigateToAddWallet,
-          });
-        }
-        if (!isDesktop) {
-          items.push({
-            type: 'button',
-            label: loc.settings.default_title,
-            icon: { type: 'sfSymbol', name: 'ellipsis' },
-            identifier: 'SettingsButton',
-            accessibilityLabel: 'SettingsButton',
-            onPress: navigateToSettings,
-          });
-        }
-        return items;
-      },
+      ...(isIOS26OrHigher
+        ? {
+            unstable_headerLeftItems: (): NativeStackHeaderItem[] => {
+              const items: NativeStackHeaderItem[] = [];
+              const element = renderConnectionStatus();
+              if (element != null) items.push({ type: 'custom', element, hidesSharedBackground: true });
+              if (canToggleDrawer) {
+                items.push({ type: 'custom', element: renderDrawerToggle({}), hidesSharedBackground: true });
+              }
+              return items;
+            },
+            unstable_headerRightItems: () => {
+              const items: HeaderRightItem[] = [];
+              if (!isDrawerOpen) {
+                items.push({
+                  type: 'button',
+                  label: loc.wallets.add_title,
+                  icon: { type: 'sfSymbol', name: 'plus' },
+                  variant: 'prominent',
+                  tintColor: theme.colors.headerProminentButtonBackgroundColor,
+                  identifier: 'AddWalletButton',
+                  accessibilityLabel: loc.wallets.add_title,
+                  onPress: navigateToAddWallet,
+                });
+              }
+              if (!isDesktop) {
+                items.push({
+                  type: 'button',
+                  label: loc.settings.default_title,
+                  icon: { type: 'sfSymbol', name: 'ellipsis' },
+                  identifier: 'SettingsButton',
+                  accessibilityLabel: loc.settings.default_title,
+                  onPress: navigateToSettings,
+                });
+              }
+              return items;
+            },
+          }
+        : {}),
     };
   }, [
     RightBarButtons,
@@ -611,14 +615,22 @@ const DetailViewStackScreensStack = ({ onToggleDrawer, canToggleDrawer }: { onTo
 
         <DetailViewStack.Screen name="Settings" component={LazySettings} options={settingsScreenOptions(loc.settings.header)} />
         <DetailViewStack.Screen name="Currency" component={LazyCurrency} options={settingsScreenOptions(loc.settings.currency)} />
-        <DetailViewStack.Screen name="GeneralSettings" component={LazyGeneralSettings} options={settingsScreenOptions(loc.settings.general)} />
+        <DetailViewStack.Screen
+          name="GeneralSettings"
+          component={LazyGeneralSettings}
+          options={settingsScreenOptions(loc.settings.general)}
+        />
         <DetailViewStack.Screen
           name="PlausibleDeniability"
           component={LazyPlausibleDeniability}
           options={settingsScreenOptions(loc.plausibledeniability.title)}
         />
         <DetailViewStack.Screen name="Licensing" component={LazyLicensing} options={settingsScreenOptions(loc.settings.license)} />
-        <DetailViewStack.Screen name="NetworkSettings" component={LazyNetworkSettings} options={settingsScreenOptions(loc.settings.network)} />
+        <DetailViewStack.Screen
+          name="NetworkSettings"
+          component={LazyNetworkSettings}
+          options={settingsScreenOptions(loc.settings.network)}
+        />
         <DetailViewStack.Screen
           name="SettingsBlockExplorer"
           component={LazySettingsBlockExplorer}

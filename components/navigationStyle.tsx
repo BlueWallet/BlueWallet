@@ -195,6 +195,7 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
         ...(unstable_headerRightItems ? { unstable_headerRightItems } : {}),
         ...(unstable_headerLeftItems ? { unstable_headerLeftItems } : {}),
         ...opts,
+        ...((isModal || isFormSheet) && !opts.headerLeft && !headerLeft ? { headerLeft: undefined } : {}),
         statusBarStyle,
       };
 

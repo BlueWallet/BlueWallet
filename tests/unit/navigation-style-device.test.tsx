@@ -29,3 +29,7 @@ it('uses native header items on supported iPhones', () => {
   mockIsPhone = true;
   expect(options().unstable_headerRightItems).toBeDefined();
 });
+
+it('clears an inherited header-left control on receive sheets', () => {
+  expect(options()).toHaveProperty('headerLeft', undefined);
+});
