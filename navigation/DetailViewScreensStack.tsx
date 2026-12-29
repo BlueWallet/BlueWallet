@@ -33,7 +33,6 @@ import { useStorage } from '../hooks/context/useStorage';
 import { WalletTransactionsStatus } from '../components/Context/StorageProvider';
 import AddWalletButton from '../components/AddWalletButton';
 import getWalletTransactionsOptions from './helpers/getWalletTransactionsOptions';
-import { getWalletListHeaderRightItems } from './helpers/getWalletListHeaderRightItems';
 import { createSettingsScreenOptions, getSettingsHeaderOptions } from './helpers/getSettingsHeaderOptions';
 import { isDesktop } from '../blue_modules/environment';
 import * as BlueElectrum from '../blue_modules/BlueElectrum';
@@ -428,14 +427,18 @@ const DetailViewStackScreensStack = ({ onToggleDrawer, canToggleDrawer }: { onTo
         }
         return items;
       },
-      unstable_headerRightItems: () =>
-        getWalletListHeaderRightItems({
-          isDrawerOpen,
-          isDesktop,
-          onAddWallet: navigateToAddWallet,
-          onSettings: navigateToSettings,
-          onManageWallets: navigateToManageWallets,
-        }),
+      unstable_headerRightItems: (): NativeStackHeaderItem[] => {
+        const items: NativeStackHeaderItem[] = [];
+        if (!isDrawerOpen)
+          items.push({ type: 'custom', element: <AddWalletButton onPress={navigateToAddWallet} />, hidesSharedBackground: true });
+        if (!isDesktop)
+          items.push({
+            type: 'custom',
+            element: <SettingsButton onPress={navigateToSettings} onManageWalletPress={navigateToManageWallets} />,
+            hidesSharedBackground: true,
+          });
+        return items;
+      },
     };
   }, [
     RightBarButtons,
@@ -484,6 +487,7 @@ const DetailViewStackScreensStack = ({ onToggleDrawer, canToggleDrawer }: { onTo
             getWalletTransactionsOptions({
               route,
               screenWidth: windowWidth,
+              canToggleDrawer,
               headerTintColor: theme.colors.foregroundColor,
               dark: theme.dark,
             })

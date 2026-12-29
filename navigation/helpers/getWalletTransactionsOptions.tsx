@@ -26,10 +26,11 @@ type WalletTransactionsScrolledHeaderTitleProps = {
   walletLabel: string;
   balance: string;
   isScrolled: boolean;
+  canToggleDrawer: boolean;
 };
 
-const getScrolledHeaderTitleLayout = (screenWidth: number) => {
-  const titleInsetLeft = Platform.OS === 'ios' ? 40 : 72;
+const getScrolledHeaderTitleLayout = (screenWidth: number, canToggleDrawer: boolean) => {
+  const titleInsetLeft = (Platform.OS === 'ios' ? 40 : 72) + (canToggleDrawer ? 56 : 0);
   const titleInsetRight = Platform.OS === 'ios' ? 96 : 84;
   return {
     maxWidth: Math.max(0, screenWidth - titleInsetLeft - titleInsetRight),
@@ -57,10 +58,11 @@ const WalletTransactionsScrolledHeaderTitle: React.FC<WalletTransactionsScrolled
   walletLabel,
   balance,
   isScrolled,
+  canToggleDrawer,
 }) => {
   const { width: screenWidth } = useWindowDimensions();
   const { colors } = useTheme();
-  const { maxWidth, titleInsetLeft, titleInsetRight } = getScrolledHeaderTitleLayout(screenWidth);
+  const { maxWidth, titleInsetLeft, titleInsetRight } = getScrolledHeaderTitleLayout(screenWidth, canToggleDrawer);
   const opacity = useSharedValue(0);
   const animatedStyle = useAnimatedStyle(() => ({
     opacity: usesIosAnimatedHeader ? opacity.value : 1,
@@ -90,7 +92,11 @@ const WalletTransactionsScrolledHeaderTitle: React.FC<WalletTransactionsScrolled
   const headerContent =
     Platform.OS === 'ios' ? (
       <View style={[styles.iosHeaderRoot, { width: screenWidth }]} pointerEvents="box-none">
-        <View style={[styles.container, styles.iosTitleArea, { left: titleInsetLeft, right: titleInsetRight }]} pointerEvents="box-none">
+        <View
+          testID="WalletTransactionsTitleArea"
+          style={[styles.container, styles.iosTitleArea, { left: titleInsetLeft, right: titleInsetRight }]}
+          pointerEvents="box-none"
+        >
           {titleContent}
         </View>
       </View>
@@ -172,18 +178,20 @@ const getWalletTransactionsBaseOptions = (): NativeStackNavigationOptions => ({
 const getWalletTransactionsOptions = ({
   route,
   screenWidth,
+  canToggleDrawer,
   headerTintColor,
   dark,
 }: {
   route: WalletTransactionsRouteProps;
   screenWidth: number;
+  canToggleDrawer: boolean;
   headerTintColor: string;
   dark: boolean;
 }): NativeStackNavigationOptions => {
   const { walletID } = route.params;
   const isScrolled = route.params.headerIsScrolled ?? false;
   const base = getWalletTransactionsBaseOptions();
-  const { titleInsetRight } = getScrolledHeaderTitleLayout(screenWidth);
+  const { titleInsetRight } = getScrolledHeaderTitleLayout(screenWidth, canToggleDrawer);
   const showScrolledTitle = isScrolled || usesIosAnimatedHeader;
   const options: WalletTransactionsScrolledHeaderOptions = {
     ...base,
@@ -192,6 +200,7 @@ const getWalletTransactionsOptions = ({
           walletLabel: route.params.headerWalletLabel ?? '',
           balance: route.params.headerWalletBalance ?? '',
           isScrolled,
+          canToggleDrawer,
         })
       : '',
     ...(Platform.OS === 'ios' && showScrolledTitle

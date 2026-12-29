@@ -13,3 +13,11 @@ it('follows the active root modal and falls back to the covered wallet when need
   expect(activeWalletID({ routes: [drawer, { name: 'SendDetailsRoot' }], index: 1 } as any)).toBe('a');
   expect(activeWalletID({ routes: [drawer, { name: 'Settings' }], index: 1 } as any)).toBeUndefined();
 });
+
+it('keeps the covered wallet selected while choosing a wallet for Azteco redemption', () => {
+  const drawer = { name: 'DrawerRoot', state: { routes: [{ name: 'WalletTransactions', params: { walletID: 'a' } }], index: 0 } };
+  const modal = { name: 'AztecoRedeemRoot', state: { routes: [{ name: 'AztecoRedeem' }, { name: 'SelectWallet' }], index: 1 } };
+  expect(activeWalletID({ routes: [drawer, modal], index: 1 } as any)).toBe('a');
+  modal.state.routes[1] = { name: 'SelectWallet', params: { walletID: 'b' } } as any;
+  expect(activeWalletID({ routes: [drawer, modal], index: 1 } as any)).toBe('b');
+});

@@ -3,7 +3,7 @@ import useScreenMenuActions from '../../hooks/useScreenMenuActions';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigation, RouteProp, useFocusEffect, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { BackHandler, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { BackHandler, Platform, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, { Easing, Layout, useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import Share from 'react-native-share';
 import * as BlueElectrum from '../../blue_modules/BlueElectrum';
@@ -33,7 +33,6 @@ import { SuccessView } from '../send/success';
 import { BlueSpacing40 } from '../../components/BlueSpacing';
 import { BlueLoading } from '../../components/BlueLoading';
 import SafeAreaScrollView from '../../components/SafeAreaScrollView';
-import { isIOS26OrHigher } from '../../blue_modules/environment';
 
 const segmentControlValues = [loc.wallets.details_address, loc.bip47.payment_code];
 
@@ -710,7 +709,7 @@ const ReceiveDetails = () => {
   const shareMessage = currentTab === segmentControlValues[0] ? bip21encoded : paymentCodeString;
 
   useEffect(() => {
-    if (!isIOS26OrHigher) return;
+    if (Platform.OS !== 'ios') return;
 
     const headerShareMessage = shareMessage || undefined;
     if (route.params.headerShareMessage !== headerShareMessage) {
@@ -773,7 +772,7 @@ const ReceiveDetails = () => {
                 onPress={showMoreOptionsSheet}
               />
             )}
-            {!isIOS26OrHigher && (
+            {Platform.OS !== 'ios' && (
               <Button
                 onPress={handleShareButtonPressed}
                 title={loc.receive.details_share}

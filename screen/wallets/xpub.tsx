@@ -1,7 +1,7 @@
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, LayoutChangeEvent, View } from 'react-native';
+import { ActivityIndicator, LayoutChangeEvent, Platform, View } from 'react-native';
 import Share from 'react-native-share';
 import BlueText from '../../components/BlueText';
 import Button from '../../components/Button';
@@ -18,7 +18,6 @@ import { useSettings } from '../../hooks/context/useSettings';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
 import { WalletDescriptor } from '../../class/wallet-descriptor.ts';
 import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
-import { isIOS26OrHigher } from '../../blue_modules/environment';
 
 type WalletXpubRouteProp = RouteProp<DetailViewStackParamList, 'WalletXpub'>;
 
@@ -75,6 +74,11 @@ const WalletXpub: React.FC = () => {
     };
   }, [navigation, wallet, xpub]);
 
+  useEffect(() => {
+    const headerShareMessage = xPubText || xpub;
+    if (route.params.headerShareMessage !== headerShareMessage) navigation.setParams({ headerShareMessage });
+  }, [navigation, route.params.headerShareMessage, xPubText, xpub]);
+
   const onLayout = (e: LayoutChangeEvent) => {
     const { height, width } = e.nativeEvent.layout;
 
@@ -125,7 +129,7 @@ const WalletXpub: React.FC = () => {
             )}
           </View>
           <HandOffComponent title={loc.wallets.xpub_title} type={HandOffActivityType.Xpub} userInfo={{ xpub: xPubText }} />
-          {!isIOS26OrHigher && (
+          {Platform.OS !== 'ios' && (
             <View style={styles.share}>
               <Button onPress={handleShareButtonPressed} title={loc.receive.details_share} />
             </View>

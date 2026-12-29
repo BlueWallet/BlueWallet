@@ -219,7 +219,7 @@ const MainRoot = () => {
                 closeButtonPosition: CloseButtonPosition.Right,
               },
               (options, { route }) => {
-                const shareMessage = route.params.xpub;
+                const shareMessage = route.params.headerShareMessage ?? route.params.xpub;
                 return {
                   ...options,
                   unstable_headerLeftItems: () => [

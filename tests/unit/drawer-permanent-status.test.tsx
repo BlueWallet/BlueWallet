@@ -2,10 +2,10 @@ import React from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createNavigationContainerRef, NavigationContainer, useNavigation } from '@react-navigation/native';
+import { createNavigationContainerRef, DrawerActions, DrawerRouter, NavigationContainer, useNavigation } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { getDrawerStatusFromState } from '@react-navigation/drawer';
-import DrawerRoot from '../../navigation/DrawerRoot';
+import DrawerRoot, { permanentDrawerRouter } from '../../navigation/DrawerRoot';
 
 let mockWindowWidth = 1024;
 let mockWindowHeight = 600;
@@ -419,4 +419,16 @@ it('keeps the narrow drawer closed when navigating through receive modals', asyn
   fireEvent.press(screen.getByText('Receive options'));
   expect(navigationRef.getCurrentRoute()?.name).toBe('ReceiveCustomAmount');
   expect(getDrawerStatusFromState(navigationRef.getRootState() as Parameters<typeof getDrawerStatusFromState>[0])).toBe('closed');
+});
+
+it('does not consume Back or close the sidebar when its route is focused', () => {
+  const router = DrawerRouter({ defaultStatus: 'closed' });
+  const overrides = permanentDrawerRouter(router);
+  const options = { routeNames: ['Detail'], routeParamList: { Detail: undefined }, routeGetIdList: {} };
+  const initial = router.getInitialState(options);
+  const open = router.getStateForAction(initial, DrawerActions.openDrawer(), options)!;
+  if (open.stale !== false) throw new Error('Expected a complete drawer state');
+  expect(open.history).toContainEqual({ type: 'drawer', status: 'open' });
+  expect(overrides.getStateForRouteFocus(open, open.routes[0].key)).toBe(open);
+  expect(overrides.getStateForAction(open, { type: 'GO_BACK' }, options)).toBeNull();
 });

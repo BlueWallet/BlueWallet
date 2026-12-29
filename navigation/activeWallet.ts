@@ -9,6 +9,7 @@ const inheritedWalletRoutes = new Set([
   'ReceiveMoreOptions',
   'ReceiveAddressLabel',
   'SendDetailsRoot',
+  'AztecoRedeemRoot',
   'ScanLNDInvoiceRoot',
   'LNDCreateInvoiceRoot',
   'ScanQRCode',
