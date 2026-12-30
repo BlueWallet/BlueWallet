@@ -16,7 +16,7 @@ jest.mock('@react-navigation/native', () => ({
   useRoute: () => ({ params: { payload: 'bitcoin:test-address', contentHash: 'test-hash' } }),
   useFocusEffect: () => {},
 }));
-jest.mock('../../NavigationService', () => ({ getCurrentWalletID: jest.fn() }));
+jest.mock('../../NavigationService', () => ({ getCurrentWalletID: jest.fn(() => 'on-screen-wallet') }));
 jest.mock('../../class/deeplink-schema-match', () => ({
   __esModule: true,
   default: { navigationRouteFor: jest.fn((_input, callback) => callback(['SendDetailsRoot', { address: 'test-address' }])) },
@@ -35,6 +35,11 @@ it('replaces the clipboard sheet with the payment screen', () => {
   const screen = render(<ClipboardDetected />);
   fireEvent.press(screen.getByTestId('ClipboardDetectedUse'));
   expect(replace).toHaveBeenCalledWith('SendDetailsRoot', { address: 'test-address' });
+  expect(DeeplinkSchemaMatch.navigationRouteFor).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.any(Function),
+    expect.objectContaining({ preferredWalletID: 'on-screen-wallet' }),
+  );
   expect(goBack).not.toHaveBeenCalled();
 });
 

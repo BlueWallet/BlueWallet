@@ -16,6 +16,9 @@ import triggerHapticFeedback, { HapticFeedbackTypes } from '../blue_modules/hapt
 import { navigationRef } from '../NavigationService';
 import { useStorage } from './context/useStorage';
 
+/** One follow-up while still foreground after iOS returns empty before the paste prompt. */
+const CLIPBOARD_RETRY_DELAY_MS = 800;
+
 const CLIPBOARD_DETECTED_ROUTE = 'ClipboardDetected';
 
 // Reading the pasteboard while the app is `inactive` (normal for the iOS Simulator until its
@@ -53,6 +56,7 @@ const useClipboardDetection = (enabled: boolean) => {
     let retryOnActivation = false;
     let activation = 0;
     let generation = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
     const readClipboard = async (): Promise<void> => {
       if (!subscribed || waitingForInitialNotification || !foreground || readInFlight || (!readPending && !retryOnActivation)) return;
@@ -67,6 +71,13 @@ const useClipboardDetection = (enabled: boolean) => {
         if (!subscribed || generation !== readGeneration) return;
         if (pasteBlocked) {
           retryOnActivation = !isRetry;
+          if (!isRetry && subscribed && foreground && activation === readActivation) {
+            clearRetryTimer();
+            retryTimer = setTimeout(() => {
+              retryTimer = undefined;
+              requestRead();
+            }, CLIPBOARD_RETRY_DELAY_MS);
+          }
           return;
         }
         const lastSeenHash = await getLastSeenClipboardHash();
@@ -92,11 +103,17 @@ const useClipboardDetection = (enabled: boolean) => {
       }
     };
     const requestRead = () => readClipboard().catch(() => {});
+    const clearRetryTimer = () => {
+      if (!retryTimer) return;
+      clearTimeout(retryTimer);
+      retryTimer = undefined;
+    };
 
     const cancelRead = () => {
       generation += 1;
       readPending = false;
       retryOnActivation = false;
+      clearRetryTimer();
     };
     foregroundHandlers.current = {
       cancel: cancelRead,
@@ -106,6 +123,7 @@ const useClipboardDetection = (enabled: boolean) => {
           generation += 1;
           readPending = true;
           retryOnActivation = false;
+          clearRetryTimer();
         }
       },
       enter(previous, skipRead) {
@@ -115,6 +133,7 @@ const useClipboardDetection = (enabled: boolean) => {
           cancelRead();
           return;
         }
+        clearRetryTimer();
         if (isDesktop && previous === 'inactive' && !retryOnActivation) readPending = true;
         requestRead();
       },
@@ -126,6 +145,7 @@ const useClipboardDetection = (enabled: boolean) => {
             generation += 1;
             readPending = true;
             retryOnActivation = false;
+            clearRetryTimer();
             requestRead();
           })
         : undefined;
@@ -148,6 +168,7 @@ const useClipboardDetection = (enabled: boolean) => {
 
     return () => {
       subscribed = false;
+      clearRetryTimer();
       clipboardSubscription?.remove();
       foregroundHandlers.current = null;
     };

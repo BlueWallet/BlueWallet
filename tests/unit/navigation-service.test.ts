@@ -40,6 +40,30 @@ describe('getCurrentWalletID', () => {
   });
 });
 
+test('finds the active wallet below a root clipboard sheet instead of stale route params', () => {
+  mockState({
+    index: 2,
+    routes: [
+      { name: 'DrawerRoot', state: { index: 0, routes: [{ name: 'WalletTransactions', params: { walletID: 'other' } }] } },
+      {
+        name: 'SendDetailsRoot',
+        params: { screen: 'SendDetails', params: { walletID: 'stale' } },
+        state: {
+          index: 1,
+          routes: [
+            { name: 'SendDetails', params: { walletID: 'first' } },
+            { name: 'SendDetails', params: { walletID: 'selected' } },
+            { name: 'SendDetails', params: { walletID: 'forward' } },
+          ],
+        },
+      },
+      { name: 'ClipboardDetected', params: { payload: 'bitcoin:addr' } },
+    ],
+  });
+  expect(getCurrentWalletID()).toBe('selected');
+  jest.restoreAllMocks();
+});
+
 test('finds the active wallet below a root scanner instead of stale route params', () => {
   mockState({
     index: 2,

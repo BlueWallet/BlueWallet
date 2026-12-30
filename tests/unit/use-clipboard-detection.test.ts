@@ -105,6 +105,21 @@ it('does not read the clipboard on resume when a push notification was handled',
   expect(navigationRef.dispatch).not.toHaveBeenCalled();
 });
 
+it('retries a blocked paste once while remaining active', async () => {
+  jest.useFakeTimers();
+  jest.mocked(readClipboardForDetection).mockResolvedValueOnce({ content: undefined, pasteBlocked: true });
+  renderHook(useClipboardDetection, { initialProps: true });
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(800);
+  });
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+  expect(navigationRef.dispatch).toHaveBeenCalledWith(expect.objectContaining({ name: 'ClipboardDetected' }));
+  jest.useRealTimers();
+});
+
 it('retries a blocked read once when AppState returns to active', async () => {
   jest.mocked(readClipboardForDetection).mockResolvedValue({ content: undefined, pasteBlocked: true });
   const hook = renderHook(useClipboardDetection, { initialProps: true });
