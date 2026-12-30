@@ -162,8 +162,10 @@ catalystSuite('Mac Catalyst menus, sidebar and file access', test => {
     // The refresh pill temporarily moves the header toggle while the list settles.
     await driver.$('-ios predicate string:label == "Updating..."').waitForExist({ reverse: true, timeout: 120_000 });
     await tapButtonWithLabel(driver, 'Hide Sidebar');
-    await waitForIdGone(driver, 'CreateAWallet');
+    // The main wallet list also contains CreateAWallet when the sidebar is closed.
+    await waitForId(driver, 'OpenDrawerButton');
     await tapButtonWithLabel(driver, 'Show Sidebar');
+    await waitForId(driver, 'CloseDrawerButton');
     await waitForId(driver, 'Toggle Wallet');
   });
 

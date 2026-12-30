@@ -6,13 +6,25 @@ import { NativeModules } from 'react-native';
 import DeviceInfo from 'react-native-device-info';
 import { appiumLogFilters, redactAppiumLogs, redactSecrets, secretValues } from '../e2e-appium/redact';
 import { secret } from '../e2e-appium/config';
-import { rowPredicate } from '../e2e-appium/driver';
+import { back, rowPredicate } from '../e2e-appium/driver';
+import type { Driver } from '../e2e-appium/driver';
 
 jest.mock('react-native-device-info', () => ({ getBundleId: jest.fn() }));
 
 describe('Catalyst e2e harness', () => {
   it('matches a ListItem by its title and a merged row by its title prefix', () => {
     assert.strictEqual(rowPredicate('ARS ($)'), 'elementType == 9 AND (label == "ARS ($)" OR label BEGINSWITH "ARS ($),")');
+  });
+
+  it.each([true, false])('uses Close on a modal when available (%s), otherwise Back', async hasClose => {
+    const firstButton = { waitForExist: jest.fn(), click: jest.fn() };
+    const closeButton = { isExisting: jest.fn().mockResolvedValue(hasClose), click: jest.fn() };
+    const driver = {
+      $: jest.fn((selector: string) => (selector.includes('@label="Close"') ? closeButton : firstButton)),
+    } as unknown as Driver;
+    await back(driver);
+    expect(closeButton.click).toHaveBeenCalledTimes(hasClose ? 1 : 0);
+    expect(firstButton.click).toHaveBeenCalledTimes(hasClose ? 0 : 1);
   });
 
   const env = { ...process.env };

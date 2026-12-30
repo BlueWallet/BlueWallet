@@ -431,11 +431,13 @@ export const openSettings = async (driver: Driver) => {
   await waitForId(driver, 'SettingsRoot');
 };
 export const back = async (driver: Driver) => {
-  // UIKit labels the back button with the previous screen's title on Catalyst.
+  // A modal can have Share on the left and Close on the right. Prefer Close
+  // in the foreground bar; otherwise UIKit uses the previous screen title for Back.
   // XPath last() is global; class-chain [-1] can select an underlying window's bar.
-  const button = driver.$('(//XCUIElementTypeNavigationBar)[last()]/XCUIElementTypeButton[1]');
-  await button.waitForExist({ timeout: 30_000 });
-  await button.click();
+  const firstButton = driver.$('(//XCUIElementTypeNavigationBar)[last()]/XCUIElementTypeButton[1]');
+  await firstButton.waitForExist({ timeout: 30_000 });
+  const closeButton = driver.$('(//XCUIElementTypeNavigationBar)[last()]/XCUIElementTypeButton[@label="Close"]');
+  await ((await closeButton.isExisting()) ? closeButton : firstButton).click();
 };
 // Every element query snapshots the whole accessibility tree, which takes seconds on
 // hosted CI, so the header menu is located with one XPath query instead of a sheet probe,
