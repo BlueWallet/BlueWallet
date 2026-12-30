@@ -24,6 +24,11 @@ describe('iOS Handoff privacy', () => {
     expect(Handoff).not.toHaveBeenCalled();
   });
 
+  it('does not advertise an explorer activity that cannot be restored', () => {
+    render(<HandOffComponent type={HandOffActivityType.ViewInBlockExplorer} url="https://example.com/tx/test" />);
+    expect(Handoff).not.toHaveBeenCalled();
+  });
+
   it('continues to advertise an explicit xpub activity without a web URL', () => {
     render(<HandOffComponent type={HandOffActivityType.Xpub} userInfo={{ xpub: 'xpub-test' }} />);
     expect(Handoff).toHaveBeenCalled();

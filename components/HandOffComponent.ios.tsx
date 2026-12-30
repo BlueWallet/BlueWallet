@@ -20,7 +20,7 @@ const HandOffComponent: React.FC<HandOffComponentProps> = ({ type, title, userIn
       ? !!userInfo && Object.keys(userInfo).length > 0 && !url
       : type === HandOffActivityType.Transaction
         ? !!handoffActivityToURL({ activityType: type, userInfo })
-        : true;
+        : type !== HandOffActivityType.ViewInBlockExplorer;
 
   useScreenMenuActions({ toggleContinuity: eligible ? () => setScreenOverride(!enabled) : undefined }, undefined, {
     toggleContinuity: { checked: enabled },

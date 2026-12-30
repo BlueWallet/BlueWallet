@@ -59,10 +59,12 @@ jest.mock('../../hooks/context/useStorage', () => ({
 }));
 
 let mockWalletSubscribe: any = null;
+let mockUseActualWalletSubscribe = false;
 
 jest.mock('../../hooks/useWalletSubscribe', () => ({
   __esModule: true,
-  default: () => mockWalletSubscribe,
+  default: (...args: any[]) =>
+    mockUseActualWalletSubscribe ? jest.requireActual('../../hooks/useWalletSubscribe').default(...args) : mockWalletSubscribe,
 }));
 
 let routeParams: any = { hash: 'mock-tx', walletID: 'mock-wallet', key: 'transaction-status-test' };
@@ -304,12 +306,32 @@ describe('TransactionStatus regression', () => {
       saveToDisk: jest.fn(() => Promise.resolve()),
     };
     mockWalletSubscribe = null;
+    mockUseActualWalletSubscribe = false;
     routeParams = { hash: 'mock-tx', walletID: 'mock-wallet' };
     mockLanguage = 'en';
   });
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('loads a handed-off transaction when its wallet is absent on this device', async () => {
+    const BlueElectrum = require('../../blue_modules/BlueElectrum');
+    mockUseActualWalletSubscribe = true;
+    routeParams = { hash: 'a'.repeat(64), walletID: 'remote-wallet' };
+    const view = render(<TransactionStatus />);
+    await waitFor(() => expect(BlueElectrum.multiGetTransactionByTxid).toHaveBeenCalledWith([routeParams.hash], true, 10));
+    await waitFor(() => expect(view.getByText('Advanced')).toBeTruthy());
+    expect(mockFetchAndSaveWalletTransactions).not.toHaveBeenCalled();
+  });
+
+  it('shows the loading error when a remote transaction cannot be fetched', async () => {
+    const BlueElectrum = require('../../blue_modules/BlueElectrum');
+    mockUseActualWalletSubscribe = true;
+    routeParams = { hash: 'b'.repeat(64), walletID: 'remote-wallet' };
+    (BlueElectrum.multiGetTransactionByTxid as jest.Mock).mockResolvedValueOnce({});
+    const view = render(<TransactionStatus />);
+    await waitFor(() => expect(view.getByText('loading error')).toBeTruthy());
   });
 
   it('ignores a transaction left in merged route params for a different hash', () => {

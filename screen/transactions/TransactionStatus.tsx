@@ -131,7 +131,7 @@ type Action =
     }
   | { type: ActionType.SetEta; payload: string }
   | { type: ActionType.SetIntervalMs; payload: number }
-  | { type: ActionType.SetWallet; payload: TWallet };
+  | { type: ActionType.SetWallet; payload: TWallet | null };
 
 const reducer = (state: State, action: Action): State => {
   switch (action.type) {
@@ -176,7 +176,7 @@ const TransactionStatus: React.FC = () => {
   const transactionIdCopyRef = useRef<CopyTextToClipboardHandle>(null);
   const transactionHexCopyRef = useRef<CopyTextToClipboardHandle>(null);
   const { wallets, txMetadata, counterpartyMetadata, addressMetadata, fetchAndSaveWalletTransactions, saveToDisk } = useStorage();
-  const subscribedWallet = useWalletSubscribe(walletID);
+  const subscribedWallet = useWalletSubscribe(walletID, { allowMissing: true });
   const recentOwningWallet = wallet ?? subscribedWallet ?? wallets.find(candidate => candidate.getID() === walletID);
   const hideBalanceInRecentMenu = recentOwningWallet?.hideBalance;
   const hideFromRecentMenu = recentOwningWallet?.getHideTransactionsInWalletsList?.() ?? false;
@@ -443,7 +443,7 @@ const TransactionStatus: React.FC = () => {
   }, [hash, subscribedWallet]);
 
   useEffect(() => {
-    dispatch({ type: ActionType.SetWallet, payload: subscribedWallet });
+    dispatch({ type: ActionType.SetWallet, payload: subscribedWallet ?? null });
   }, [subscribedWallet]);
 
   // Fetch transaction hex when advanced section is expanded
