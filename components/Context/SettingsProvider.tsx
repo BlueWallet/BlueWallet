@@ -110,7 +110,7 @@ const defaultSettingsContext: SettingsContextType = {
   setIsWidgetBalanceDisplayAllowedStorage: async () => {},
   isLegacyURv1Enabled: false,
   setIsLegacyURv1EnabledStorage: async () => {},
-  isClipboardGetContentEnabled: true,
+  isClipboardGetContentEnabled: false,
   setIsClipboardGetContentEnabledStorage: async () => {},
   isTotalBalanceEnabled: true,
   setIsTotalBalanceEnabledStorage: async () => {},
@@ -132,7 +132,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = React.m
   const [isDoNotTrackEnabled, setIsDoNotTrackEnabled] = useState<boolean>(false);
   const [isWidgetBalanceDisplayAllowed, setIsWidgetBalanceDisplayAllowed] = useState<boolean>(true);
   const [isLegacyURv1Enabled, setIsLegacyURv1Enabled] = useState<boolean>(false);
-  const [isClipboardGetContentEnabled, setIsClipboardGetContentEnabled] = useState<boolean>(true);
+  const [isClipboardGetContentEnabled, setIsClipboardGetContentEnabled] = useState<boolean>(false);
   const [isTotalBalanceEnabled, setIsTotalBalanceEnabled] = useState<boolean>(true);
   const [totalBalancePreferredUnit, setTotalBalancePreferredUnit] = useState<BitcoinUnit>(BitcoinUnit.BTC);
   const [selectedBlockExplorer, setSelectedBlockExplorer] = useState<BlockExplorer>(BLOCK_EXPLORERS.default);
