@@ -36,7 +36,10 @@ export const PasswordInput = forwardRef<PasswordInputHandle, PasswordInputProps>
         inputRef.current?.focus();
       },
       blur: () => inputRef.current?.blur(),
-      clear: () => setPassword(''),
+      clear: () => {
+        setPassword('');
+        onChangeText?.('');
+      },
       getValue: () => password,
       showError: () => {
         triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
@@ -71,6 +74,7 @@ export const PasswordInput = forwardRef<PasswordInputHandle, PasswordInputProps>
         ]).start(() => {
           // Clear password after shake
           setPassword('');
+          onChangeText?.('');
         });
       },
       showSuccess: (onFinished?: () => void) => {
@@ -100,6 +104,7 @@ export const PasswordInput = forwardRef<PasswordInputHandle, PasswordInputProps>
       },
       reset: () => {
         setPassword('');
+        onChangeText?.('');
         setIsSuccess(false);
         shakeAnimation.setValue(0);
         checkmarkScale.setValue(0);
