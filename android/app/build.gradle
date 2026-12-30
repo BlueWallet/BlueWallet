@@ -94,6 +94,8 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "8.0.6"
+        // Fixed per release: without it the Bugsnag plugin writes a random one, so no two builds match.
+        manifestPlaceholders += [bugsnagBuildUuid: "${getVersionName()}-${getVersionCode()}"]
         testBuildType System.getProperty('testBuildType', 'debug')
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         // Keep compatibility across react-native-capture-protection flavor changes.

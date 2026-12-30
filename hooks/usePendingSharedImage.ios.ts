@@ -10,27 +10,30 @@ const usePendingSharedImage = (enabled: boolean, handleOpenURL: OpenURLHandler) 
   const drainRequested = useRef(false);
 
   const drainPendingSharedImages = useCallback(async () => {
-    if (!enabled) return;
+    const drain = async (): Promise<void> => {
+      if (!enabled) return;
 
-    drainRequested.current = true;
-    if (draining.current) return;
+      drainRequested.current = true;
+      if (draining.current) return;
 
-    draining.current = true;
-    try {
-      do {
-        drainRequested.current = false;
-        while (true) {
-          const url = await EventEmitterModule.consumePendingSharedImage();
-          if (!url) break;
-          await handleOpenURL({ url, sharedImage: true });
-        }
-      } while (drainRequested.current);
-    } catch (error) {
-      console.error('Failed to drain a pending shared image:', error);
-    } finally {
-      draining.current = false;
-      if (drainRequested.current) drainPendingSharedImages().catch(() => undefined);
-    }
+      draining.current = true;
+      try {
+        do {
+          drainRequested.current = false;
+          while (true) {
+            const url = await EventEmitterModule.consumePendingSharedImage();
+            if (!url) break;
+            await handleOpenURL({ url, sharedImage: true });
+          }
+        } while (drainRequested.current);
+      } catch (error) {
+        console.error('Failed to drain a pending shared image:', error);
+      } finally {
+        draining.current = false;
+        if (drainRequested.current) drain().catch(() => undefined);
+      }
+    };
+    return drain();
   }, [enabled, handleOpenURL]);
 
   useEffect(() => {
