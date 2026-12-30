@@ -13,8 +13,8 @@ export function getCurrentWalletID(): string | undefined {
   if (!navigationRef.isReady()) return undefined;
   let state: NavigationState | PartialState<NavigationState> | undefined = navigationRef.getRootState();
   let index = state?.index ?? 0;
-  // The scanner is a root modal above the navigator that owns the wallet.
-  if (state?.routes[index]?.name === 'ScanQRCode') index--;
+  // These root sheets sit above the navigator that owns the selected wallet.
+  while (index > 0 && ['ScanQRCode', 'ClipboardDetected'].includes(state?.routes[index]?.name ?? '')) index--;
   while (state?.routes[index]?.state) {
     state = state.routes[index].state;
     index = state?.index ?? 0;

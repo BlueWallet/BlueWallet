@@ -63,3 +63,15 @@ test('finds the active wallet below a root scanner instead of stale route params
   expect(getCurrentWalletID()).toBe('selected');
   jest.restoreAllMocks();
 });
+
+test('finds the selected wallet beneath the clipboard sheet', () => {
+  mockState({
+    index: 1,
+    routes: [
+      { name: 'DrawerRoot', state: { index: 0, routes: [{ name: 'WalletTransactions', params: { walletID: 'selected' } }] } },
+      { name: 'ClipboardDetected', params: { payload: 'bitcoin:address' } },
+    ],
+  });
+  expect(getCurrentWalletID()).toBe('selected');
+  jest.restoreAllMocks();
+});

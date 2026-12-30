@@ -13,7 +13,7 @@ import { useTheme } from '../components/themes';
 import DeeplinkSchemaMatch from '../class/deeplink-schema-match';
 import { useStorage } from '../hooks/context/useStorage';
 import loc from '../loc';
-import { getCurrentWalletID, navigationRef } from '../NavigationService';
+import { getCurrentWalletID } from '../NavigationService';
 import { DetailViewStackParamList } from '../navigation/DetailViewStackParamList';
 
 type NavigationProps = NativeStackNavigationProp<DetailViewStackParamList, 'ClipboardDetected'>;
@@ -96,20 +96,34 @@ const ClipboardDetected = () => {
   const handleUseClipboard = useCallback(() => {
     triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
     if (contentHash) setLastSeenClipboardHash(contentHash).catch(() => {});
-    navigation.goBack();
-    // The popped sheet can unmount before emitting transitionEnd. Schedule through the global
-    // frame queue so routing survives that unmount and runs after React commits the pop.
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        DeeplinkSchemaMatch.navigationRouteFor({ url: payload }, value => navigationRef.navigate(...value), {
-          wallets,
-          addWallet,
-          saveToDisk,
-          setSharedCosigner,
-          preferredWalletID: getCurrentWalletID(),
-        });
-      });
-    });
+    let replaced = false;
+    DeeplinkSchemaMatch.navigationRouteFor(
+      { url: payload },
+      destination => {
+        const [name, params] = destination;
+        switch (name) {
+          case 'SendDetailsRoot':
+          case 'ScanLNDInvoiceRoot':
+          case 'LNDCreateInvoiceRoot':
+            navigation.replace(...destination);
+            replaced = true;
+            break;
+          case 'SelectWallet':
+          case 'LnurlAuth':
+            navigation.popTo('DrawerRoot', { screen: 'DetailViewStackScreensStack', params: { screen: name, params } });
+            replaced = true;
+            break;
+        }
+      },
+      {
+        wallets,
+        addWallet,
+        saveToDisk,
+        setSharedCosigner,
+        preferredWalletID: getCurrentWalletID(),
+      },
+    );
+    if (!replaced) navigation.goBack();
   }, [addWallet, contentHash, navigation, payload, saveToDisk, setSharedCosigner, wallets]);
 
   return (
