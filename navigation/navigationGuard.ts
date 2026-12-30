@@ -48,7 +48,7 @@ export type NavigationGuardDependencies = {
   unlockWithBiometrics: () => Promise<boolean>;
   wallets: readonly GuardWallet[];
   saveToDisk: () => Promise<void>;
-  presentWalletExportReminder: () => Promise<unknown>;
+  presentWalletExportReminder: () => Promise<boolean>;
 };
 
 export type NavigationValidationResult = {
@@ -181,7 +181,7 @@ export const validateGuardedRoute = async (
 
     if (walletID && wallet && !wallet.getUserHasSavedExport()) {
       try {
-        await dependencies.presentWalletExportReminder();
+        if (!(await dependencies.presentWalletExportReminder())) return { allowed: false };
         wallet.setUserHasSavedExport(true);
         await dependencies.saveToDisk();
       } catch {

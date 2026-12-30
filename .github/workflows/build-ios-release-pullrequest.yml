@@ -38,6 +38,8 @@ jobs:
       apple_build_number: ${{ steps.release.outputs.apple_build_number }}
       source_sha: ${{ steps.release.outputs.source_sha }}
       allocation_attempt: ${{ steps.release.outputs.allocation_attempt }}
+      ios_changed: ${{ steps.ios_changes.outputs.ios_changed }}
+      testflight: ${{ steps.release.outputs.testflight }}
     steps:
       - name: Reject retries of superseded runs
         if: github.run_attempt > 1
@@ -64,6 +66,14 @@ jobs:
           # Apple previously accepted 13-digit builds, so preserve that monotonic
           # sequence while retaining a one-to-one mapping to the Android code.
           APPLE_BUILD_NUMBER_OFFSET: 6800000000000
+          # Whether this run uploads to TestFlight.
+          TESTFLIGHT: >-
+            ${{ github.event_name == 'push' ||
+            github.event_name == 'workflow_dispatch' ||
+            (github.event_name == 'pull_request' &&
+            (github.event.action == 'synchronize' ||
+            (github.event.action == 'labeled' && github.event.label.name == 'testflight')) &&
+            contains(github.event.pull_request.labels.*.name, 'testflight')) }}
         run: |
           if [ "$GITHUB_RUN_ATTEMPT" -gt 9 ]; then
             echo '::error::Shared build-number allocation supports up to 9 attempts per workflow run.'
@@ -79,6 +89,22 @@ jobs:
           echo "apple_build_number=${APPLE_BUILD_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "source_sha=${SOURCE_SHA}" >> "$GITHUB_OUTPUT"
           echo "allocation_attempt=${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          echo "testflight=${TESTFLIGHT}" >> "$GITHUB_OUTPUT"
+
+      # Only iOS Build compiles the extensions and the watch app (e2e removes them), so a pull request that
+      # touches native code, dependencies or this build still gets one. Other labels never start it.
+      - name: Detect iOS build changes
+        if: github.event_name == 'pull_request' && github.event.action != 'labeled'
+        id: ios_changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)') || files='ios/' # unknown: build
+          native='^(ios/|patches/|codegen/|blue_modules/(.*/ios|react-native-bw-file-access)/|models/fiatUnits\.json$|react-native\.config\.js$|scripts/normalize-catalyst-framework\.sh$|\.npmrc$|\.bundle/|package(-lock)?\.json$|Gemfile|fastlane/(Fast|Match|App|Plugin)file$|\.github/workflows/build-ios-release-pullrequest\.yml$)'
+          if grep -v '\.md$' <<< "$files" | grep -E "$native"; then
+            echo 'ios_changed=true' >> "$GITHUB_OUTPUT"
+          fi
 
   android:
     name: Android
@@ -89,18 +115,75 @@ jobs:
       source_sha: ${{ needs.plan.outputs.source_sha }}
     secrets: inherit
 
+  play-internal:
+    name: Android Play internal
+    needs: [plan, android]
+    # Master APKs go to Play internal. Pull requests keep the GitHub artifact only.
+    if: >-
+      github.ref == 'refs/heads/master' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: play-internal
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Set up Ruby
+        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        with:
+          ruby-version: 3.4.13
+          bundler-cache: true
+
+      - name: Download signed APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signed-apk
+
+      - name: Set APK path
+        run: |
+          shopt -s nullglob
+          apks=("$GITHUB_WORKSPACE"/BlueWallet-*.apk)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "Expected exactly one signed APK, found ${#apks[@]}" >&2
+            ls -la "$GITHUB_WORKSPACE"
+            exit 1
+          fi
+          echo "APK_PATH=${apks[0]}" >> "$GITHUB_ENV"
+
+      - name: Write Play service account JSON
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "${PLAY_SERVICE_ACCOUNT_JSON}" ]; then
+            echo "PLAY_SERVICE_ACCOUNT_JSON is empty" >&2
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$PLAY_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/play-service-account.json"
+          python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$RUNNER_TEMP/play-service-account.json"
+          echo "PLAY_JSON_PATH=$RUNNER_TEMP/play-service-account.json" >> "$GITHUB_ENV"
+
+      - name: Upload APK to Play internal
+        env:
+          BUILD_NUMBER: ${{ needs.plan.outputs.build_number }}
+        run: bundle exec fastlane android upload_play_internal
+
+      - name: Remove Play service account JSON
+        if: always()
+        run: rm -f "$RUNNER_TEMP/play-service-account.json"
+
   build:
     name: iOS Build
     # iOS and Catalyst build independently from the same release plan.
     needs: plan
+    if: needs.plan.outputs.testflight == 'true' || needs.plan.outputs.ios_changed == 'true'
     runs-on: macos-26
-    timeout-minutes: 180
-    outputs:
-      new_build_number: ${{ steps.build_number.outputs.build_number }}
-      project_version: ${{ steps.determine_marketing_version.outputs.project_version }}
-      ipa_output_path: ${{ steps.build_app.outputs.ipa_output_path }}
-      latest_commit_message: ${{ steps.get_latest_commit_details.outputs.commit_message }}
-      branch_name: ${{ github.head_ref || github.ref_name }}
+    # The build, plus up to 90 minutes of waiting for TestFlight to process it.
+    timeout-minutes: 300
     env:
       APPLE_ID: ${{ secrets.APPLE_ID }}
       MATCH_READONLY: "true"
@@ -521,88 +604,16 @@ jobs:
         if: always()
         run: bundle exec fastlane ios delete_temp_keychain
 
-  catalyst:
-    name: macOS Catalyst
-    needs: plan
-    if: >-
-      github.event_name == 'push' ||
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' &&
-      (github.event.action == 'synchronize' ||
-      (github.event.action == 'labeled' && github.event.label.name == 'testflight')) &&
-      contains(github.event.pull_request.labels.*.name, 'testflight'))
-    uses: ./.github/workflows/build-mac-catalyst.yml
-    with:
-      build_number: ${{ needs.plan.outputs.apple_build_number }}
-      source_sha: ${{ needs.plan.outputs.source_sha }}
-      allocation_attempt: ${{ needs.plan.outputs.allocation_attempt }}
-    secrets: inherit
-
-  testflight-upload:
-    name: iOS TestFlight
-    # The IPA comes from iOS Build, which already depends on Plan Release.
-    needs: build
-    runs-on: macos-26
-    if: >-
-      github.event_name == 'push' ||
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' &&
-      (github.event.action == 'synchronize' ||
-      (github.event.action == 'labeled' && github.event.label.name == 'testflight')) &&
-      contains(github.event.pull_request.labels.*.name, 'testflight'))
-    env:
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      NEW_BUILD_NUMBER: ${{ needs.build.outputs.new_build_number }}
-      PROJECT_VERSION: ${{ needs.build.outputs.project_version }}
-      LATEST_COMMIT_MESSAGE: ${{ needs.build.outputs.latest_commit_message }}
-      BRANCH_NAME: ${{ needs.build.outputs.branch_name }}
-    steps:
-      - name: Checkout Project
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
-
-      - name: Set Up Ruby
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
-        with:
-          ruby-version: 3.4.13
-
-      - name: Install Dependencies with Bundler
-        run: |
-          bundle config path vendor/bundle
-          bundle install --jobs 4 --retry 3 --quiet
-
-      - name: Download IPA from Artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: BlueWallet_IPA
-          path: ./
-
+      # In this job and not one of its own: a second macOS runner can take hours to get.
       - name: Create App Store Connect API Key JSON
+        if: needs.plan.outputs.testflight == 'true'
         run: echo '${{ secrets.APP_STORE_CONNECT_API_KEY_CONTENT }}' > ./appstore_api_key.json
 
-      - name: Set IPA Path Environment Variable
-        run: echo "IPA_OUTPUT_PATH=$(pwd)/BlueWallet_${{ needs.build.outputs.project_version }}_${{ needs.build.outputs.new_build_number }}.ipa" >> $GITHUB_ENV
-
-      - name: Verify IPA Path Before Upload
-        run: |
-          if [ ! -f "$IPA_OUTPUT_PATH" ]; then
-            echo "❌ IPA file not found at path: $IPA_OUTPUT_PATH"
-            ls -la $(pwd)
-            exit 1
-          else
-            echo "✅ Found IPA at: $IPA_OUTPUT_PATH"
-          fi
-
-      - name: Print Environment Variables for Debugging
-        run: |
-          echo "LATEST_COMMIT_MESSAGE: $LATEST_COMMIT_MESSAGE"
-          echo "BRANCH_NAME: $BRANCH_NAME"
-          echo "PROJECT_VERSION: $PROJECT_VERSION"
-          echo "NEW_BUILD_NUMBER: $NEW_BUILD_NUMBER"
-          echo "IPA_OUTPUT_PATH: $IPA_OUTPUT_PATH"
-
       - name: Upload to TestFlight
+        if: needs.plan.outputs.testflight == 'true'
         run: bundle exec fastlane ios upload_to_testflight_lane
         env:
+          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
           APP_STORE_CONNECT_API_KEY_PATH: ${{ github.workspace }}/appstore_api_key.json
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
           GIT_ACCESS_TOKEN: ${{ secrets.GIT_ACCESS_TOKEN }}
@@ -614,12 +625,10 @@ jobs:
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
 
       - name: Post iOS TestFlight Ready Comment
-        if: success() && github.event_name == 'pull_request'
+        if: needs.plan.outputs.testflight == 'true' && github.event_name == 'pull_request'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
-          BUILD_NUMBER: ${{ needs.build.outputs.new_build_number }}
-          PROJECT_VERSION: ${{ needs.build.outputs.project_version }}
-          LATEST_COMMIT_MESSAGE: ${{ needs.build.outputs.latest_commit_message }}
+          BUILD_NUMBER: ${{ steps.build_number.outputs.build_number }}
         with:
           script: |
             const buildNumber = process.env.BUILD_NUMBER;
@@ -647,3 +656,18 @@ jobs:
                 body: message,
               });
             }
+
+      - name: Delete App Store Connect API Key JSON
+        if: always()
+        run: rm -f appstore_api_key.json
+
+  catalyst:
+    name: macOS Catalyst
+    needs: plan
+    if: needs.plan.outputs.testflight == 'true'
+    uses: ./.github/workflows/build-mac-catalyst.yml
+    with:
+      build_number: ${{ needs.plan.outputs.apple_build_number }}
+      source_sha: ${{ needs.plan.outputs.source_sha }}
+      allocation_attempt: ${{ needs.plan.outputs.allocation_attempt }}
+    secrets: inherit
