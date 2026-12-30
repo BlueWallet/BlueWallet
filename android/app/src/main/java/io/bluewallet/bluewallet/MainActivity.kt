@@ -5,9 +5,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.Build
-import android.os.PersistableBundle
-import android.app.HandoffActivityData
-import android.app.HandoffActivityDataRequestInfo
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -33,29 +30,7 @@ import com.wix.reactnativenotifications.core.AppLifecycleFacadeHolder
 import com.wix.reactnativenotifications.core.NotificationIntentAdapter
 import com.wix.reactnativenotifications.core.notification.PushNotification
 
-class MainActivity : ReactActivity() {
-
-    private var continuityId: String? = null
-    private var continuityData: HandoffActivityData? = null
-
-    fun setContinuityActivity(id: String, url: String) {
-        if (Build.VERSION.SDK_INT < 37) return
-        val extras = PersistableBundle().apply { putString(ContinuityIntent.EXTRA_URL, url) }
-        continuityData = HandoffActivityData.Builder(componentName).setExtras(extras).build()
-        continuityId = id
-        setHandoffEnabled(true, null)
-    }
-
-    fun clearContinuityActivity(id: String) {
-        if (Build.VERSION.SDK_INT < 37 || continuityId != id) return
-        continuityId = null
-        continuityData = null
-        setHandoffEnabled(false, null)
-    }
-
-    override fun onHandoffActivityDataRequested(request: HandoffActivityDataRequestInfo): HandoffActivityData? {
-        return continuityData
-    }
+open class MainActivity : ReactActivity() {
 
     private var walletMenuPopup: PopupMenu? = null
 

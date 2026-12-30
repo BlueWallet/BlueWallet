@@ -109,3 +109,15 @@ describe('iOS Handoff', () => {
     await expect(element(by.id('WalletsList'))).toBeVisible();
   });
 });
+
+describe('Android continuity compatibility', () => {
+  it('starts the app and opens settings on supported Android versions', async () => {
+    if (device.getPlatform() !== 'android') return;
+    await device.launchApp({ newInstance: true });
+    await waitForId('WalletsList');
+    await element(by.id('SettingsButton')).tap();
+    await element(by.id('GeneralSettings')).tap();
+    await waitForId('GeneralSettingsScreen');
+    await waitForId('ClipboardSwitch');
+  });
+});

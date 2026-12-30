@@ -25,17 +25,19 @@ public class ContinuityActivityTest {
         Assume.assumeTrue(Build.VERSION.SDK_INT >= 37);
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             scenario.onActivity(activity -> {
+                assertTrue(activity instanceof ContinuityMainActivity);
+                ContinuityMainActivity handoffActivity = (ContinuityMainActivity) activity;
                 String url = "bluewallet-handoff://handoff/receive?address=bc1qtest";
-                activity.setContinuityActivity("first", url);
-                assertTrue(activity.isHandoffEnabled());
-                HandoffActivityData data = activity.onHandoffActivityDataRequested(new HandoffActivityDataRequestInfo(true));
+                handoffActivity.setContinuityActivity("first", url);
+                assertTrue(handoffActivity.isHandoffEnabled());
+                HandoffActivityData data = handoffActivity.onHandoffActivityDataRequested(new HandoffActivityDataRequestInfo(true));
                 assertNotNull(data);
                 assertEquals(url, data.getExtras().getString("io.bluewallet.bluewallet.CONTINUITY_URL"));
-                activity.setContinuityActivity("second", url);
-                activity.clearContinuityActivity("first");
-                assertTrue(activity.isHandoffEnabled());
-                activity.clearContinuityActivity("second");
-                assertFalse(activity.isHandoffEnabled());
+                handoffActivity.setContinuityActivity("second", url);
+                handoffActivity.clearContinuityActivity("first");
+                assertTrue(handoffActivity.isHandoffEnabled());
+                handoffActivity.clearContinuityActivity("second");
+                assertFalse(handoffActivity.isHandoffEnabled());
             });
         }
     }

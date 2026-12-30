@@ -222,14 +222,14 @@ class SettingsModule(reactContext: ReactApplicationContext) : NativeSettingsModu
     @ReactMethod
     override fun setContinuityActivity(id: String, url: String) {
         reactApplicationContext.runOnUiQueueThread {
-            (reactApplicationContext.currentActivity as? MainActivity)?.setContinuityActivity(id, url)
+            (reactApplicationContext.currentActivity as? ContinuityActivity)?.setContinuityActivity(id, url)
         }
     }
 
     @ReactMethod
     override fun clearContinuityActivity(id: String) {
         reactApplicationContext.runOnUiQueueThread {
-            (reactApplicationContext.currentActivity as? MainActivity)?.clearContinuityActivity(id)
+            (reactApplicationContext.currentActivity as? ContinuityActivity)?.clearContinuityActivity(id)
         }
     }
 

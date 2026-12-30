@@ -13,3 +13,6 @@
 -keep class com.facebook.jni.** { *; }
 -keep class com.swmansion.reanimated.** { *; }
 -keep class com.facebook.react.turbomodule.** { *; }
+
+# The activity factory selects this class by name on Android 17 and later.
+-keep class io.bluewallet.bluewallet.ContinuityMainActivity { public <init>(); }
