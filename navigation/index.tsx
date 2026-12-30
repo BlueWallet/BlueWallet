@@ -12,6 +12,7 @@ import loc from '../loc';
 import navigationStyle, { CloseButtonPosition, scannerPresentation, viewEditMultisigCosignersOptions } from '../components/navigationStyle';
 import { useTheme } from '../components/themes';
 import WalletXpub from '../screen/wallets/xpub';
+import { publicWalletImportText } from '../hooks/useImportViewedWallet';
 import WalletExport from '../screen/wallets/WalletExport';
 import ViewEditMultisigCosignerViewSheet from '../screen/wallets/ViewEditMultisigCosignerViewSheet';
 import ViewEditMultisigProvideMnemonicsSheet from '../screen/wallets/ViewEditMultisigProvideMnemonicsSheet';
@@ -224,7 +225,8 @@ const MainRoot = () => {
               (options, { route }) => {
                 if (!isIOS26OrHigher) return options;
 
-                const shareMessage = route.params.xpub;
+                const { xpub, masterFingerprint, derivationPath, scriptType } = route.params;
+                const shareMessage = publicWalletImportText(xpub, masterFingerprint, derivationPath, scriptType);
                 return {
                   ...options,
                   unstable_headerLeftItems: () => [

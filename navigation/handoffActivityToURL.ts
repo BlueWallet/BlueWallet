@@ -16,6 +16,9 @@ export function handoffActivityToURL(value: unknown): string | null {
   } else if (activity.activityType === HandOffActivityType.Xpub && typeof info.xpub === 'string' && info.xpub) {
     path = 'xpub';
     fields.xpub = info.xpub;
+    for (const key of ['masterFingerprint', 'derivationPath', 'scriptType']) {
+      if (typeof info[key] === 'string' && info[key]) fields[key] = info[key] as string;
+    }
   } else if (
     activity.activityType === HandOffActivityType.Transaction &&
     typeof info.hash === 'string' &&

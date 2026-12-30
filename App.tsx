@@ -30,7 +30,7 @@ import {
   GuardedNavigationAction,
   validateGuardedRoute,
 } from './navigation/navigationGuard';
-import { linking } from './navigation/linking';
+import { flushPendingInitialActivity, linking } from './navigation/linking';
 
 export const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof useColorScheme> }) => {
   const { wallets, walletsInitialized, saveToDisk } = useStorage();
@@ -153,6 +153,7 @@ export const Navigation = ({ colorScheme }: { colorScheme: ReturnType<typeof use
       // React Navigation read the native initial URL again after unlock.
       key={walletsInitialized ? 'wallets' : 'unlock'}
       ref={navigationRef}
+      onReady={flushPendingInitialActivity}
       linking={walletsInitialized ? linking : undefined}
       theme={colorScheme === 'dark' ? BlueDarkTheme : BlueDefaultTheme}
       onUnhandledAction={handleUnhandledAction}

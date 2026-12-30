@@ -4,6 +4,7 @@ import { canOpenContinuityURL } from './continuityPreference';
 import { getInitialHandoffURL, subscribeToHandoff } from './handoffLinking';
 import { Chain } from '../models/bitcoinUnits';
 import { RootParamList } from './RootParamList';
+import { navigationRef } from '../NavigationService';
 
 export type ShortcutWalletSelectionMode = 'send' | 'receive' | 'scan';
 
@@ -103,7 +104,7 @@ const deferInitialActivity = (url: string) => {
   if (deliverInitialActivity) {
     const deliver = deliverInitialActivity;
     setTimeout(() => {
-      if (deliverInitialActivity === deliver && pendingInitialActivity === url) {
+      if (deliverInitialActivity === deliver && pendingInitialActivity === url && navigationRef.isReady()) {
         pendingInitialActivity = null;
         deliver(url);
       }
@@ -111,11 +112,26 @@ const deferInitialActivity = (url: string) => {
   }
 };
 
+export const flushPendingInitialActivity = () => {
+  if (pendingInitialActivity) deferInitialActivity(pendingInitialActivity);
+};
+
 export const linking: LinkingOptions<RootParamList> = {
   prefixes: ['bluewallet://', 'https://bluewallet.io', 'bluewallet-handoff://'],
   async getInitialURL() {
     const url = await withTimeout(Linking.getInitialURL(), null);
-    const activity = url ? await withTimeout(filterContinuityURL(url), null) : await withTimeout(getInitialHandoffURL(), null);
+    const pending = url ? filterContinuityURL(url) : getInitialHandoffURL();
+    const timedOut = Symbol('timed out');
+    const activity = await withTimeout<string | null | typeof timedOut>(pending, timedOut);
+    if (activity === timedOut) {
+      // A slow preference lookup must not consume and then discard a cold-start activity.
+      pending
+        .then(late => {
+          if (late) deferInitialActivity(late);
+        })
+        .catch(() => {});
+      return null;
+    }
     if (activity?.startsWith('bluewallet-handoff://')) {
       deferInitialActivity(activity);
       return null;
@@ -131,7 +147,10 @@ export const linking: LinkingOptions<RootParamList> = {
         if (subscribed && filtered) listener(filtered);
       });
     });
-    const unsubscribeHandoff = subscribeToHandoff(listener);
+    const unsubscribeHandoff = subscribeToHandoff(url => {
+      if (navigationRef.isReady()) listener(url);
+      else deferInitialActivity(url);
+    });
     return () => {
       subscribed = false;
       if (deliverInitialActivity === listener) deliverInitialActivity = undefined;

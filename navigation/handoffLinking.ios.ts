@@ -10,10 +10,33 @@ export const getInitialHandoffURL = async (): Promise<string | null> => {
 };
 
 export const subscribeToHandoff = (listener: (url: string) => void): (() => void) => {
-  const subscription = new NativeEventEmitter(EventEmitterModule).addListener('onUserActivityOpen', async activity => {
-    if (!(await canOpenContinuityURL())) return;
+  let subscribed = true;
+  let lastURL: string | null = null;
+  let lastDelivery = 0;
+  const deliver = async (activity: unknown) => {
+    if (!activity || !(await canOpenContinuityURL())) return;
     const url = handoffActivityToURL(activity);
-    if (url) listener(url);
+    if (!subscribed || !url || (url === lastURL && Date.now() - lastDelivery < 1000)) return;
+    lastURL = url;
+    lastDelivery = Date.now();
+    listener(url);
+  };
+  const consumePending = async () => {
+    try {
+      const activity = await EventEmitterModule.getMostRecentUserActivity();
+      if (subscribed) await deliver(activity);
+    } catch (_) {}
+  };
+  const subscription = new NativeEventEmitter(EventEmitterModule).addListener('onUserActivityOpen', activity => {
+    deliver(activity).catch(() => {});
+    // Acknowledge the saved copy after handling the native event payload.
+    EventEmitterModule.getMostRecentUserActivity().catch(() => {});
   });
-  return () => subscription.remove();
+  // Another native event can have listeners before navigation subscribes.
+  // Drain anything that arrived in that gap as well as future events.
+  consumePending();
+  return () => {
+    subscribed = false;
+    subscription.remove();
+  };
 };

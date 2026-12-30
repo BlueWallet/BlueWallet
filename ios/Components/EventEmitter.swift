@@ -41,7 +41,6 @@ class EventEmitter: RCTEventEmitter, NativeEventEmitterSpec {
     @objc func sendUserActivity(_ userInfo: [String: Any]) {
         // no listeners yet (e.g. cold start): JS picks the activity up with getMostRecentUserActivity()
         guard hasListeners else { return }
-        UserDefaults(suiteName: "group.io.bluewallet.bluewallet")?.removeObject(forKey: "onUserActivityOpen")
         sendEvent(withName: "onUserActivityOpen", body: userInfo)
     }
 

@@ -116,7 +116,7 @@ export type DetailViewStackParamList = {
     cosignerXpubURv2: string;
     exportFilename: string;
   };
-  WalletXpub: { walletID?: string; xpub: string };
+  WalletXpub: { walletID?: string; xpub: string; masterFingerprint?: string; derivationPath?: string; scriptType?: string };
   SignVerifyRoot: NavigatorScreenParams<SignVerifyStackParamList>;
   ReceiveDetails: ReceiveDetailsStackParamList['ReceiveDetails'];
   ReceiveCustomAmount: ReceiveDetailsStackParamList['ReceiveCustomAmount'];

@@ -372,7 +372,7 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
         ]
 
         if ["io.bluewallet.bluewallet.receiveonchain", "io.bluewallet.bluewallet.xpub", "io.bluewallet.bluewallet.blockexplorer", "io.bluewallet.bluewallet.transaction"].contains(activityType) {
-            userDefaultsGroup?.setValue(userActivityData, forKey: "onUserActivityOpen")
+            UserDefaults(suiteName: "group.io.bluewallet.bluewallet")?.setValue(userActivityData, forKey: "onUserActivityOpen")
           EventEmitter.shared()?.sendUserActivity(userActivityData)
             return true
         }
@@ -424,7 +424,7 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
     }
 
     override func applicationWillTerminate(_ application: UIApplication) {
-        userDefaultsGroup?.removeObject(forKey: "onUserActivityOpen")
+        UserDefaults(suiteName: "group.io.bluewallet.bluewallet")?.removeObject(forKey: "onUserActivityOpen")
 
         RNNotifications.removeNativeDelegate(self)
         UserDefaults.standard.removeObserver(self, forKeyPath: "deviceUID")

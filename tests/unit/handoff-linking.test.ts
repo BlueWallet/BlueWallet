@@ -1,5 +1,6 @@
-import { handoffActivityToURL } from '../../navigation/handoffLinking.ios';
+import { handoffActivityToURL, subscribeToHandoff } from '../../navigation/handoffLinking.ios';
 import { HandOffActivityType } from '../../components/types';
+import { navigationRef } from '../../NavigationService';
 
 jest.mock('../../blue_modules/NativeEventEmitter', () => ({
   __esModule: true,
@@ -7,6 +8,9 @@ jest.mock('../../blue_modules/NativeEventEmitter', () => ({
 }));
 jest.mock('../../components/HandOffComponent', () => ({ getIsHandOffUseEnabled: jest.fn() }));
 jest.mock('../../navigation/continuityPreference', () => ({ canOpenContinuityURL: jest.fn() }));
+
+beforeEach(() => jest.spyOn(navigationRef, 'isReady').mockReturnValue(true));
+afterEach(() => jest.restoreAllMocks());
 
 describe('handoff navigation', () => {
   it('preserves receive request details in a navigation URL', () => {
@@ -37,6 +41,26 @@ describe('handoff navigation', () => {
   });
 });
 
+it('drains an iOS activity that arrived before the Handoff listener was registered', async () => {
+  const { NativeEventEmitter } = require('react-native');
+  const EventEmitterModule = require('../../blue_modules/NativeEventEmitter').default;
+  const { canOpenContinuityURL } = require('../../navigation/continuityPreference');
+  const remove = jest.fn();
+  const addListener = jest.spyOn(NativeEventEmitter.prototype, 'addListener').mockReturnValue({ remove });
+  EventEmitterModule.getMostRecentUserActivity.mockResolvedValueOnce({
+    activityType: HandOffActivityType.ReceiveOnchain,
+    userInfo: { address: 'bc1qtest' },
+  });
+  canOpenContinuityURL.mockResolvedValueOnce(true);
+  const listener = jest.fn();
+  const unsubscribe = subscribeToHandoff(listener);
+  await new Promise(resolve => setImmediate(resolve));
+  expect(listener).toHaveBeenCalledWith('bluewallet-handoff://handoff/receive?address=bc1qtest');
+  unsubscribe();
+  expect(remove).toHaveBeenCalled();
+  addListener.mockRestore();
+});
+
 it('resolves a receive activity through the navigation linking configuration', () => {
   const { getStateFromPath } = require('@react-navigation/native');
   const { linking } = require('../../navigation/linking');
@@ -45,6 +69,60 @@ it('resolves a receive activity through the navigation linking configuration', (
   const detail = drawer.state.routes.find((route: { name: string }) => route.name === 'DetailViewStackScreensStack');
   const receive = detail.state.routes.find((route: { name: string }) => route.name === 'ReceiveDetails');
   expect(receive.params).toMatchObject({ address: 'bc1qtest', customAmount: '2', customLabel: 'Lunch', isCustom: true });
+});
+
+it.each([
+  {
+    activity: {
+      activityType: HandOffActivityType.ReceiveOnchain,
+      userInfo: {
+        address: 'bc1qtest',
+        walletID: 'wallet/one',
+        customAmount: '0.001',
+        customLabel: 'Lunch & coffee + cake',
+        customUnit: 'BTC',
+        bip21encoded: 'bitcoin:bc1qtest?amount=0.001&label=Lunch%20%26%20coffee',
+      },
+    },
+    routeName: 'ReceiveDetails',
+    expected: {
+      address: 'bc1qtest',
+      walletID: 'wallet/one',
+      customAmount: '0.001',
+      customLabel: 'Lunch & coffee + cake',
+      customUnit: 'BTC',
+      bip21encoded: 'bitcoin:bc1qtest?amount=0.001&label=Lunch%20%26%20coffee',
+      isCustom: true,
+    },
+  },
+  {
+    activity: { activityType: HandOffActivityType.Transaction, userInfo: { hash: 'a'.repeat(64), walletID: 'wallet/one' } },
+    routeName: 'TransactionStatus',
+    expected: { hash: 'a'.repeat(64), walletID: 'wallet/one' },
+  },
+  {
+    activity: {
+      activityType: HandOffActivityType.Xpub,
+      userInfo: { xpub: 'key/with+special=characters', masterFingerprint: 'deadbeef', derivationPath: "m/84'/0'/0'", scriptType: 'p2wpkh' },
+    },
+    routeName: 'WalletXpub',
+    expected: { xpub: 'key/with+special=characters', masterFingerprint: 'deadbeef', derivationPath: "m/84'/0'/0'", scriptType: 'p2wpkh' },
+  },
+])('parses the $routeName activity using the linking configuration', ({ activity, routeName, expected }) => {
+  const { getStateFromPath } = require('@react-navigation/native');
+  const { linking } = require('../../navigation/linking');
+  const url = handoffActivityToURL(activity);
+  expect(url).not.toBeNull();
+  const state = getStateFromPath(url!.replace('bluewallet-handoff://', ''), linking.config);
+  const findRoute = (node: any): any => {
+    for (const route of node?.routes ?? []) {
+      if (route.name === routeName) return route;
+      const found = findRoute(route.state);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  expect(findRoute(state)?.params).toMatchObject(expected);
 });
 
 describe('incoming Continuity preference', () => {
@@ -103,6 +181,39 @@ describe('Android Continuity links', () => {
     expect(listener).toHaveBeenCalledWith(url);
     unsubscribe();
     expect(remove).toHaveBeenCalled();
+  });
+
+  it('delivers a cold-start activity when the preference lookup finishes after the startup timeout', async () => {
+    jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(url);
+    let completePreference: (enabled: boolean) => void = () => {};
+    canOpenContinuityURL.mockReturnValueOnce(
+      new Promise(resolve => {
+        completePreference = resolve;
+      }),
+    );
+    await expect(linking.getInitialURL()).resolves.toBeNull();
+    const listener = jest.fn();
+    const unsubscribe = linking.subscribe(listener);
+    completePreference(true);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(listener).toHaveBeenCalledWith(url);
+    unsubscribe();
+  });
+
+  it('holds the initial activity until navigation is ready', async () => {
+    const isReady = jest.spyOn(navigationRef, 'isReady').mockReturnValue(false);
+    jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(url);
+    canOpenContinuityURL.mockResolvedValueOnce(true);
+    await expect(linking.getInitialURL()).resolves.toBeNull();
+    const listener = jest.fn();
+    const unsubscribe = linking.subscribe(listener);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(listener).not.toHaveBeenCalled();
+    isReady.mockReturnValue(true);
+    require('../../navigation/linking').flushPendingInitialActivity();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(listener).toHaveBeenCalledWith(url);
+    unsubscribe();
   });
 });
 
