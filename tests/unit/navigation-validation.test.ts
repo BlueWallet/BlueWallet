@@ -19,7 +19,7 @@ const createDependencies = (): NavigationGuardDependencies => ({
   unlockWithBiometrics: jest.fn(async () => true),
   wallets: [],
   saveToDisk: jest.fn(async () => {}),
-  presentWalletExportReminder: jest.fn(async () => {}),
+  presentWalletExportReminder: jest.fn(async () => true),
 });
 
 const createWallet = (overrides: Partial<NavigationGuardDependencies['wallets'][number]> = {}) => ({
@@ -50,7 +50,7 @@ describe('navigation validation', () => {
     const stackSource = readFileSync(path.join(__dirname, '../../navigation/DetailViewScreensStack.tsx'), 'utf8');
     expect(stackSource).toContain('const settingsScreenOptions = createSettingsScreenOptions(theme)');
     expect(stackSource).toContain(
-      '<DetailViewStack.Screen name="Settings" component={Settings} options={settingsScreenOptions(loc.settings.header)} />',
+      '<DetailViewStack.Screen name="Settings" component={LazySettings} options={settingsScreenOptions(loc.settings.header)} />',
     );
     expect(stackSource).not.toMatch(/name="Settings"[\s\S]*headerLargeTitle:\s*Platform\.OS/);
   });
@@ -301,6 +301,18 @@ describe('navigation validation', () => {
     expect(router.getStateForAction(state, action, options)).toBeNull();
     const validated = { ...action, navigationGuardValidated: true };
     expect(router.getStateForAction(state, validated, options)?.routes.at(-1)?.name).toBe('ScanQRCode');
+  });
+
+  it('denies the route without marking the backup as saved when the reminder is dismissed', async () => {
+    const setUserHasSavedExport = jest.fn();
+    const dependencies = createDependencies();
+    dependencies.presentWalletExportReminder = jest.fn(async () => false);
+    dependencies.wallets = [createWallet({ getUserHasSavedExport: () => false, setUserHasSavedExport })];
+
+    await expect(validateGuardedRoute({ name: 'AppShortcut', params: { selectionMode: 'receive' } }, dependencies)).resolves.toEqual({
+      allowed: false,
+    });
+    expect(setUserHasSavedExport).not.toHaveBeenCalled();
   });
 
   it.each([

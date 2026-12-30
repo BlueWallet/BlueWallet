@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { DevSettings, Alert, Platform, AlertButton } from 'react-native';
 import { useStorage } from '../hooks/context/useStorage';
 import { HDSegwitBech32Wallet } from '../class/wallets/hd-segwit-bech32-wallet';
@@ -36,10 +36,7 @@ const showAlertWithWalletOptions = (
             text: 'Select This Wallet',
             onPress: () => onWalletSelected(wallet),
           },
-          {
-            text: 'Show Next Wallet',
-            onPress: () => showWallet(index + 1),
-          },
+          ...(index + 1 < filteredWallets.length ? [{ text: 'Show Next Wallet', onPress: () => showWallet(index + 1) }] : []),
           {
             text: 'Cancel',
             style: 'cancel',
@@ -70,27 +67,25 @@ const showAlertWithWalletOptions = (
 };
 
 const DevMenu: React.FC = () => {
-  const { wallets, addWallet } = useStorage();
+  const { wallets: currentWallets, addWallet } = useStorage();
+  const storageRef = useRef({ wallets: currentWallets, addWallet });
+  storageRef.current = { wallets: currentWallets, addWallet };
 
   useEffect(() => {
     if (__DEV__) {
-      // Clear existing Dev Menu items to prevent duplication
-      DevSettings.addMenuItem('Reset Dev Menu', () => {
-        DevSettings.reload();
-      });
-
-      DevSettings.addMenuItem('Add New Wallet', async () => {
+      DevSettings.addMenuItem('Wallet: Add New', async () => {
         const wallet = new HDSegwitBech32Wallet();
         await wallet.generate();
         const label = getRandomLabelFromSecret(wallet.getSecret());
         wallet.setLabel(label);
-        addWallet(wallet);
+        storageRef.current.addWallet(wallet);
 
         Clipboard.setString(wallet.getSecret());
         Alert.alert('New Wallet created!', `Wallet secret copied to clipboard.\nLabel: ${label}`);
       });
 
-      DevSettings.addMenuItem('Copy Wallet Secret', () => {
+      DevSettings.addMenuItem('Wallet: Copy Secret', () => {
+        const { wallets } = storageRef.current;
         if (wallets.length === 0) {
           Alert.alert('No wallets available');
           return;
@@ -102,7 +97,8 @@ const DevMenu: React.FC = () => {
         });
       });
 
-      DevSettings.addMenuItem('Copy Wallet ID', () => {
+      DevSettings.addMenuItem('Wallet: Copy ID', () => {
+        const { wallets } = storageRef.current;
         if (wallets.length === 0) {
           Alert.alert('No wallets available');
           return;
@@ -114,7 +110,8 @@ const DevMenu: React.FC = () => {
         });
       });
 
-      DevSettings.addMenuItem('Copy Wallet Xpub', () => {
+      DevSettings.addMenuItem('Wallet: Copy Xpub', () => {
+        const { wallets } = storageRef.current;
         if (wallets.length === 0) {
           Alert.alert('No wallets available');
           return;
@@ -137,7 +134,8 @@ const DevMenu: React.FC = () => {
         );
       });
 
-      DevSettings.addMenuItem('Purge Wallet Transactions', () => {
+      DevSettings.addMenuItem('Wallet: Purge Transactions', () => {
+        const { wallets } = storageRef.current;
         if (wallets.length === 0) {
           Alert.alert('No wallets available');
           return;
@@ -159,8 +157,12 @@ const DevMenu: React.FC = () => {
           Alert.alert(msg);
         });
       });
+
+      DevSettings.addMenuItem('Reload App', () => {
+        DevSettings.reload();
+      });
     }
-  }, [wallets, addWallet]);
+  }, []);
 
   return null;
 };

@@ -152,7 +152,7 @@ jobs:
           if-no-files-found: error
 
   browserstack:
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     needs: buildReleaseApk
     if: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'browserstack') }}
 

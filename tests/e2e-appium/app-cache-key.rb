@@ -20,7 +20,7 @@ module CatalystAppCache
       file == WORKFLOW || RUNTIME_FILES.include?(file) || file.start_with?('tests/unit/') ||
         (file.start_with?('tests/e2e-appium/') && file.end_with?('.spec.ts'))
     end
-    job = workflow.fetch('jobs').fetch('build')
+    job = workflow.fetch('jobs').fetch('test')
     # Test selection, retries and job deadlines do not affect the app binary.
     # Keep runner, environment and selected native build steps in the key.
     steps = job.fetch('steps').select { |step| BUILD_STEPS.include?(step['name']) }

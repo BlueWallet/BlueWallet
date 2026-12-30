@@ -379,6 +379,17 @@ catalystSuite('BlueWallet UI Tests - import BIP84 wallet', { setup: importFunded
       await tapId(driver, 'XpubButton');
       await waitForId(driver, 'CopyTextToClipboard');
       await back(driver);
+
+      // sign a message, then verify the signature: the result must show while the modal is still open
+      await scrollDownToId(driver, 'WalletDetailsScroll', 'SignVerify');
+      await tapId(driver, 'SignVerify');
+      await replaceId(driver, 'Message', 'hello');
+      await tapButtonWithLabel(driver, 'Sign');
+      await waitForText(driver, 'Share...');
+      await tapButtonWithLabel(driver, 'Verify');
+      await waitForText(driver, 'Verification successful!');
+      await tapButtonWithLabel(driver, 'OK');
+      await back(driver);
       await backToWallets(driver);
 
       // ManageWallets opens on long press
