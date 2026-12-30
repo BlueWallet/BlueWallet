@@ -22,12 +22,12 @@ it('keeps the strict missing-wallet behavior for existing callers', () => {
 
 it('does not reuse a cached wallet for a different wallet ID', () => {
   mockWallets = [{ getID: () => 'first', getLastTxFetch: () => 1 }];
-  const { result, rerender, unmount } = renderHook(({ walletID }) => useWalletSubscribe(walletID, { allowMissing: true }), {
-    initialProps: { walletID: 'first' },
-  });
+  let walletID = 'first';
+  const { result, rerender, unmount } = renderHook(() => useWalletSubscribe(walletID, { allowMissing: true }));
   expect(result.current?.getID()).toBe('first');
   mockWallets = [];
-  rerender({ walletID: 'second' });
+  walletID = 'second';
+  rerender({});
   expect(result.current).toBeUndefined();
   unmount();
 });
