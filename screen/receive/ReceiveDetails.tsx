@@ -779,6 +779,14 @@ const ReceiveDetails = () => {
                 onPress={showMoreOptionsSheet}
               />
             )}
+            {showAddress && address && currentTab === loc.wallets.details_address && (
+              <BlueButtonLink
+                style={styles.link}
+                testID="AddressHistoryButton"
+                title={loc.addresses.history_title}
+                onPress={() => navigate('AddressHistory', { address })}
+              />
+            )}
             {!isIOS26OrHigher && (
               <Button
                 onPress={handleShareButtonPressed}

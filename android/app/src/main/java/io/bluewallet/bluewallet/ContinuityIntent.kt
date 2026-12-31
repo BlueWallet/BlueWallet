@@ -19,7 +19,7 @@ object ContinuityIntent {
         if (callerUid != Process.SYSTEM_UID || url == null) return
         val uri = Uri.parse(url)
         if (uri.scheme == "bluewallet-handoff" && uri.host == "handoff" &&
-            uri.path in listOf("/receive", "/transaction")) {
+            uri.path in listOf("/receive", "/transaction", "/address")) {
             intent.action = Intent.ACTION_VIEW
             intent.data = uri
         }

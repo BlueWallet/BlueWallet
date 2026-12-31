@@ -13,6 +13,11 @@ beforeEach(() => jest.spyOn(navigationRef, 'isReady').mockReturnValue(true));
 afterEach(() => jest.restoreAllMocks());
 
 describe('handoff navigation', () => {
+  it('rejects invalid addresses for address history', () => {
+    expect(
+      handoffActivityToURL({ activityType: HandOffActivityType.ReceiveOnchain, userInfo: { address: 'invalid', view: 'addressHistory' } }),
+    ).toBeNull();
+  });
   it('preserves receive request details in a navigation URL', () => {
     const url = handoffActivityToURL({
       activityType: HandOffActivityType.ReceiveOnchain,
@@ -94,6 +99,14 @@ it.each([
       bip21encoded: 'bitcoin:bc1qtest?amount=0.001&label=Lunch%20%26%20coffee',
       isCustom: true,
     },
+  },
+  {
+    activity: {
+      activityType: HandOffActivityType.ReceiveOnchain,
+      userInfo: { address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', view: 'addressHistory' },
+    },
+    routeName: 'AddressHistory',
+    expected: { address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4' },
   },
   {
     activity: { activityType: HandOffActivityType.Transaction, userInfo: { hash: 'a'.repeat(64), walletID: 'wallet/one' } },

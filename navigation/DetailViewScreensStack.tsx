@@ -49,6 +49,8 @@ const RBFBumpFee = lazy(() => import('../screen/transactions/RBFBumpFee'));
 const LazyRBFBumpFee = withLazySuspense(RBFBumpFee);
 const RBFCancel = lazy(() => import('../screen/transactions/RBFCancel'));
 const LazyRBFCancel = withLazySuspense(RBFCancel);
+const AddressHistory = lazy(() => import('../screen/wallets/AddressHistory'));
+const LazyAddressHistory = withLazySuspense(AddressHistory);
 const WalletAddresses = lazy(() => import('../screen/wallets/WalletAddresses'));
 const LazyWalletAddresses = withLazySuspense(WalletAddresses);
 const WalletDetails = lazy(() => import('../screen/wallets/WalletDetails'));
@@ -542,6 +544,11 @@ const DetailViewStackScreensStack = () => {
           }}
         />
         <DetailViewStack.Screen
+          name="AddressHistory"
+          component={LazyAddressHistory}
+          options={navigationStyle({ title: loc.addresses.history_title })(theme)}
+        />
+        <DetailViewStack.Screen
           name="WalletAddresses"
           component={LazyWalletAddresses}
           options={navigationStyle({ title: loc.addresses.addresses_title })(theme)}
@@ -549,14 +556,22 @@ const DetailViewStackScreensStack = () => {
 
         <DetailViewStack.Screen name="Settings" component={LazySettings} options={settingsScreenOptions(loc.settings.header)} />
         <DetailViewStack.Screen name="Currency" component={LazyCurrency} options={settingsScreenOptions(loc.settings.currency)} />
-        <DetailViewStack.Screen name="GeneralSettings" component={LazyGeneralSettings} options={settingsScreenOptions(loc.settings.general)} />
+        <DetailViewStack.Screen
+          name="GeneralSettings"
+          component={LazyGeneralSettings}
+          options={settingsScreenOptions(loc.settings.general)}
+        />
         <DetailViewStack.Screen
           name="PlausibleDeniability"
           component={LazyPlausibleDeniability}
           options={settingsScreenOptions(loc.plausibledeniability.title)}
         />
         <DetailViewStack.Screen name="Licensing" component={LazyLicensing} options={settingsScreenOptions(loc.settings.license)} />
-        <DetailViewStack.Screen name="NetworkSettings" component={LazyNetworkSettings} options={settingsScreenOptions(loc.settings.network)} />
+        <DetailViewStack.Screen
+          name="NetworkSettings"
+          component={LazyNetworkSettings}
+          options={settingsScreenOptions(loc.settings.network)}
+        />
         <DetailViewStack.Screen
           name="SettingsBlockExplorer"
           component={LazySettingsBlockExplorer}

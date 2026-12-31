@@ -1,3 +1,4 @@
+import * as bitcoin from 'bitcoinjs-lib';
 import { HandOffActivityType } from '../components/types';
 import { publicHandoffData } from '../helpers/publicHandoffData';
 
@@ -11,7 +12,15 @@ export function handoffActivityToURL(value: unknown): string | null {
   if (!info || typeof info !== 'object') return null;
   const fields: Record<string, string> = {};
   let path: string;
-  if (activity.activityType === HandOffActivityType.ReceiveOnchain && typeof info.address === 'string' && info.address) {
+  if (activity.activityType === HandOffActivityType.ReceiveOnchain && info.view === 'addressHistory' && typeof info.address === 'string') {
+    try {
+      bitcoin.address.toOutputScript(info.address);
+    } catch (_) {
+      return null;
+    }
+    path = 'address';
+    fields.address = info.address;
+  } else if (activity.activityType === HandOffActivityType.ReceiveOnchain && typeof info.address === 'string' && info.address) {
     path = 'receive';
     for (const key of ['address', 'walletID', 'customAmount', 'customLabel', 'customUnit', 'bip21encoded']) {
       if (typeof info[key] === 'string' && info[key]) fields[key] = info[key] as string;

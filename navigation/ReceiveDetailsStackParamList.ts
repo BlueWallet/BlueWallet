@@ -26,6 +26,7 @@ export type ReceiveDetailsStackParamList = {
     currentUnit?: import('../models/bitcoinUnits').BitcoinUnit;
     preferredUnit?: import('../models/bitcoinUnits').BitcoinUnit;
   };
+  AddressHistory: { address: string };
   ReceiveAddressLabel: {
     address: string;
   };
