@@ -21,7 +21,6 @@ ALLOWED_ARSC_DIFF_PATHS = [".res1"]
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 ANDROID_NAME_ATTR = f"{ANDROID_NS}name"
 ANDROID_VALUE_ATTR = f"{ANDROID_NS}value"
-BUGSNAG_BUILD_UUID_KEY = "com.bugsnag.android.BUILD_UUID"
 IGNORE_FILES = [
     # Related to app signing. Not expected to be present in unsigned builds. It does not affect app code.
     "META-INF/MANIFEST.MF",
@@ -237,21 +236,6 @@ def cmp_android_xml(bytes1: bytes, bytes2: bytes) -> bool:
             and "split" in diff.attr_name.lower()
         )
         if is_split_attr:
-            continue
-
-        is_bugsnag_build_uuid = (
-            diff.diff_type == "attribute"
-            and diff.path == "manifest/application/meta-data"
-            and diff.attr_name == ANDROID_VALUE_ATTR
-            and (diff.first_element_attrs or {}).get(ANDROID_NAME_ATTR)
-            == BUGSNAG_BUILD_UUID_KEY
-            and (diff.second_element_attrs or {}).get(ANDROID_NAME_ATTR)
-            == BUGSNAG_BUILD_UUID_KEY
-        )
-        if is_bugsnag_build_uuid:
-            logger.warning(
-                f"Ignoring Bugsnag BUILD_UUID change ({diff.first_val} -> {diff.second_val})"
-            )
             continue
 
         bad_differences.append(diff)
