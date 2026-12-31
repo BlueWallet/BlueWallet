@@ -262,6 +262,7 @@ const Confirm: React.FC = () => {
         fee: feeBtc,
         amount,
         txid,
+        walletID,
       });
       if (payjoinNotUsed) {
         presentAlert({ message: loc.send.payjoin_not_used });
