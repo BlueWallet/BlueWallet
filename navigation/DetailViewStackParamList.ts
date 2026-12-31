@@ -51,6 +51,7 @@ export type DetailViewStackParamList = {
     walletID: string;
     tx?: Transaction;
     openExplorer?: boolean;
+    fromContinuity?: boolean;
   };
   CPFP: { txid: string; walletID: string };
   RBFBumpFee: { txid: string; walletID: string };

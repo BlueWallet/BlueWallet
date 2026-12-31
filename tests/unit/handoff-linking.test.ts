@@ -18,6 +18,15 @@ describe('handoff navigation', () => {
       handoffActivityToURL({ activityType: HandOffActivityType.ReceiveOnchain, userInfo: { address: 'invalid', view: 'addressHistory' } }),
     ).toBeNull();
   });
+  it('rejects payloads that cannot fit in Android handoff extras', () => {
+    expect(
+      handoffActivityToURL({
+        activityType: HandOffActivityType.ReceiveOnchain,
+        userInfo: { address: 'bc1qtest', customLabel: 'a'.repeat(50_000) },
+      }),
+    ).toBeNull();
+  });
+
   it('preserves receive request details in a navigation URL', () => {
     const url = handoffActivityToURL({
       activityType: HandOffActivityType.ReceiveOnchain,
@@ -60,7 +69,7 @@ it('drains an iOS activity that arrived before the Handoff listener was register
   const listener = jest.fn();
   const unsubscribe = subscribeToHandoff(listener);
   await new Promise(resolve => setImmediate(resolve));
-  expect(listener).toHaveBeenCalledWith('bluewallet-handoff://handoff/receive?address=bc1qtest');
+  expect(listener).toHaveBeenCalledWith('bluewallet-handoff://handoff/receive?fromContinuity=true&address=bc1qtest');
   unsubscribe();
   expect(remove).toHaveBeenCalled();
   addListener.mockRestore();
@@ -98,6 +107,7 @@ it.each([
       customUnit: 'BTC',
       bip21encoded: 'bitcoin:bc1qtest?amount=0.001&label=Lunch%20%26%20coffee',
       isCustom: true,
+      fromContinuity: true,
     },
   },
   {
@@ -111,7 +121,7 @@ it.each([
   {
     activity: { activityType: HandOffActivityType.Transaction, userInfo: { hash: 'a'.repeat(64), walletID: 'wallet/one' } },
     routeName: 'TransactionStatus',
-    expected: { hash: 'a'.repeat(64), walletID: 'wallet/one' },
+    expected: { hash: 'a'.repeat(64), walletID: 'wallet/one', fromContinuity: true },
   },
   {
     activity: { activityType: HandOffActivityType.ViewInBlockExplorer, userInfo: { hash: 'a'.repeat(64), walletID: 'wallet/one' } },
@@ -228,6 +238,23 @@ describe('Android Continuity links', () => {
     unsubscribe();
   });
 
+  it('delivers a native initial URL that resolves after the startup timeout', async () => {
+    let resolveURL: (value: string) => void = () => {};
+    jest.spyOn(Linking, 'getInitialURL').mockReturnValue(
+      new Promise(resolve => {
+        resolveURL = resolve;
+      }),
+    );
+    canOpenContinuityURL.mockResolvedValueOnce(true);
+    await expect(linking.getInitialURL()).resolves.toBeNull();
+    const listener = jest.fn();
+    const unsubscribe = linking.subscribe(listener);
+    resolveURL(url);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(listener).toHaveBeenCalledWith(url);
+    unsubscribe();
+  });
+
   it('holds the initial activity until navigation is ready', async () => {
     const isReady = jest.spyOn(navigationRef, 'isReady').mockReturnValue(false);
     jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(url);
@@ -273,4 +300,28 @@ it('maps xpub handoff to the root modal', () => {
   const { linking } = require('../../navigation/linking');
   const state = getStateFromPath('handoff/xpub?xpub=test', linking.config);
   expect(state.routes.some((route: { name: string }) => route.name === 'WalletXpub')).toBe(true);
+});
+
+it('delivers a newer saved iOS activity when acknowledging an earlier event', async () => {
+  const { NativeEventEmitter } = require('react-native');
+  const EventEmitterModule = require('../../blue_modules/NativeEventEmitter').default;
+  const { canOpenContinuityURL } = require('../../navigation/continuityPreference');
+  let onActivity: ((activity: unknown) => void) | undefined;
+  jest.spyOn(NativeEventEmitter.prototype, 'addListener').mockImplementation((...args: unknown[]) => {
+    onActivity = args[1] as (activity: unknown) => void;
+    return { remove: jest.fn() };
+  });
+  EventEmitterModule.getMostRecentUserActivity.mockResolvedValueOnce(null).mockResolvedValueOnce({
+    activityType: HandOffActivityType.ReceiveOnchain,
+    userInfo: { address: 'second' },
+  });
+  canOpenContinuityURL.mockResolvedValue(true);
+  const listener = jest.fn();
+  const unsubscribe = subscribeToHandoff(listener);
+  await new Promise(resolve => setImmediate(resolve));
+  onActivity?.({ activityType: HandOffActivityType.ReceiveOnchain, userInfo: { address: 'first' } });
+  await new Promise(resolve => setImmediate(resolve));
+  expect(listener).toHaveBeenCalledWith(expect.stringContaining('address=first'));
+  expect(listener).toHaveBeenCalledWith(expect.stringContaining('address=second'));
+  unsubscribe();
 });

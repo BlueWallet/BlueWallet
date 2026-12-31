@@ -10,6 +10,7 @@ import CopyTextToClipboard from '../../components/CopyTextToClipboard';
 import SafeAreaScrollView from '../../components/SafeAreaScrollView';
 import BlueButtonLink from '../../components/BlueButtonLink';
 import presentAlert from '../../components/Alert';
+import ElectrumRequiredNotice from '../../components/ElectrumRequiredNotice';
 import { useTheme } from '../../components/themes';
 import { useSettings } from '../../hooks/context/useSettings';
 import useImportViewedWallet from '../../hooks/useImportViewedWallet';
@@ -84,9 +85,11 @@ const AddressHistory = () => {
       {state === 'loading' && <ActivityIndicator />}
       {state === 'error' && (
         <View>
-          <Text style={{ color: colors.foregroundColor }}>
-            {isElectrumDisabled ? loc.addresses.history_disabled : loc.addresses.history_error}
-          </Text>
+          {isElectrumDisabled ? (
+            <ElectrumRequiredNotice message={loc.addresses.history_disabled} />
+          ) : (
+            <Text style={{ color: colors.foregroundColor }}>{loc.addresses.history_error}</Text>
+          )}
           {!isElectrumDisabled && valid && <BlueButtonLink title={loc._.refresh} onPress={() => setAttempt(value => value + 1)} />}
         </View>
       )}
@@ -115,7 +118,7 @@ const AddressHistory = () => {
 };
 
 const styles = StyleSheet.create({
-  content: { padding: 20, gap: 16 },
+  content: { paddingHorizontal: 20, paddingVertical: 20, gap: 16 },
   heading: { fontSize: 18, fontWeight: '600' },
   row: { borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 12, gap: 6 },
 });

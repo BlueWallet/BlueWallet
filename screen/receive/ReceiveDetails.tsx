@@ -15,6 +15,7 @@ import useImportViewedWallet from '../../hooks/useImportViewedWallet';
 import BlueButtonLink from '../../components/BlueButtonLink';
 import BlueCard from '../../components/BlueCard';
 import BlueText from '../../components/BlueText';
+import ElectrumRequiredNotice from '../../components/ElectrumRequiredNotice';
 import DeeplinkSchemaMatch from '../../class/deeplink-schema-match';
 import presentAlert from '../../components/Alert';
 import Button from '../../components/Button';
@@ -329,6 +330,7 @@ const ReceiveDetails = () => {
 
   // re-fetching address balance periodically
   useEffect(() => {
+    if (isElectrumDisabled) return;
     console.debug('receive/details - useEffect');
 
     const intervalId = setInterval(async () => {
@@ -406,7 +408,16 @@ const ReceiveDetails = () => {
     }, intervalMs);
 
     return () => clearInterval(intervalId);
-  }, [bip21encoded, address, initialConfirmed, initialUnconfirmed, intervalMs, fetchAndSaveWalletTransactions, walletID]);
+  }, [
+    bip21encoded,
+    address,
+    initialConfirmed,
+    initialUnconfirmed,
+    intervalMs,
+    fetchAndSaveWalletTransactions,
+    walletID,
+    isElectrumDisabled,
+  ]);
 
   useEffect(() => {
     const handleBackButton = () => {
@@ -742,6 +753,7 @@ const ReceiveDetails = () => {
         keyboardShouldPersistTaps="always"
         onLayout={onScrollViewLayout}
       >
+        {route.params.fromContinuity && isElectrumDisabled && <ElectrumRequiredNotice />}
         {showAddress && renderReceiveCard()}
         {showAddress && currentTab === segmentControlValues[0] && addressLabel ? (
           <AddressLabelBadge

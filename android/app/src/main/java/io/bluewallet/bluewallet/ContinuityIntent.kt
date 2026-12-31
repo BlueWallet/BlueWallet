@@ -12,11 +12,11 @@ object ContinuityIntent {
         val url = intent.getStringExtra(EXTRA_URL)
         intent.removeExtra(EXTRA_URL)
         // MainActivity is exported; neither an Intent extra nor a custom scheme
-        // authenticates the sender. Fail closed if the system identity is hidden.
+        // authenticates the sender. The private receiver forwards with this app’s UID.
         if (intent.data?.scheme.equals("bluewallet-handoff", ignoreCase = true)) {
             intent.data = null
         }
-        if (callerUid != Process.SYSTEM_UID || url == null) return
+        if ((callerUid != Process.SYSTEM_UID && callerUid != Process.myUid()) || url == null) return
         val uri = Uri.parse(url)
         if (uri.scheme == "bluewallet-handoff" && uri.host == "handoff" &&
             uri.path in listOf("/receive", "/transaction", "/address")) {

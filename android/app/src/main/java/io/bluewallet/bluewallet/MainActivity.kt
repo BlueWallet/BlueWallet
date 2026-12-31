@@ -216,6 +216,8 @@ open class MainActivity : ReactActivity() {
 
     override fun onNewIntent(intent: Intent) {
         ContinuityIntent.prepare(intent, if (Build.VERSION.SDK_INT >= 35) currentCaller?.uid else null)
+        // React Native reads the activity intent when the bridge is not ready yet.
+        if (intent.data?.scheme == "bluewallet-handoff") setIntent(intent)
         super.onNewIntent(intent)
         // a tap that restarts a killed process comes before React is up, keep it as the launching notification
         if (!AppLifecycleFacadeHolder.get().isReactInitialized && NotificationIntentAdapter.canHandleIntent(intent)) {

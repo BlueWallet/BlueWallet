@@ -2,6 +2,7 @@ package io.bluewallet.bluewallet
 
 import android.app.HandoffActivityData
 import android.app.HandoffActivityDataRequestInfo
+import android.content.ComponentName
 import android.os.PersistableBundle
 import androidx.annotation.RequiresApi
 
@@ -14,7 +15,7 @@ class ContinuityMainActivity : MainActivity(), ContinuityActivity {
 
     override fun setContinuityActivity(id: String, url: String) {
         val extras = PersistableBundle().apply { putString(ContinuityIntent.EXTRA_URL, url) }
-        continuityData = HandoffActivityData.Builder(componentName).setExtras(extras).build()
+        continuityData = HandoffActivityData.Builder(ComponentName(this, ContinuityReceiverActivity::class.java)).setExtras(extras).build()
         continuityId = id
         setHandoffEnabled(true, null)
     }

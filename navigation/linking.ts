@@ -122,8 +122,20 @@ export const flushPendingInitialActivity = () => {
 export const linking: LinkingOptions<RootParamList> = {
   prefixes: ['bluewallet://', 'https://bluewallet.io', 'bluewallet-handoff://'],
   async getInitialURL() {
-    const url = await withTimeout(Linking.getInitialURL(), null);
-    const pending = url ? filterContinuityURL(url) : getInitialHandoffURL();
+    const nativeURL = Linking.getInitialURL();
+    const timedOutURL = Symbol('native URL timed out');
+    const url = await withTimeout<string | null | typeof timedOutURL>(nativeURL, timedOutURL);
+    if (url === timedOutURL) {
+      // React Native's initial URL may resolve after navigation has mounted.
+      // Do not lose the activity when that happens.
+      nativeURL
+        .then(filterContinuityURL)
+        .then(late => {
+          if (late) deferInitialActivity(late);
+        })
+        .catch(() => {});
+    }
+    const pending = url && url !== timedOutURL ? filterContinuityURL(url) : getInitialHandoffURL();
     const timedOut = Symbol('timed out');
     const activity = await withTimeout<string | null | typeof timedOut>(pending, timedOut);
     if (activity === timedOut) {
@@ -147,7 +159,9 @@ export const linking: LinkingOptions<RootParamList> = {
     if (pendingInitialActivity) deferInitialActivity(pendingInitialActivity);
     const urlSubscription = Linking.addEventListener('url', ({ url }) => {
       filterContinuityURL(url).then(filtered => {
-        if (subscribed && filtered) listener(filtered);
+        if (!subscribed || !filtered) return;
+        if (filtered.startsWith('bluewallet-handoff://') && !navigationRef.isReady()) deferInitialActivity(filtered);
+        else listener(filtered);
       });
     });
     const unsubscribeHandoff = subscribeToHandoff(url => {
@@ -177,11 +191,11 @@ export const linking: LinkingOptions<RootParamList> = {
               AddressHistory: 'handoff/address',
               ReceiveDetails: {
                 path: 'handoff/receive',
-                parse: { isCustom: (value: string) => value === 'true' },
+                parse: { isCustom: (value: string) => value === 'true', fromContinuity: (value: string) => value === 'true' },
               },
               TransactionStatus: {
                 path: 'handoff/transaction',
-                parse: { openExplorer: (value: string) => value === 'true' },
+                parse: { openExplorer: (value: string) => value === 'true', fromContinuity: (value: string) => value === 'true' },
               },
             },
           } as never,

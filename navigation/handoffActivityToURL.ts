@@ -22,6 +22,7 @@ export function handoffActivityToURL(value: unknown): string | null {
     fields.address = info.address;
   } else if (activity.activityType === HandOffActivityType.ReceiveOnchain && typeof info.address === 'string' && info.address) {
     path = 'receive';
+    fields.fromContinuity = 'true';
     for (const key of ['address', 'walletID', 'customAmount', 'customLabel', 'customUnit', 'bip21encoded']) {
       if (typeof info[key] === 'string' && info[key]) fields[key] = info[key] as string;
     }
@@ -42,6 +43,7 @@ export function handoffActivityToURL(value: unknown): string | null {
     info.walletID
   ) {
     path = 'transaction';
+    fields.fromContinuity = 'true';
     fields.hash = info.hash;
     fields.walletID = info.walletID;
     if (activity.activityType === HandOffActivityType.ViewInBlockExplorer) fields.openExplorer = 'true';
@@ -49,5 +51,7 @@ export function handoffActivityToURL(value: unknown): string | null {
   const query = Object.entries(fields)
     .map(([key, val]) => `${encodeURIComponent(key)}=${encodeURIComponent(val)}`)
     .join('&');
-  return `bluewallet-handoff://handoff/${path}?${query}`;
+  const url = `bluewallet-handoff://handoff/${path}?${query}`;
+  // Android caps handoff extras at 50 KB; leave room for the bundle overhead.
+  return url.length <= 40_000 ? url : null;
 }

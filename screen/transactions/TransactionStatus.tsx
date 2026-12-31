@@ -25,6 +25,7 @@ import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/h
 import { uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
 import AddressLabelBadge from '../../components/AddressLabelBadge';
 import BlueText from '../../components/BlueText';
+import ElectrumRequiredNotice from '../../components/ElectrumRequiredNotice';
 import HandOffComponent from '../../components/HandOffComponent';
 import { HandOffActivityType } from '../../components/types';
 import { HDSegwitBech32Transaction } from '../../class/hd-segwit-bech32-transaction';
@@ -166,7 +167,7 @@ const reducer = (state: State, action: Action): State => {
 };
 
 const TransactionStatus: React.FC = () => {
-  const { hash, walletID, tx: routeTx, openExplorer } = useRoute<RouteProps>().params;
+  const { hash, walletID, tx: routeTx, openExplorer, fromContinuity } = useRoute<RouteProps>().params;
   const [continueInExplorer, setContinueInExplorer] = useState(false);
   const openedExplorer = useRef(false);
   // Navigation may merge a previous transaction into params when opening a new hash.
@@ -219,7 +220,7 @@ const TransactionStatus: React.FC = () => {
   const { navigate, goBack, setOptions } = useNavigation<NavigationProps>();
   const { colors } = useTheme();
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const { selectedBlockExplorer, language } = useSettings();
+  const { selectedBlockExplorer, language, isElectrumDisabled } = useSettings();
   const fetchTxInterval = useRef<NodeJS.Timeout | undefined>(undefined);
 
   const scaledStyles = useMemo(() => {
@@ -446,20 +447,21 @@ const TransactionStatus: React.FC = () => {
 
         // Also fetch from Electrum to get complete transaction data including fee
         // For received transactions, we need to populate vin.value by fetching previous transactions
-        BlueElectrum.multiGetTransactionByTxid([hash], true, 10)
-          .then(async txMap => {
-            const fetchedTx = txMap[hash];
-            if (fetchedTx && fetchedTx.vin) {
-              await populateVinValuesFromPrevTxs(fetchedTx);
-              setTxFromElectrum(fetchedTx);
-            }
-          })
-          .catch(err => {
-            console.error('Error fetching transaction from Electrum:', err);
-          });
+        if (!isElectrumDisabled)
+          BlueElectrum.multiGetTransactionByTxid([hash], true, 10)
+            .then(async txMap => {
+              const fetchedTx = txMap[hash];
+              if (fetchedTx && fetchedTx.vin) {
+                await populateVinValuesFromPrevTxs(fetchedTx);
+                setTxFromElectrum(fetchedTx);
+              }
+            })
+            .catch(err => {
+              console.error('Error fetching transaction from Electrum:', err);
+            });
       }
     }
-  }, [hash, subscribedWallet]);
+  }, [hash, subscribedWallet, isElectrumDisabled]);
 
   useEffect(() => {
     dispatch({ type: ActionType.SetWallet, payload: subscribedWallet ?? null });
@@ -467,7 +469,7 @@ const TransactionStatus: React.FC = () => {
 
   // Fetch transaction hex when advanced section is expanded
   useEffect(() => {
-    if (isAdvancedExpanded && tx?.hash && !txHex && !isLoadingHex) {
+    if (!isElectrumDisabled && isAdvancedExpanded && tx?.hash && !txHex && !isLoadingHex) {
       setIsLoadingHex(true);
       BlueElectrum.multiGetTransactionByTxid([tx.hash], false, 10)
         .then(hexes => {
@@ -482,13 +484,13 @@ const TransactionStatus: React.FC = () => {
           setIsLoadingHex(false);
         });
     }
-  }, [isAdvancedExpanded, tx?.hash, txHex, isLoadingHex]);
+  }, [isAdvancedExpanded, tx?.hash, txHex, isLoadingHex, isElectrumDisabled]);
 
   // re-fetching tx status periodically
   useEffect(() => {
     console.debug('transactionDetail - useEffect');
 
-    if (!tx || tx?.confirmations) return;
+    if (isElectrumDisabled || !tx || tx?.confirmations) return;
     // Ark/Lightning rows carry a synthetic id (ark-/swap-/boarding-), not an on-chain
     // txid. Never poll Electrum for them — the old `if (!hash) return;` let the
     // synthetic id through and logged "… with hash ark-… not found" every interval.
@@ -668,7 +670,7 @@ const TransactionStatus: React.FC = () => {
         fetchTxInterval.current = undefined;
       }
     };
-  }, [hash, intervalMs, tx, fetchAndSaveWalletTransactions, wallet, subscribedWallet]);
+  }, [hash, intervalMs, tx, fetchAndSaveWalletTransactions, wallet, subscribedWallet, isElectrumDisabled]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -705,9 +707,14 @@ const TransactionStatus: React.FC = () => {
   }, [tx?.hash, wallet]);
 
   useEffect(() => {
-    if (!tx && hash) {
+    if (!tx && hash && !isElectrumDisabled) {
+      if (fromContinuity) {
+        dispatch({ type: ActionType.SetLoadingError, payload: false });
+        dispatch({ type: ActionType.SetLoading, payload: true });
+      }
       const fetchTransaction = async () => {
         try {
+          if (fromContinuity && !(await BlueElectrum.ensureConnected())) throw new Error('Electrum unavailable');
           const transactions = await BlueElectrum.multiGetTransactionByTxid([hash], true, 10);
           const fetchedTx = transactions[hash];
           if (fetchedTx) {
@@ -751,7 +758,7 @@ const TransactionStatus: React.FC = () => {
       };
       fetchTransaction().catch(error => console.error('Unhandled error in fetchTransaction:', error));
     }
-  }, [tx, hash, subscribedWallet, fetchAndSaveWalletTransactions]);
+  }, [tx, hash, subscribedWallet, fetchAndSaveWalletTransactions, isElectrumDisabled, openExplorer, fromContinuity]);
 
   useEffect(() => {
     if (isLoading && !tx) {
@@ -1174,6 +1181,14 @@ const TransactionStatus: React.FC = () => {
     }
   }, [paymentCode]);
 
+  if (fromContinuity && isElectrumDisabled && !openExplorer && !tx) {
+    return (
+      <SafeAreaScrollView>
+        <ElectrumRequiredNotice />
+      </SafeAreaScrollView>
+    );
+  }
+
   if (showLoadingError) {
     return (
       <SafeAreaScrollView>
@@ -1202,6 +1217,7 @@ const TransactionStatus: React.FC = () => {
 
   return (
     <SafeAreaScrollView contentContainerStyle={styles.scrollContent}>
+      {fromContinuity && isElectrumDisabled && !openExplorer && <ElectrumRequiredNotice />}
       <HandOffComponent
         title={loc.transactions.details_title}
         type={continueInExplorer ? HandOffActivityType.ViewInBlockExplorer : HandOffActivityType.Transaction}

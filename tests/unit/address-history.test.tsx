@@ -7,11 +7,22 @@ import { useSettings } from '../../hooks/context/useSettings';
 
 const address = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
 const hash = 'a'.repeat(64);
+const mockNavigate = jest.fn();
+const mockSetElectrumDisabled = jest.fn();
+const mockAlert = jest.fn();
 jest.mock('@react-navigation/native', () => ({
   ...jest.requireActual('@react-navigation/native'),
+  useNavigation: () => ({ navigate: mockNavigate }),
+  useFocusEffect: (effect: () => void) => effect(),
   useRoute: () => ({ params: { address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4' } }),
 }));
-jest.mock('../../blue_modules/BlueElectrum', () => ({ ensureConnected: jest.fn(), getTransactionsByAddress: jest.fn() }));
+jest.mock('../../components/Alert', () => ({ __esModule: true, default: (...args: unknown[]) => mockAlert(...args) }));
+jest.mock('../../blue_modules/BlueElectrum', () => ({
+  isDisabled: jest.fn().mockResolvedValue(true),
+  setDisabled: jest.fn().mockResolvedValue(undefined),
+  ensureConnected: jest.fn(),
+  getTransactionsByAddress: jest.fn(),
+}));
 jest.mock('../../hooks/context/useSettings', () => ({ useSettings: jest.fn() }));
 jest.mock('../../hooks/useImportViewedWallet', () => jest.fn());
 jest.mock('../../components/HandOffComponent', () => () => null);
@@ -39,8 +50,35 @@ it('loads the address history and opens a transaction in the configured explorer
 });
 
 it('does not query Electrum when it is disabled', async () => {
-  (useSettings as jest.Mock).mockReturnValue({ isElectrumDisabled: true });
+  (useSettings as jest.Mock).mockReturnValue({ isElectrumDisabled: true, setIsElectrumDisabled: mockSetElectrumDisabled });
   render(<AddressHistory />);
-  await waitFor(() => expect(screen.getByText('Connect to an Electrum server to view address history.')).toBeTruthy());
+  await waitFor(() =>
+    expect(mockAlert).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Turn off Electrum Offline Mode to load this address’s transaction history.' }),
+    ),
+  );
   expect(BlueElectrum.ensureConnected).not.toHaveBeenCalled();
+  const alert = mockAlert.mock.calls[0][0];
+  await alert.buttons.find((button: { text: string }) => button.text === 'Enable Electrum').onPress();
+  expect(BlueElectrum.setDisabled).toHaveBeenCalledWith(false);
+  expect(mockSetElectrumDisabled).toHaveBeenCalledWith(false);
+});
+
+it('loads history after the user turns off Electrum Offline Mode', async () => {
+  (useSettings as jest.Mock).mockReturnValue({ isElectrumDisabled: true, setIsElectrumDisabled: mockSetElectrumDisabled });
+  const view = render(<AddressHistory />);
+  await waitFor(() => expect(mockAlert).toHaveBeenCalled());
+  expect(BlueElectrum.getTransactionsByAddress).not.toHaveBeenCalled();
+  (useSettings as jest.Mock).mockReturnValue({ isElectrumDisabled: false, selectedBlockExplorer: { url: 'https://example.org' } });
+  view.rerender(<AddressHistory />);
+  await waitFor(() => expect(screen.getByText(hash)).toBeTruthy());
+  expect(BlueElectrum.getTransactionsByAddress).toHaveBeenCalledWith(address);
+});
+
+it('does not show an offline alert while the saved setting is still loading', async () => {
+  (useSettings as jest.Mock).mockReturnValue({ isElectrumDisabled: true, setIsElectrumDisabled: mockSetElectrumDisabled });
+  (BlueElectrum.isDisabled as jest.Mock).mockResolvedValueOnce(false);
+  render(<AddressHistory />);
+  await waitFor(() => expect(BlueElectrum.isDisabled).toHaveBeenCalled());
+  expect(mockAlert).not.toHaveBeenCalled();
 });

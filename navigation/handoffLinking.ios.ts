@@ -6,7 +6,7 @@ export { handoffActivityToURL } from './handoffActivityToURL';
 
 export const getInitialHandoffURL = async (): Promise<string | null> => {
   const activity = await EventEmitterModule.getMostRecentUserActivity();
-  return (await canOpenContinuityURL()) ? handoffActivityToURL(activity) : null;
+  return activity && (await canOpenContinuityURL()) ? handoffActivityToURL(activity) : null;
 };
 
 export const subscribeToHandoff = (listener: (url: string) => void): (() => void) => {
@@ -29,8 +29,11 @@ export const subscribeToHandoff = (listener: (url: string) => void): (() => void
   };
   const subscription = new NativeEventEmitter(EventEmitterModule).addListener('onUserActivityOpen', activity => {
     deliver(activity).catch(() => {});
-    // Acknowledge the saved copy after handling the native event payload.
-    EventEmitterModule.getMostRecentUserActivity().catch(() => {});
+    // The saved copy may already contain a newer activity. Deliver it too;
+    // the URL deduplication above suppresses the usual identical saved copy.
+    EventEmitterModule.getMostRecentUserActivity()
+      .then(deliver)
+      .catch(() => {});
   });
   // Another native event can have listeners before navigation subscribes.
   // Drain anything that arrived in that gap as well as future events.
