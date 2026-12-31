@@ -49,8 +49,6 @@ const RBFBumpFee = lazy(() => import('../screen/transactions/RBFBumpFee'));
 const LazyRBFBumpFee = withLazySuspense(RBFBumpFee);
 const RBFCancel = lazy(() => import('../screen/transactions/RBFCancel'));
 const LazyRBFCancel = withLazySuspense(RBFCancel);
-const AddressHistory = lazy(() => import('../screen/wallets/AddressHistory'));
-const LazyAddressHistory = withLazySuspense(AddressHistory);
 const WalletAddresses = lazy(() => import('../screen/wallets/WalletAddresses'));
 const LazyWalletAddresses = withLazySuspense(WalletAddresses);
 const WalletDetails = lazy(() => import('../screen/wallets/WalletDetails'));
@@ -542,11 +540,6 @@ const DetailViewStackScreensStack = () => {
             headerShown: false,
             gestureEnabled: false,
           }}
-        />
-        <DetailViewStack.Screen
-          name="AddressHistory"
-          component={LazyAddressHistory}
-          options={navigationStyle({ title: loc.addresses.history_title })(theme)}
         />
         <DetailViewStack.Screen
           name="WalletAddresses"

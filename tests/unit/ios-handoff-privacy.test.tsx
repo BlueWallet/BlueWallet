@@ -51,13 +51,3 @@ describe('iOS Handoff privacy', () => {
     expect(Handoff).toHaveBeenCalled();
   });
 });
-
-it('advertises a valid address-history activity without a web URL', () => {
-  jest.clearAllMocks();
-  const address = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
-  render(<HandOffComponent type={HandOffActivityType.ReceiveOnchain} userInfo={{ address, view: 'addressHistory' }} />);
-  expect(Handoff).toHaveBeenCalledWith(
-    expect.objectContaining({ userInfo: { address, view: 'addressHistory' }, url: undefined }),
-    undefined,
-  );
-});

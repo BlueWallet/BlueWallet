@@ -174,19 +174,8 @@ it('restores an address request and explains how to enable Electrum', async () =
       .toBeVisible()
       .withTimeout(15000);
     await sleep(3000);
-    await element(by.text('Cancel')).tap();
-    await waitForId('WalletsList');
-    await device.sendUserActivity({
-      activityType: 'io.bluewallet.bluewallet.receiveonchain',
-      userInfo: { address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', view: 'addressHistory' },
-    });
-    await waitForId('AddressHistoryScreen');
-    await waitFor(element(by.text('Turn off Electrum Offline Mode to load this address’s transaction history.')))
-      .toBeVisible()
-      .withTimeout(15000);
-    await sleep(3000);
     await element(by.text('Enable Electrum')).tap();
-    await waitFor(element(by.text('Turn off Electrum Offline Mode to load this address’s transaction history.')))
+    await waitFor(element(by.text('Turn off Electrum Offline Mode to load current transaction information on this device.')))
       .not.toExist()
       .withTimeout(15000);
     await sleep(3000);

@@ -28,22 +28,6 @@ describe('Android Continue On', () => {
     expect(NativeSettings?.clearContinuityActivity).toHaveBeenCalled();
   });
 
-  it('advertises address history through the internal linking route', () => {
-    jest.clearAllMocks();
-    const view = render(
-      <HandOffComponent
-        type={HandOffActivityType.ReceiveOnchain}
-        userInfo={{ address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', view: 'addressHistory' }}
-      />,
-    );
-    act(() => (useScreenMenuActions as jest.Mock).mock.lastCall[0].toggleContinuity());
-    expect(NativeSettings?.setContinuityActivity).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.stringContaining('handoff/address?address='),
-    );
-    view.unmount();
-  });
-
   it('does not advertise extended public keys', () => {
     jest.clearAllMocks();
     render(<HandOffComponent type={HandOffActivityType.Xpub} userInfo={{ xpub: 'xpub-example' }} />);

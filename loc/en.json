@@ -760,13 +760,6 @@
     "sats": "sats"
   },
   "addresses": {
-    "history_title": "Address history",
-    "history_empty": "No transactions found for this address.",
-    "history_error": "Could not load address history. Check your connection and try again.",
-    "history_disabled": "Turn off Electrum Offline Mode to load this address’s transaction history.",
-    "history_block": "Block",
-    "history_unconfirmed": "Unconfirmed",
-    "history_open_transaction": "Open transaction in block explorer",
     "copy_private_key": "Copy private key",
     "sensitive_private_key": "Warning: private keys are extremely sensitive. Continue?",
     "sign_title": "Sign/Verify Message",

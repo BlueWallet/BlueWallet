@@ -92,8 +92,13 @@ public class ContinuityActivityTest {
         assertEquals(Intent.ACTION_VIEW, system.getAction());
 
         Intent forwarded = new Intent();
-        forwarded.putExtra(ContinuityIntent.EXTRA_URL, "bluewallet-handoff://handoff/address?address=bc1qtest");
+        forwarded.putExtra(ContinuityIntent.EXTRA_URL, "bluewallet-handoff://handoff/receive?address=bc1qtest");
         ContinuityIntent.prepare(forwarded, Process.myUid());
-        assertEquals("bluewallet-handoff://handoff/address?address=bc1qtest", forwarded.getDataString());
+        assertEquals("bluewallet-handoff://handoff/receive?address=bc1qtest", forwarded.getDataString());
+
+        Intent removed = new Intent();
+        removed.putExtra(ContinuityIntent.EXTRA_URL, "bluewallet-handoff://handoff/address?address=bc1qtest");
+        ContinuityIntent.prepare(removed, Process.myUid());
+        assertNull(removed.getData());
     }
 }

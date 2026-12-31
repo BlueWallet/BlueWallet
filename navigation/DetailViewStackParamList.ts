@@ -75,7 +75,6 @@ export type DetailViewStackParamList = {
   };
   Success: SuccessParams;
   WalletAddresses: { walletID: string };
-  AddressHistory: { address: string };
   AddWalletRoot: NavigatorScreenParams<AddWalletStackParamList> | undefined;
   SendDetailsRoot: NavigatorScreenParams<SendDetailsStackParamList> | SendDetailsParams;
   LNDCreateInvoiceRoot: NavigatorScreenParams<LNDCreateInvoiceStackParamList>;

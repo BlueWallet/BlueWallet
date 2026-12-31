@@ -188,7 +188,6 @@ export const linking: LinkingOptions<RootParamList> = {
             initialRouteName: 'WalletsList',
             screens: {
               ManageWallets: 'manage-wallets',
-              AddressHistory: 'handoff/address',
               ReceiveDetails: {
                 path: 'handoff/receive',
                 parse: { isCustom: (value: string) => value === 'true', fromContinuity: (value: string) => value === 'true' },
