@@ -18,9 +18,6 @@ from loguru import logger
 from util import deep_compare, show_diffs
 
 ALLOWED_ARSC_DIFF_PATHS = [".res1"]
-ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
-ANDROID_NAME_ATTR = f"{ANDROID_NS}name"
-ANDROID_VALUE_ATTR = f"{ANDROID_NS}value"
 IGNORE_FILES = [
     # Related to app signing. Not expected to be present in unsigned builds. It does not affect app code.
     "META-INF/MANIFEST.MF",
