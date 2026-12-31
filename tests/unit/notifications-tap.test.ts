@@ -1,5 +1,5 @@
 import { AppState } from 'react-native';
-import { getStoredNotifications, initializeNotifications } from '../../blue_modules/notifications';
+import { getStoredNotifications, initializeNotifications, waitForLaunchNotificationNavigated } from '../../blue_modules/notifications';
 
 const mockListeners: Record<string, (...args: unknown[]) => unknown> = {};
 let mockInitialNotification: unknown;
@@ -49,6 +49,7 @@ beforeEach(() => {
 it('processes right away the tap that launched the app', async () => {
   expect(callsAtLaunch).toBe(1);
   expect(await stored()).toContainEqual(['launched', true]);
+  expect(await waitForLaunchNotificationNavigated()).toBe(true);
 });
 
 it('processes a tap on a notification it already got with the app open', async () => {

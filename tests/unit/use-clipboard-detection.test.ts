@@ -3,11 +3,14 @@ import { act, renderHook } from '@testing-library/react-native';
 import { AppState, AppStateStatus } from 'react-native';
 
 import { isClipboardSheetFocused, readClipboardForDetection } from '../../blue_modules/clipboard';
-import { getInitialNotification } from '../../blue_modules/notifications';
+import { getInitialNotification, waitForLaunchNotificationNavigated } from '../../blue_modules/notifications';
 import useClipboardDetection from '../../hooks/useClipboardDetection';
 import { navigationRef } from '../../NavigationService';
 
-jest.mock('../../blue_modules/notifications', () => ({ getInitialNotification: jest.fn(async () => undefined) }));
+jest.mock('../../blue_modules/notifications', () => ({
+  getInitialNotification: jest.fn(async () => undefined),
+  waitForLaunchNotificationNavigated: jest.fn(async () => false),
+}));
 jest.mock('@react-native-clipboard/clipboard', () => ({ addListener: jest.fn() }));
 jest.mock('@react-navigation/native', () => ({
   CommonActions: { navigate: (name: string, params: unknown) => ({ type: 'NAVIGATE', name, params }) },
@@ -56,6 +59,7 @@ beforeEach(() => {
     return jest.fn();
   });
   jest.mocked(getInitialNotification).mockResolvedValue(undefined);
+  jest.mocked(waitForLaunchNotificationNavigated).mockResolvedValue(false);
   jest.mocked(Clipboard.addListener).mockImplementation(listener => {
     onClipboardChange = listener;
     return { remove: removeClipboardListener } as unknown as ReturnType<typeof Clipboard.addListener>;
@@ -195,25 +199,36 @@ it('discards a stale read and checks the latest clipboard after a native change'
   expect(navigationRef.dispatch).not.toHaveBeenCalled();
 });
 
-it('waits for the native launch result and skips clipboard detection on a notification launch', async () => {
-  let finishInitialNotification!: (value: Awaited<ReturnType<typeof getInitialNotification>>) => void;
-  jest.mocked(getInitialNotification).mockImplementationOnce(
-    () =>
-      new Promise(resolve => {
-        finishInitialNotification = resolve;
-      }),
-  );
-  const hook = renderHook(useClipboardDetection, { initialProps: true });
-  act(() => hook.result.current.onLeaveForeground('inactive'));
-  act(() => hook.result.current.onEnterForeground('inactive'));
-  expect(readClipboardForDetection).not.toHaveBeenCalled();
-
-  await act(async () => finishInitialNotification({} as Awaited<ReturnType<typeof getInitialNotification>>));
+it('skips the launch read only when the launch notification actually navigated', async () => {
+  jest.mocked(waitForLaunchNotificationNavigated).mockResolvedValueOnce(true);
+  renderHook(useClipboardDetection, { initialProps: true });
+  await flush();
   expect(readClipboardForDetection).not.toHaveBeenCalled();
   expect(navigationRef.dispatch).not.toHaveBeenCalled();
+});
 
-  await resume(hook, false);
+it('still reads the clipboard when a launch notification payload does not navigate', async () => {
+  jest.mocked(getInitialNotification).mockResolvedValueOnce({} as Awaited<ReturnType<typeof getInitialNotification>>);
+  jest.mocked(waitForLaunchNotificationNavigated).mockResolvedValueOnce(false);
+  renderHook(useClipboardDetection, { initialProps: true });
+  await flush();
   expect(readClipboardForDetection).toHaveBeenCalledTimes(1);
+  expect(navigationRef.dispatch).toHaveBeenCalledWith(expect.objectContaining({ name: 'ClipboardDetected' }));
+});
+
+it('retries a blocked paste while remaining active', async () => {
+  jest.useFakeTimers();
+  jest.mocked(readClipboardForDetection).mockResolvedValueOnce({ content: undefined, pasteBlocked: true });
+  renderHook(useClipboardDetection, { initialProps: true });
+  await flush();
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(800);
+  });
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+  expect(navigationRef.dispatch).toHaveBeenCalledWith(expect.objectContaining({ name: 'ClipboardDetected' }));
+  jest.useRealTimers();
 });
 
 it('cancels an in-flight clipboard offer when a notification-open event arrives late', async () => {
