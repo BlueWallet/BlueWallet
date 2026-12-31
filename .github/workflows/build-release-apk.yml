@@ -12,6 +12,8 @@ on:
 
 jobs:
   buildReleaseApk:
+    # Only trusted master code may access the production upload key.
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     name: Build
     runs-on: ubuntu-24.04
 
@@ -110,8 +112,10 @@ jobs:
         run: bundle exec fastlane android build_release_apk
         env:
           BUILD_NUMBER: ${{ steps.build_number.outputs.build_number }}
-          KEYSTORE_FILE_HEX: ${{ secrets.KEYSTORE_FILE_HEX }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          GIT_URL: ${{ secrets.GIT_URL }}
+          GIT_ACCESS_TOKEN: ${{ secrets.GIT_ACCESS_TOKEN }}
+          ANDROID_SIGNING_DECRYPTION_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+          ANDROID_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
 
       - name: Upload build logs on failure
         if: failure()
