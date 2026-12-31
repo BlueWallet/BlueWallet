@@ -5,7 +5,7 @@ import { Alert, findNodeHandle, FlatList, GestureResponderEvent, ListRenderItemI
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Badge from '../../components/Badge';
 import { isDesktop } from '../../blue_modules/environment';
-import { encodeUR, isWalletIdUseBBQR, setWalletIdUseBBQR } from '../../blue_modules/ur';
+import { encodeUR, moveWalletIdUseBBQR } from '../../blue_modules/ur';
 import { MultisigCosigner } from '../../class/multisig-cosigner';
 import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-wallet';
 import { MultisigHDWallet } from '../../class/wallets/multisig-hd-wallet';
@@ -136,7 +136,7 @@ const ViewEditMultisigCosigners: React.FC = () => {
           await wallet.fetchBalance();
         }
         newWallets.push(wallet);
-        if (isWalletIdUseBBQR(walletID)) await setWalletIdUseBBQR(wallet.getID(), true); // editing cosigners changes wallet ID
+        await moveWalletIdUseBBQR(walletID, wallet.getID()); // editing cosigners changes wallet ID
         setIsSaveButtonDisabled(true);
         setWalletsWithNewOrder(newWallets);
         setTimeout(() => {

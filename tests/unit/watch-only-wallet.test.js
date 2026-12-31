@@ -8,6 +8,7 @@ import {
   encodeUR,
   extractSingleWorkload,
   isWalletIdUseBBQR,
+  moveWalletIdUseBBQR,
   setUseURv1,
   setWalletIdUseBBQR,
 } from '../../blue_modules/ur';
@@ -1247,6 +1248,19 @@ describe('BC-UR', () => {
     await setWalletIdUseBBQR('wallet1', false);
     assert.ok(!isWalletIdUseBBQR('wallet1'));
     assert.ok(encodeUR(psbtHex, 100, 'wallet1')[0].startsWith('ur:crypto-psbt/'));
+
+    // a wallet that gets a new id takes the setting along, and nothing stays behind under the old id
+    await setWalletIdUseBBQR('wallet1', true);
+    await moveWalletIdUseBBQR('wallet1', 'wallet2');
+    assert.ok(!isWalletIdUseBBQR('wallet1'));
+    assert.ok(isWalletIdUseBBQR('wallet2'));
+    await moveWalletIdUseBBQR('wallet2', 'wallet2'); // same id: nothing changes
+    assert.ok(isWalletIdUseBBQR('wallet2'));
+    await setWalletIdUseBBQR('wallet2', false);
+    await setWalletIdUseBBQR('wallet1', true); // stale entry under the id the wallet is about to get back
+    await moveWalletIdUseBBQR('wallet2', 'wallet1');
+    assert.ok(!isWalletIdUseBBQR('wallet1'));
+    assert.ok(!isWalletIdUseBBQR('wallet2'));
   });
 
   it('v1: extractSingleWorkload() works', () => {

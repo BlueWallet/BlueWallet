@@ -84,6 +84,14 @@ async function setWalletIdUseBBQR(walletID: string, value: boolean) {
   await AsyncStorage.setItem(USE_BBQR_WALLET_IDS, JSON.stringify(useBBQRWalletIDs));
 }
 
+// a wallet whose ID changed (multisig with edited cosigners) keeps its setting, and the old ID does not
+async function moveWalletIdUseBBQR(oldWalletID: string, newWalletID: string) {
+  if (oldWalletID === newWalletID) return;
+  const value = isWalletIdUseBBQR(oldWalletID);
+  useBBQRWalletIDs = useBBQRWalletIDs.filter(id => id !== oldWalletID);
+  await setWalletIdUseBBQR(newWalletID, value);
+}
+
 async function clearUseURv1() {
   useURv1 = false;
   return AsyncStorage.removeItem(USE_UR_V1);
@@ -457,6 +465,7 @@ export {
   setUseURv1,
   clearUseURv1,
   isWalletIdUseBBQR,
+  moveWalletIdUseBBQR,
   setWalletIdUseBBQR,
   isHexString,
 };
