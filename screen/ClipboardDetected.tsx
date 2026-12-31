@@ -1,11 +1,11 @@
 import React, { useCallback, useMemo } from 'react';
-import { Image, LayoutChangeEvent, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../blue_modules/hapticFeedback';
-import { CLIPBOARD_SHEET_VISIBLE_MIN_HEIGHT, setClipboardSheetFocused, setLastSeenClipboardHash } from '../blue_modules/clipboard';
+import { setClipboardSheetFocused, setLastSeenClipboardHash } from '../blue_modules/clipboard';
 import { ClipboardPaymentKind } from '../blue_modules/clipboardPayment';
 import Button from '../components/Button';
 import ClipboardDetectedItem from '../components/ClipboardDetectedItem';
@@ -80,17 +80,9 @@ const ClipboardDetected = () => {
   useFocusEffect(
     useCallback(() => {
       setClipboardSheetFocused(true);
-      return () => setClipboardSheetFocused(false);
-    }, []),
-  );
-
-  const persistIfVisible = useCallback(
-    (event: LayoutChangeEvent) => {
-      if (event.nativeEvent.layout.height < CLIPBOARD_SHEET_VISIBLE_MIN_HEIGHT) return;
-      setClipboardSheetFocused(true);
       if (contentHash) setLastSeenClipboardHash(contentHash).catch(() => {});
-    },
-    [contentHash],
+      return () => setClipboardSheetFocused(false);
+    }, [contentHash]),
   );
 
   const handleUseClipboard = useCallback(() => {
@@ -132,7 +124,6 @@ const ClipboardDetected = () => {
       edges={['bottom', 'left', 'right']}
       testID="ClipboardDetectedScreen"
       accessibilityLabel={loc._.clipboard}
-      onLayout={persistIfVisible}
     >
       {Platform.OS === 'android' && (
         <View style={styles.androidHeader}>

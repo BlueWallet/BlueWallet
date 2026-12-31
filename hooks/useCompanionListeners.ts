@@ -160,14 +160,10 @@ const useCompanionListeners = () => {
     } catch (error) {
       console.error('Failed to process push notifications:', error);
     } finally {
-      if (readDeliveredNotifications) {
-        setTimeout(() => {
-          try {
-            removeAllDeliveredNotifications();
-          } catch (error) {
-            console.error('Failed to remove delivered notifications:', error);
-          }
-        }, 5000);
+      try {
+        if (readDeliveredNotifications) removeAllDeliveredNotifications();
+      } catch (error) {
+        console.error('Failed to remove delivered notifications:', error);
       }
     }
     return false;
