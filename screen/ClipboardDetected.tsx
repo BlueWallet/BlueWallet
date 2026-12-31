@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { Image, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
+import { CommonActions, RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../blue_modules/hapticFeedback';
@@ -13,7 +13,8 @@ import { useTheme } from '../components/themes';
 import DeeplinkSchemaMatch from '../class/deeplink-schema-match';
 import { useStorage } from '../hooks/context/useStorage';
 import loc from '../loc';
-import { getCurrentWalletID } from '../NavigationService';
+import { getCurrentWalletID, navigationRef } from '../NavigationService';
+import { findNavigatorKeyForRoute } from '../navigation/navigationGuard';
 import { DetailViewStackParamList } from '../navigation/DetailViewStackParamList';
 
 type NavigationProps = NativeStackNavigationProp<DetailViewStackParamList, 'ClipboardDetected'>;
@@ -93,20 +94,13 @@ const ClipboardDetected = () => {
       { url: payload },
       destination => {
         const [name, params] = destination;
-        switch (name) {
-          case 'SendDetailsRoot':
-          case 'ScanLNDInvoiceRoot':
-          case 'LNDCreateInvoiceRoot':
-            navigation.popTo(...destination);
-            replaced = true;
-            break;
-          case 'SelectWallet':
-          case 'LnurlAuth':
-            navigation.goBack();
-            navigation.navigate('DrawerRoot', { screen: 'DetailViewStackScreensStack', params: { screen: name, params } });
-            replaced = true;
-            break;
-        }
+        const navigatorKey = navigationRef.isReady() ? findNavigatorKeyForRoute(navigationRef.getRootState(), name) : undefined;
+        navigation.goBack();
+        navigation.dispatch({
+          ...CommonActions.navigate(name, params),
+          ...(navigatorKey ? { target: navigatorKey } : {}),
+        });
+        replaced = true;
       },
       {
         wallets,
