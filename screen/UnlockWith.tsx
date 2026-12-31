@@ -163,7 +163,7 @@ const UnlockWith: React.FC = () => {
   }, []);
 
   const handlePasswordSubmit = useCallback(async (password: string) => {
-    if (!passwordResolveRef.current) return;
+    if (!password || !passwordResolveRef.current) return;
 
     const resolve = passwordResolveRef.current;
     passwordResolveRef.current = null;
@@ -193,6 +193,7 @@ const UnlockWith: React.FC = () => {
       } else {
         // Wrong password - show error and retry
         passwordInputRef.current?.showError();
+        dispatch({ type: SET_PASSWORD, payload: '' });
         dispatch({ type: SET_IS_AUTHENTICATING, payload: false });
         isUnlockingWallets.current = false;
         // Wait for shake animation to complete, then retry
