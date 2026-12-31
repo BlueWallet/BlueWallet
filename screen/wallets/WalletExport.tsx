@@ -11,11 +11,11 @@ import BlueText from '../../components/BlueText';
 import { LightningCustodianWallet } from '../../class/wallets/lightning-custodian-wallet';
 import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
 import HandOffComponent from '../../components/HandOffComponent';
+import { HandOffActivityType } from '../../components/types';
 import QRCode from '../../components/QRCode';
 import { secretTextStyle } from '../../helpers/secretsOnScreen';
 import SeedWords from '../../components/SeedWords';
 import { useTheme } from '../../components/themes';
-import { HandOffActivityType } from '../../components/types';
 import { useSettings } from '../../hooks/context/useSettings';
 import { useStorage } from '../../hooks/context/useStorage';
 import useAppState from '../../hooks/useAppState';
@@ -148,12 +148,20 @@ const WalletExport: React.FC = () => {
 
         {secrets.map((secret, index) => (
           <React.Fragment key={secret}>
-            <BlueText style={styles.scanText}>{loc.formatString(loc.wallets.share_number, { number: index + 1 })}</BlueText>
+            <BlueText style={styles.scanText}>
+              {loc.formatString(loc.wallets.share_number, {
+                number: index + 1,
+              })}
+            </BlueText>
             <SeedWords seed={secret} />
           </React.Fragment>
         ))}
 
-        <BlueText style={styles.typeText}>{loc.formatString(loc.wallets.wallet_type_this, { type: wallet.typeReadable })}</BlueText>
+        <BlueText style={styles.typeText}>
+          {loc.formatString(loc.wallets.wallet_type_this, {
+            type: wallet.typeReadable,
+          })}
+        </BlueText>
       </ScrollView>
     );
   }
@@ -198,8 +206,11 @@ const WalletExport: React.FC = () => {
       {wallet.type === WatchOnlyWallet.type && (
         <HandOffComponent title={loc.wallets.xpub_title} type={HandOffActivityType.Xpub} userInfo={{ xpub: secret }} />
       )}
-
-      <BlueText style={styles.typeText}>{loc.formatString(loc.wallets.wallet_type_this, { type: wallet.typeReadable })}</BlueText>
+      <BlueText style={styles.typeText}>
+        {loc.formatString(loc.wallets.wallet_type_this, {
+          type: wallet.typeReadable,
+        })}
+      </BlueText>
     </ScrollView>
   );
 };

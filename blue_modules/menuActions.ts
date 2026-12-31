@@ -4,6 +4,7 @@ export type ScreenMenuAction =
   | 'receive'
   | 'walletDetails'
   | 'toggleContinuity'
+  | 'continueInExplorer'
   | 'copyAddress'
   | 'copyTransactionId'
   | 'copyTransactionHex'
@@ -76,6 +77,7 @@ const screenActions: Record<string, readonly ScreenMenuAction[]> = {
     'accelerateTransaction',
     'cancelTransaction',
     'openTransactionInExplorer',
+    'continueInExplorer',
     'shareTransaction',
     'editTransactionNote',
     'toggleBlockDetails',
@@ -162,7 +164,12 @@ export const menuShortcuts: readonly {
   { action: 'openFile', key: 'O', scope: 'anywhere' },
   { action: 'addWallet', key: 'Shift+A', scope: 'walletOverview' },
   { action: 'importWallet', key: 'I', scope: 'walletOverview' },
-  { action: 'manageWallets', key: 'Shift+M', scope: 'anywhere', platform: 'ios' },
+  {
+    action: 'manageWallets',
+    key: 'Shift+M',
+    scope: 'anywhere',
+    platform: 'ios',
+  },
   { action: 'reloadTransactions', key: 'R', scope: 'walletOverview' },
   { action: 'send', key: 'Shift+S', scope: 'sendCapableTransaction' },
   { action: 'receive', key: 'Shift+R', scope: 'receiveCapableTransaction' },
@@ -170,15 +177,59 @@ export const menuShortcuts: readonly {
   { action: 'toggleContinuity', key: 'Shift+H', scope: 'continuity' },
   { action: 'copyAddress', key: 'Shift+C', scope: 'receiveAddress' },
   { action: 'copyTransactionId', key: 'Shift+C', scope: 'transactionId' },
-  { action: 'copyTransactionHex', key: 'Alt+Shift+C', scope: 'transactionAdvanced', platform: 'ios' },
-  { action: 'bumpFeeRbf', key: 'Alt+U', scope: 'transactionRbf', platform: 'ios' },
-  { action: 'bumpFeeCpfp', key: 'Alt+Shift+U', scope: 'transactionCpfp', platform: 'ios' },
-  { action: 'accelerateTransaction', key: 'Shift+U', scope: 'transactionExternalAcceleration' },
-  { action: 'cancelTransaction', key: 'Alt+K', scope: 'transactionCancellation', platform: 'ios' },
-  { action: 'openTransactionInExplorer', key: 'Alt+E', scope: 'onchainTransaction', platform: 'ios' },
-  { action: 'editTransactionNote', key: 'Alt+N', scope: 'transaction', platform: 'ios' },
-  { action: 'toggleBlockDetails', key: 'Alt+B', scope: 'confirmedOnchainTransaction', platform: 'ios' },
-  { action: 'toggleAdvancedDetails', key: 'Alt+A', scope: 'transaction', platform: 'ios' },
+  {
+    action: 'copyTransactionHex',
+    key: 'Alt+Shift+C',
+    scope: 'transactionAdvanced',
+    platform: 'ios',
+  },
+  {
+    action: 'bumpFeeRbf',
+    key: 'Alt+U',
+    scope: 'transactionRbf',
+    platform: 'ios',
+  },
+  {
+    action: 'bumpFeeCpfp',
+    key: 'Alt+Shift+U',
+    scope: 'transactionCpfp',
+    platform: 'ios',
+  },
+  {
+    action: 'accelerateTransaction',
+    key: 'Shift+U',
+    scope: 'transactionExternalAcceleration',
+  },
+  {
+    action: 'cancelTransaction',
+    key: 'Alt+K',
+    scope: 'transactionCancellation',
+    platform: 'ios',
+  },
+  {
+    action: 'openTransactionInExplorer',
+    key: 'Alt+E',
+    scope: 'onchainTransaction',
+    platform: 'ios',
+  },
+  {
+    action: 'editTransactionNote',
+    key: 'Alt+N',
+    scope: 'transaction',
+    platform: 'ios',
+  },
+  {
+    action: 'toggleBlockDetails',
+    key: 'Alt+B',
+    scope: 'confirmedOnchainTransaction',
+    platform: 'ios',
+  },
+  {
+    action: 'toggleAdvancedDetails',
+    key: 'Alt+A',
+    scope: 'transaction',
+    platform: 'ios',
+  },
   { action: 'backToWallets', key: 'Shift+W', scope: 'walletDetails' },
   { action: 'isItMyAddress', key: 'Shift+I', scope: 'anywhere' },
   { action: 'broadcastTransaction', key: 'Shift+B', scope: 'anywhere' },
@@ -190,7 +241,11 @@ export const menuShortcuts: readonly {
   { action: 'allow_rbf', key: 'Alt+B', scope: 'sendDetails' },
   { action: 'import_transaction', key: 'Alt+I', scope: 'sendDetails' },
   { action: 'import_transaction_qr', key: 'Alt+Q', scope: 'sendDetails' },
-  { action: 'import_transaction_multisig', key: 'Alt+Shift+I', scope: 'sendDetails' },
+  {
+    action: 'import_transaction_multisig',
+    key: 'Alt+Shift+I',
+    scope: 'sendDetails',
+  },
   { action: 'co_sign_transaction', key: 'Alt+C', scope: 'sendDetails' },
   { action: 'sign_psbt', key: 'Alt+S', scope: 'sendDetails' },
   { action: 'insert_contact', key: 'Alt+P', scope: 'sendDetails' },
@@ -203,7 +258,11 @@ export const menuShortcuts: readonly {
   { action: 'importWalletNotes', key: 'Alt+I', scope: 'walletDetails' },
   { action: 'exportWalletBackup', key: 'Alt+E', scope: 'walletDetails' },
   { action: 'exportAccountingCsv', key: 'Alt+Shift+C', scope: 'walletDetails' },
-  { action: 'exportBip329Backup', key: 'Alt+Shift+B', scope: 'walletHistoryExport' },
+  {
+    action: 'exportBip329Backup',
+    key: 'Alt+Shift+B',
+    scope: 'walletHistoryExport',
+  },
   { action: 'settings', key: ',', scope: 'anywhere' },
   { action: 'keyboardShortcuts', key: '/', scope: 'anywhere' },
 ] as const;

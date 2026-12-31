@@ -20,7 +20,9 @@ const HandOffComponent: React.FC<HandOffComponentProps> = ({ type, userInfo }) =
   // Extended public keys expose wallet history and are deliberately excluded.
   const url = useMemo(
     () =>
-      type === HandOffActivityType.ReceiveOnchain || type === HandOffActivityType.Transaction
+      type === HandOffActivityType.ReceiveOnchain ||
+      type === HandOffActivityType.Transaction ||
+      type === HandOffActivityType.ViewInBlockExplorer
         ? handoffActivityToURL({ activityType: type, userInfo })
         : null,
     [type, userInfo],
@@ -33,9 +35,15 @@ const HandOffComponent: React.FC<HandOffComponentProps> = ({ type, userInfo }) =
     return () => NativeSettings?.clearContinuityActivity(activityId);
   }, [focused, enabled, url]);
 
-  useScreenMenuActions({ toggleContinuity: isContinuitySupported && url ? () => setOverride(!enabled) : undefined }, undefined, {
-    toggleContinuity: { checked: enabled },
-  });
+  useScreenMenuActions(
+    {
+      toggleContinuity: isContinuitySupported && url ? () => setOverride(!enabled) : undefined,
+    },
+    undefined,
+    {
+      toggleContinuity: { checked: enabled },
+    },
+  );
 
   return null;
 };

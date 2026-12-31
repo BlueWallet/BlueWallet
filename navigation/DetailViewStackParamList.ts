@@ -13,7 +13,10 @@ import type { LNDCreateInvoiceStackParamList, ScanLNDInvoiceStackParamList } fro
 import type { SignVerifyStackParamList } from './SignVerifyStack';
 import { ClipboardPaymentKind } from '../blue_modules/clipboardPayment';
 
-export type ScanQRCodeParamList = { requestId: string; showFileImportButton?: boolean };
+export type ScanQRCodeParamList = {
+  requestId: string;
+  showFileImportButton?: boolean;
+};
 
 type VaultKeyData = {
   keyIndex: number;
@@ -43,7 +46,12 @@ export type DetailViewStackParamList = {
     refillWalletID?: string;
   };
   WalletDetails: { walletID: string };
-  TransactionStatus: { hash: string; walletID: string; tx?: Transaction };
+  TransactionStatus: {
+    hash: string;
+    walletID: string;
+    tx?: Transaction;
+    openExplorer?: boolean;
+  };
   CPFP: { txid: string; walletID: string };
   RBFBumpFee: { txid: string; walletID: string };
   RBFCancel: { txid: string; walletID: string };
@@ -103,7 +111,10 @@ export type DetailViewStackParamList = {
     sheetAskPassphrase?: boolean;
     sheetCurrentlyEditingCosignerNum?: number;
   };
-  ViewEditMultisigCosignerViewSheet: { walletID: string; vaultKeyData: VaultKeyData };
+  ViewEditMultisigCosignerViewSheet: {
+    walletID: string;
+    vaultKeyData: VaultKeyData;
+  };
   ViewEditMultisigProvideMnemonicsSheet: {
     walletID: string;
     currentlyEditingCosignerNum: number;
@@ -116,7 +127,13 @@ export type DetailViewStackParamList = {
     cosignerXpubURv2: string;
     exportFilename: string;
   };
-  WalletXpub: { walletID?: string; xpub: string; masterFingerprint?: string; derivationPath?: string; scriptType?: string };
+  WalletXpub: {
+    walletID?: string;
+    xpub: string;
+    masterFingerprint?: string;
+    derivationPath?: string;
+    scriptType?: string;
+  };
   SignVerifyRoot: NavigatorScreenParams<SignVerifyStackParamList>;
   ReceiveDetails: ReceiveDetailsStackParamList['ReceiveDetails'];
   ReceiveCustomAmount: ReceiveDetailsStackParamList['ReceiveCustomAmount'];

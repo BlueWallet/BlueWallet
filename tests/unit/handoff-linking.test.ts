@@ -101,12 +101,27 @@ it.each([
     expected: { hash: 'a'.repeat(64), walletID: 'wallet/one' },
   },
   {
+    activity: { activityType: HandOffActivityType.ViewInBlockExplorer, userInfo: { hash: 'a'.repeat(64), walletID: 'wallet/one' } },
+    routeName: 'TransactionStatus',
+    expected: { hash: 'a'.repeat(64), walletID: 'wallet/one', openExplorer: true },
+  },
+  {
     activity: {
       activityType: HandOffActivityType.Xpub,
-      userInfo: { xpub: 'key/with+special=characters', masterFingerprint: 'deadbeef', derivationPath: "m/84'/0'/0'", scriptType: 'p2wpkh' },
+      userInfo: {
+        xpub: 'xpub6CDgeTHt97zmW24XoYdjH9PVFMUj6qcYAe9SZXMKRKJbvTNeZhutNkQqajLyZrQ9DCqdnGenKhBD6UTrT1nHnoLCfFHkdeX8hDsZx1je6b2',
+        masterFingerprint: 'deadbeef',
+        derivationPath: "m/84'/0'/0'",
+        scriptType: 'p2wpkh',
+      },
     },
     routeName: 'WalletXpub',
-    expected: { xpub: 'key/with+special=characters', masterFingerprint: 'deadbeef', derivationPath: "m/84'/0'/0'", scriptType: 'p2wpkh' },
+    expected: {
+      xpub: 'xpub6CDgeTHt97zmW24XoYdjH9PVFMUj6qcYAe9SZXMKRKJbvTNeZhutNkQqajLyZrQ9DCqdnGenKhBD6UTrT1nHnoLCfFHkdeX8hDsZx1je6b2',
+      masterFingerprint: 'deadbeef',
+      derivationPath: "m/84'/0'/0'",
+      scriptType: 'p2wpkh',
+    },
   },
 ])('parses the $routeName activity using the linking configuration', ({ activity, routeName, expected }) => {
   const { getStateFromPath } = require('@react-navigation/native');

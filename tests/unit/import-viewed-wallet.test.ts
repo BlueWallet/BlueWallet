@@ -42,3 +42,18 @@ it('does not offer an import when ownership cannot be checked', () => {
   } as unknown as TWallet;
   expect(isImportableViewedWallet({ kind: 'address', value: address }, [wallet])).toBe(false);
 });
+
+it('imports public multisig descriptors and coordination files without offering duplicates', () => {
+  const descriptor =
+    'wsh(sortedmulti(2,[1104442d/48h/0h/0h/2h]xpub6ERaLLFZ3qu7X4cpiMAvSZ6UZVXJfxY5FoNvVJgai1V78DmeNHTcNVfu4cK2RmvTNXU4s1tFpGMPTwqoQ1RraE2o9iiNw2s2aHESpandSFY/0/*,[8cce63f8/48h/0h/0h/2h]xpub6FCSLcRY99737oUAnvXd1k2gSz9P4zi4gQJ8UChSPSCxCK7XS9kLzoLHKNBiR26d3ivT7w3oka9f4BepVLoQ875XzgejjbDo626R6NBUJDW/0/*))';
+  const { MultisigHDWallet } = require('../../class/wallets/multisig-hd-wallet');
+  const { publicHandoffData } = require('../../helpers/publicHandoffData');
+  const wallet = new MultisigHDWallet().setSecret(descriptor);
+  const setup = wallet.getSecret(true);
+  expect(publicHandoffData(descriptor)).toBe(descriptor);
+  expect(publicHandoffData(setup)).toContain('Policy: 2 of 2');
+  expect(isImportableViewedWallet({ kind: 'xpub', value: descriptor }, [])).toBe(true);
+  expect(isImportableViewedWallet({ kind: 'xpub', value: setup }, [wallet])).toBe(false);
+  expect(publicHandoffData(`${setup}\nseed: abandon abandon abandon`)).toBeNull();
+  expect(publicHandoffData(`${descriptor}xprv`)).toBeNull();
+});

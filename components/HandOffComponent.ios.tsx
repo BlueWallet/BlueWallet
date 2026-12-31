@@ -15,18 +15,28 @@ const HandOffComponent: React.FC<HandOffComponentProps> = ({ type, title, userIn
   const isFocused = useIsFocused();
   const enabled = screenOverride ?? isHandOffUseEnabled;
 
-  const eligible =
-    type === HandOffActivityType.Xpub
-      ? !!userInfo && Object.keys(userInfo).length > 0 && !url
-      : type === HandOffActivityType.Transaction
-        ? !!handoffActivityToURL({ activityType: type, userInfo })
-        : type !== HandOffActivityType.ViewInBlockExplorer;
+  const activityURL = handoffActivityToURL({ activityType: type, userInfo });
+  const eligible = !!activityURL && !url;
+  // Pass the sanitized public data, not the original input, to the native activity.
+  const safeUserInfo =
+    type === HandOffActivityType.Xpub && activityURL
+      ? {
+          ...userInfo,
+          xpub: decodeURIComponent(activityURL.split('xpub=')[1].split('&')[0]),
+        }
+      : userInfo;
 
-  useScreenMenuActions({ toggleContinuity: eligible ? () => setScreenOverride(!enabled) : undefined }, undefined, {
-    toggleContinuity: { checked: enabled },
-  });
+  useScreenMenuActions(
+    {
+      toggleContinuity: eligible ? () => setScreenOverride(!enabled) : undefined,
+    },
+    undefined,
+    {
+      toggleContinuity: { checked: enabled },
+    },
+  );
 
-  return isFocused && enabled && eligible ? <Handoff type={type} title={title} userInfo={userInfo} url={url} /> : null;
+  return isFocused && enabled && eligible ? <Handoff type={type} title={title} userInfo={safeUserInfo} url={url} /> : null;
 };
 
 const MemoizedHandOffComponent = React.memo(HandOffComponent);

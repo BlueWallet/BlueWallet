@@ -14,7 +14,7 @@ jest.mock('../../codegen/NativeSettingsModule', () => ({
   __esModule: true,
   default: { setContinuityActivity: jest.fn(), clearContinuityActivity: jest.fn() },
 }));
-jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
+jest.mock('@react-navigation/native', () => ({ ...jest.requireActual('@react-navigation/native'), useIsFocused: () => true }));
 jest.mock('../../hooks/context/useSettings', () => ({ useSettings: () => ({ isHandOffUseEnabled: false }) }));
 jest.mock('../../hooks/useScreenMenuActions', () => jest.fn());
 

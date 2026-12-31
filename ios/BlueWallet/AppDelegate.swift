@@ -553,6 +553,7 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             ],
             [
                 ("openTransactionInExplorer", "View in Browser", "e", [.command, .alternate], false),
+                ("continueInExplorer", "Continue in Block Explorer", nil, [], false),
                 ("editTransactionNote", "Edit Note", "n", [.command, .alternate], true)
             ],
             [

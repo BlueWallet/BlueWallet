@@ -6,6 +6,8 @@ import * as bitcoin from 'bitcoinjs-lib';
 import { isHandset, isIOS26OrHigher } from '../blue_modules/environment';
 import { WalletDescriptor } from '../class/wallet-descriptor';
 import { WatchOnlyWallet } from '../class/wallets/watch-only-wallet';
+import { MultisigHDWallet } from '../class/wallets/multisig-hd-wallet';
+import { multisigIdentity, publicHandoffData } from '../helpers/publicHandoffData';
 import { TWallet } from '../class/wallets/types';
 import HeaderRightButton from '../components/HeaderRightButton';
 import { useTheme } from '../components/themes';
@@ -38,7 +40,14 @@ export function isImportableViewedWallet({ kind, value }: ViewedWallet, wallets:
       return !wallets.some(wallet => wallet.chain === Chain.ONCHAIN && wallet.weOwnAddress(value));
     }
 
-    const candidate = new WatchOnlyWallet().setSecret(value);
+    const publicData = publicHandoffData(value);
+    if (!publicData) return false;
+    if (publicData.includes('Policy:') || publicData.includes('sortedmulti(')) {
+      const candidate = new MultisigHDWallet().setSecret(publicData);
+      const identity = multisigIdentity(candidate);
+      return !wallets.some(wallet => wallet instanceof MultisigHDWallet && multisigIdentity(wallet) === identity);
+    }
+    const candidate = new WatchOnlyWallet().setSecret(publicData);
     if (!candidate.isHd() || !candidate.valid()) return false;
     const key = WalletDescriptor.normalizeToXpub(candidate.getSecret());
     return !wallets.some(wallet => {
@@ -66,7 +75,10 @@ export default function useImportViewedWallet(kind: ViewedWallet['kind'], value?
   useLayoutEffect(() => {
     const onImport = () => {
       if (!value || !isImportableViewedWallet({ kind, value }, wallets)) return;
-      navigation.navigate('AddWalletRoot', { screen: 'ImportWallet', params: { label: value } });
+      navigation.navigate('AddWalletRoot', {
+        screen: 'ImportWallet',
+        params: { label: value },
+      });
     };
     const onClose = () => navigation.goBack();
     if (isIOS26OrHigher && isHandset) {
@@ -117,5 +129,10 @@ export default function useImportViewedWallet(kind: ViewedWallet['kind'], value?
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center' },
-  close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  close: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

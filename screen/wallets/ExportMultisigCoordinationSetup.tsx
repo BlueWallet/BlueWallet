@@ -2,6 +2,8 @@ import { RouteProp, useFocusEffect, useNavigation, useRoute } from '@react-navig
 import React, { useCallback, useMemo, useReducer, useRef } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import BlueText from '../../components/BlueText';
+import HandOffComponent from '../../components/HandOffComponent';
+import { HandOffActivityType } from '../../components/types';
 import { TWallet } from '../../class/wallets/types';
 import { DynamicQRCode } from '../../components/DynamicQRCode';
 import Button from '../../components/Button';
@@ -49,9 +51,19 @@ function reducer(state: State, action: Action): State {
     case ActionType.SET_SHARE_BUTTON_TAPPED:
       return { ...state, isShareButtonTapped: action.isShareButtonTapped };
     case ActionType.SET_ERROR:
-      return { ...state, error: action.error, isLoading: false, closeButtonState: true };
+      return {
+        ...state,
+        error: action.error,
+        isLoading: false,
+        closeButtonState: true,
+      };
     case ActionType.SET_QR_CODE_CONTENTS:
-      return { ...state, qrCodeContents: action.qrCodeContents, isLoading: false, closeButtonState: true };
+      return {
+        ...state,
+        qrCodeContents: action.qrCodeContents,
+        isLoading: false,
+        closeButtonState: true,
+      };
     case ActionType.SET_XPUB:
       return { ...state, xpub: action.xpub, isLoading: false };
     case ActionType.SET_CLOSE_BUTTON_STATE:
@@ -94,7 +106,10 @@ const ExportMultisigCoordinationSetup: React.FC = () => {
   const label = useMemo(() => wallet?.getLabel(), [wallet]);
 
   const setIsShareButtonTapped = (value: boolean) => {
-    dispatch({ type: ActionType.SET_SHARE_BUTTON_TAPPED, isShareButtonTapped: value });
+    dispatch({
+      type: ActionType.SET_SHARE_BUTTON_TAPPED,
+      isShareButtonTapped: value,
+    });
   };
 
   useFocusEffect(
@@ -106,7 +121,10 @@ const ExportMultisigCoordinationSetup: React.FC = () => {
       (async () => {
         if (!wallet) {
           dispatch({ type: ActionType.SET_ERROR, error: 'Wallet not found' });
-          dispatch({ type: ActionType.SET_CLOSE_BUTTON_STATE, closeButtonState: true });
+          dispatch({
+            type: ActionType.SET_CLOSE_BUTTON_STATE,
+            closeButtonState: true,
+          });
           return;
         }
 
@@ -116,7 +134,10 @@ const ExportMultisigCoordinationSetup: React.FC = () => {
           if (walletXpub) {
             const value = uint8ArrayToHex(stringToUint8Array(walletXpub));
             dispatch({ type: ActionType.SET_XPUB, xpub: walletXpub });
-            dispatch({ type: ActionType.SET_QR_CODE_CONTENTS, qrCodeContents: value });
+            dispatch({
+              type: ActionType.SET_QR_CODE_CONTENTS,
+              qrCodeContents: value,
+            });
           } else {
             dispatch({ type: ActionType.SET_ERROR, error: 'xpub not found' });
           }
@@ -126,7 +147,10 @@ const ExportMultisigCoordinationSetup: React.FC = () => {
           dispatch({ type: ActionType.SET_ERROR, error: errorMessage });
         } finally {
           if (!cancelled) {
-            dispatch({ type: ActionType.SET_CLOSE_BUTTON_STATE, closeButtonState: true });
+            dispatch({
+              type: ActionType.SET_CLOSE_BUTTON_STATE,
+              closeButtonState: true,
+            });
           }
         }
       })();
@@ -210,6 +234,7 @@ const ExportMultisigCoordinationSetup: React.FC = () => {
       automaticallyAdjustsScrollIndicatorInsets
       contentInsetAdjustmentBehavior="automatic"
     >
+      {xpub && <HandOffComponent title={loc.wallets.xpub_title} type={HandOffActivityType.Xpub} userInfo={{ xpub }} />}
       {isLoading ? <ActivityIndicator /> : renderView}
     </ScrollView>
   );

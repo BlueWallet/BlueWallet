@@ -37,7 +37,10 @@ export const getShortcutWalletDestination = (selectionMode: ShortcutWalletSelect
           name: 'DrawerRoot',
           params: {
             screen: 'DetailViewStackScreensStack',
-            params: { screen: 'ReceiveDetails', params: { walletID, address: '' } },
+            params: {
+              screen: 'ReceiveDetails',
+              params: { walletID, address: '' },
+            },
           },
         }
       : {
@@ -171,8 +174,14 @@ export const linking: LinkingOptions<RootParamList> = {
             initialRouteName: 'WalletsList',
             screens: {
               ManageWallets: 'manage-wallets',
-              ReceiveDetails: { path: 'handoff/receive', parse: { isCustom: (value: string) => value === 'true' } },
-              TransactionStatus: 'handoff/transaction',
+              ReceiveDetails: {
+                path: 'handoff/receive',
+                parse: { isCustom: (value: string) => value === 'true' },
+              },
+              TransactionStatus: {
+                path: 'handoff/transaction',
+                parse: { openExplorer: (value: string) => value === 'true' },
+              },
             },
           } as never,
         },
