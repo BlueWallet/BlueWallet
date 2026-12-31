@@ -97,12 +97,13 @@ const ClipboardDetected = () => {
           case 'SendDetailsRoot':
           case 'ScanLNDInvoiceRoot':
           case 'LNDCreateInvoiceRoot':
-            navigation.replace(...destination);
+            navigation.popTo(...destination);
             replaced = true;
             break;
           case 'SelectWallet':
           case 'LnurlAuth':
-            navigation.popTo('DrawerRoot', { screen: 'DetailViewStackScreensStack', params: { screen: name, params } });
+            navigation.goBack();
+            navigation.navigate('DrawerRoot', { screen: 'DetailViewStackScreensStack', params: { screen: name, params } });
             replaced = true;
             break;
         }

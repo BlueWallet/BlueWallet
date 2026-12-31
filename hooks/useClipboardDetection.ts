@@ -51,6 +51,7 @@ const useClipboardDetection = (enabled: boolean) => {
     let retryOnActivation = false;
     let activation = 0;
     let generation = 0;
+    let deferredWhileSheetFocused = false;
 
     const readClipboard = async (): Promise<void> => {
       if (
@@ -62,7 +63,6 @@ const useClipboardDetection = (enabled: boolean) => {
         (!readPending && !retryOnActivation)
       )
         return;
-      const isRetry = retryOnActivation && !readPending;
       const readActivation = activation;
       const readGeneration = generation;
       readPending = false;
@@ -72,7 +72,7 @@ const useClipboardDetection = (enabled: boolean) => {
         const { content, pasteBlocked } = await readClipboardForDetection();
         if (!subscribed || generation !== readGeneration) return;
         if (pasteBlocked) {
-          retryOnActivation = !isRetry;
+          retryOnActivation = true;
           return;
         }
         const lastSeenHash = await getLastSeenClipboardHash();
@@ -87,7 +87,10 @@ const useClipboardDetection = (enabled: boolean) => {
           if (nextHash !== lastSeenHash) await setLastSeenClipboardHash(nextHash);
           return;
         }
-        if (isClipboardSheetFocused()) return;
+        if (isClipboardSheetFocused() && navigationRef.getCurrentRoute()?.name === CLIPBOARD_DETECTED_ROUTE) {
+          deferredWhileSheetFocused = true;
+          return;
+        }
         if (pushClipboardDetectedSheet({ payload: offer.payload, kind: offer.kind, contentHash: nextHash })) {
           triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
         }
@@ -126,6 +129,12 @@ const useClipboardDetection = (enabled: boolean) => {
       },
     };
     const unsubscribeReady = navigationRef.addListener('ready', requestRead);
+    const unsubscribeState = navigationRef.addListener('state', () => {
+      if (!deferredWhileSheetFocused || navigationRef.getCurrentRoute()?.name === CLIPBOARD_DETECTED_ROUTE) return;
+      deferredWhileSheetFocused = false;
+      readPending = true;
+      requestRead();
+    });
     // The package delivers native clipboard events on iOS and Android.
     const clipboardSubscription =
       Platform.OS === 'ios' || Platform.OS === 'android'
@@ -156,6 +165,7 @@ const useClipboardDetection = (enabled: boolean) => {
     return () => {
       subscribed = false;
       unsubscribeReady();
+      unsubscribeState();
       clipboardSubscription?.remove();
       foregroundHandlers.current = null;
     };

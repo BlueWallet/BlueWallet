@@ -2,7 +2,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import { act, renderHook } from '@testing-library/react-native';
 import { AppState, AppStateStatus } from 'react-native';
 
-import { readClipboardForDetection } from '../../blue_modules/clipboard';
+import { isClipboardSheetFocused, readClipboardForDetection } from '../../blue_modules/clipboard';
 import { getInitialNotification } from '../../blue_modules/notifications';
 import useClipboardDetection from '../../hooks/useClipboardDetection';
 import { navigationRef } from '../../NavigationService';
@@ -46,11 +46,13 @@ const flush = () => act(async () => {});
 const removeClipboardListener = jest.fn();
 let onClipboardChange: () => void;
 let onNavigationReady: () => void;
+let onNavigationState: () => void;
 
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(navigationRef.addListener).mockImplementation((_event, listener) => {
-    onNavigationReady = listener as () => void;
+    if (_event === 'ready') onNavigationReady = listener as () => void;
+    if (_event === 'state') onNavigationState = listener as () => void;
     return jest.fn();
   });
   jest.mocked(getInitialNotification).mockResolvedValue(undefined);
@@ -61,6 +63,7 @@ beforeEach(() => {
   (AppState as { currentState: AppStateStatus }).currentState = 'active';
   jest.mocked(readClipboardForDetection).mockResolvedValue({ content: P2WPKH, pasteBlocked: false });
   jest.mocked(navigationRef.isReady).mockReturnValue(true);
+  jest.mocked(isClipboardSheetFocused).mockReturnValue(false);
   jest.mocked(navigationRef.getCurrentRoute).mockReturnValue({ name: 'WalletsList', key: 'WalletsList' });
 });
 
@@ -124,7 +127,7 @@ it('does not read the clipboard on resume when a push notification was handled',
   expect(navigationRef.dispatch).not.toHaveBeenCalled();
 });
 
-it('retries a blocked read once when AppState returns to active', async () => {
+it('keeps a blocked read pending across activations', async () => {
   jest.mocked(readClipboardForDetection).mockResolvedValue({ content: undefined, pasteBlocked: true });
   const hook = renderHook(useClipboardDetection, { initialProps: true });
   await flush();
@@ -135,7 +138,7 @@ it('retries a blocked read once when AppState returns to active', async () => {
     act(() => hook.result.current.onEnterForeground('inactive'));
     await flush();
   }
-  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
+  expect(readClipboardForDetection).toHaveBeenCalledTimes(3);
 });
 
 it('handles activation arriving before the blocked read resolves', async () => {
@@ -238,4 +241,21 @@ it('dismisses a clipboard sheet before handling a notification tap', async () =>
   act(() => hook.result.current.onNotificationOpened());
 
   expect(navigationRef.goBack).toHaveBeenCalledTimes(1);
+});
+
+it('checks a new clipboard value after the focused sheet closes', async () => {
+  renderHook(useClipboardDetection, { initialProps: true });
+  await flush();
+  jest.mocked(navigationRef.dispatch).mockClear();
+  jest.mocked(isClipboardSheetFocused).mockReturnValue(true);
+  jest.mocked(navigationRef.getCurrentRoute).mockReturnValue({ name: 'ClipboardDetected', key: 'ClipboardDetected' });
+  act(onClipboardChange);
+  await flush();
+  expect(navigationRef.dispatch).not.toHaveBeenCalled();
+
+  jest.mocked(isClipboardSheetFocused).mockReturnValue(false);
+  jest.mocked(navigationRef.getCurrentRoute).mockReturnValue({ name: 'WalletsList', key: 'WalletsList' });
+  act(onNavigationState);
+  await flush();
+  expect(navigationRef.dispatch).toHaveBeenCalledWith(expect.objectContaining({ name: 'ClipboardDetected' }));
 });
