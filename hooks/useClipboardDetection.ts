@@ -17,7 +17,6 @@ import { navigationRef } from '../NavigationService';
 import { useStorage } from './context/useStorage';
 
 const CLIPBOARD_DETECTED_ROUTE = 'ClipboardDetected';
-const CLIPBOARD_RETRY_DELAY_MS = 800;
 
 const isForegroundAppState = (state: AppStateStatus) => state === 'active';
 
@@ -53,8 +52,6 @@ const useClipboardDetection = (enabled: boolean) => {
     let activation = 0;
     let generation = 0;
     let deferredWhileSheetFocused = false;
-    let retryTimer: ReturnType<typeof setTimeout> | undefined;
-    let inPlaceRetryUsed = false;
 
     const readClipboard = async (): Promise<void> => {
       if (
@@ -76,17 +73,8 @@ const useClipboardDetection = (enabled: boolean) => {
         if (!subscribed || generation !== readGeneration) return;
         if (pasteBlocked) {
           retryOnActivation = true;
-          if (!inPlaceRetryUsed && subscribed && foreground) {
-            inPlaceRetryUsed = true;
-            clearRetryTimer();
-            retryTimer = setTimeout(() => {
-              retryTimer = undefined;
-              requestRead();
-            }, CLIPBOARD_RETRY_DELAY_MS);
-          }
           return;
         }
-        inPlaceRetryUsed = false;
         const lastSeenHash = await getLastSeenClipboardHash();
         if (!subscribed || generation !== readGeneration) return;
         if (!foreground) {
@@ -113,18 +101,11 @@ const useClipboardDetection = (enabled: boolean) => {
       }
     };
     const requestRead = () => readClipboard().catch(() => {});
-    const clearRetryTimer = () => {
-      if (!retryTimer) return;
-      clearTimeout(retryTimer);
-      retryTimer = undefined;
-    };
 
     const cancelRead = () => {
       generation += 1;
       readPending = false;
       retryOnActivation = false;
-      inPlaceRetryUsed = false;
-      clearRetryTimer();
     };
     foregroundHandlers.current = {
       cancel: cancelRead,
@@ -134,8 +115,6 @@ const useClipboardDetection = (enabled: boolean) => {
           generation += 1;
           readPending = true;
           retryOnActivation = false;
-          inPlaceRetryUsed = false;
-          clearRetryTimer();
         }
       },
       enter(previous, skipRead) {
@@ -187,7 +166,6 @@ const useClipboardDetection = (enabled: boolean) => {
 
     return () => {
       subscribed = false;
-      clearRetryTimer();
       unsubscribeReady();
       unsubscribeState();
       clipboardSubscription?.remove();

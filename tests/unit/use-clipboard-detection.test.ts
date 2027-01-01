@@ -216,21 +216,6 @@ it('still reads the clipboard when a launch notification payload does not naviga
   expect(navigationRef.dispatch).toHaveBeenCalledWith(expect.objectContaining({ name: 'ClipboardDetected' }));
 });
 
-it('retries a blocked paste while remaining active', async () => {
-  jest.useFakeTimers();
-  jest.mocked(readClipboardForDetection).mockResolvedValueOnce({ content: undefined, pasteBlocked: true });
-  renderHook(useClipboardDetection, { initialProps: true });
-  await flush();
-  expect(readClipboardForDetection).toHaveBeenCalledTimes(1);
-
-  await act(async () => {
-    await jest.advanceTimersByTimeAsync(800);
-  });
-  expect(readClipboardForDetection).toHaveBeenCalledTimes(2);
-  expect(navigationRef.dispatch).toHaveBeenCalledWith(expect.objectContaining({ name: 'ClipboardDetected' }));
-  jest.useRealTimers();
-});
-
 it('cancels an in-flight clipboard offer when a notification-open event arrives late', async () => {
   let finishRead!: (result: { content: string; pasteBlocked: boolean }) => void;
   jest.mocked(readClipboardForDetection).mockImplementationOnce(
