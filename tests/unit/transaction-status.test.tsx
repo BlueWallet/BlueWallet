@@ -2,6 +2,7 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 
 import { _setSkipUpdateExchangeRate } from '../../blue_modules/currency';
+import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
 import TransactionStatus from '../../screen/transactions/TransactionStatus';
 import Clipboard from '@react-native-clipboard/clipboard';
 
@@ -205,6 +206,8 @@ jest.mock('../../loc', () => ({
       details_outputs: 'outputs',
       details_inputs_count: 'Inputs ({count})',
       details_outputs_count: 'Outputs ({count})',
+      details_address_poisoning_warning_title: 'Possible address poisoning',
+      details_address_poisoning_warning: 'Do not copy addresses from this transaction.',
       details_share: 'Share Transaction',
       details_view_in_browser: 'view in browser',
       details_note: 'Note',
@@ -508,6 +511,33 @@ describe('TransactionStatus regression', () => {
     expect(view.queryByText('loading error')).toBeNull();
   });
 
+  it('warns about address poisoning for a hash-only transaction once electrum has loaded it', async () => {
+    const BlueElectrum = require('../../blue_modules/BlueElectrum');
+    const ourAddress = 'bc1qr9xkxanfstzqpfd5ce0t3evwc45pnmsr2wua0h';
+    const wallet = new WatchOnlyWallet();
+    wallet.setSecret(ourAddress);
+    mockStorageState = { ...mockStorageState, wallets: [wallet] };
+    // real poisoning transaction 96e7a7a0...c419d8
+    (BlueElectrum.multiGetTransactionByTxid as jest.Mock).mockImplementationOnce(() =>
+      Promise.resolve({
+        'mock-tx': {
+          hash: 'mock-tx',
+          value: 1200,
+          confirmations: 1,
+          vin: [{ addresses: ['bc1qr9wuw4zkjflet80lr9cr5ec8620c4fg52wua0h'] }],
+          vout: [{ value: 0.00001, scriptPubKey: { addresses: [ourAddress] } }],
+        },
+      }),
+    );
+    routeParams = { hash: 'mock-tx' };
+    const view = render(<TransactionStatus />);
+    expect(view.queryByText(/Possible address poisoning/)).toBeNull();
+
+    await waitFor(() => {
+      expect(view.getByText(/Possible address poisoning/)).toBeTruthy();
+    });
+  });
+
   it('renders an Arkade row as received (not pending) and never queries Electrum for its synthetic id', async () => {
     const BlueElectrum = require('../../blue_modules/BlueElectrum');
     const arkRow = { txid: 'ark-deadbeef', type: 'bitcoind_tx', value: 1200, walletID: 'mock-wallet', timestamp: 1700000000 };
@@ -731,5 +761,52 @@ describe('TransactionStatus regression', () => {
 
     expect(openURL).toHaveBeenCalledWith('https://mempool.space/tx/mock-tx#accelerate&partnerCode=bluewallet');
     openURL.mockRestore();
+  });
+
+  it('warns about address poisoning for a lookalike sender but not for a normal transaction', async () => {
+    const ourAddress = 'bc1qr9xkxanfstzqpfd5ce0t3evwc45pnmsr2wua0h';
+    const lookalike = 'bc1qr9wuw4zkjflet80lr9cr5ec8620c4fg52wua0h';
+    const unrelated = 'bc1qatswv5uv7qetzz4n8u9u2x2ckmaxvc8qng5s7r';
+    const wallet = new WatchOnlyWallet();
+    wallet.setSecret(ourAddress);
+    mockStorageState = { ...mockStorageState, wallets: [wallet] };
+    mockWalletSubscribe = wallet;
+
+    const BlueElectrum = require('../../blue_modules/BlueElectrum');
+    const originalImplementation = BlueElectrum.multiGetTransactionByTxid.getMockImplementation();
+
+    const renderTransaction = async (from: string[], to: string[]) => {
+      const vin = from.map(address => ({ addresses: [address] }));
+      const vout = to.map(address => ({ value: 0.00001, scriptPubKey: { addresses: [address] } }));
+      wallet._txs_by_external_index = { 0: [{ txid: 'mock-tx', confirmations: 1, inputs: vin, outputs: vout }] } as any;
+      // the hash-only loader must see the same transaction, otherwise it overwrites the address list with an empty one
+      (BlueElectrum.multiGetTransactionByTxid as jest.Mock).mockImplementation((txids: string[]) =>
+        Promise.resolve(Object.fromEntries(txids.map(txid => [txid, { hash: txid, value: 1200, confirmations: 1, vin, vout }]))),
+      );
+      const view = render(<TransactionStatus />);
+      await waitFor(() => expect(view.getByText('confirmations: 1')).toBeTruthy());
+      return view;
+    };
+
+    try {
+      // real poisoning transaction 96e7a7a0...c419d8
+      const poisoned = await renderTransaction([lookalike], [ourAddress]);
+      expect(poisoned.getByText(/Possible address poisoning/)).toBeTruthy();
+      poisoned.unmount();
+
+      // two coins spent from the same lookalike address are still one sender
+      const repeatedInput = await renderTransaction([lookalike, lookalike], [ourAddress]);
+      expect(repeatedInput.getByText(/Possible address poisoning/)).toBeTruthy();
+      repeatedInput.unmount();
+
+      const normal = await renderTransaction([unrelated], [ourAddress, 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4']);
+      expect(normal.queryByText(/Possible address poisoning/)).toBeNull();
+      normal.unmount();
+
+      const plainReceive = await renderTransaction([unrelated], [ourAddress]);
+      expect(plainReceive.queryByText(/Possible address poisoning/)).toBeNull();
+    } finally {
+      BlueElectrum.multiGetTransactionByTxid.mockImplementation(originalImplementation);
+    }
   });
 });

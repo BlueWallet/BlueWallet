@@ -38,6 +38,8 @@ import TransactionStateHeader from '../../components/TransactionStateHeader';
 import { SettingsSection } from '../../components/SettingsSection';
 import SafeAreaScrollView from '../../components/SafeAreaScrollView';
 import { useTheme } from '../../components/themes';
+import WarningBanner from '../../components/WarningBanner';
+import { isLikelyAddressPoisoning } from '../../helpers/isLikelyAddressPoisoning';
 import prompt from '../../helpers/prompt';
 import { useSettings } from '../../hooks/context/useSettings';
 import { useStorage } from '../../hooks/context/useStorage';
@@ -1020,6 +1022,12 @@ const TransactionStatus: React.FC = () => {
 
   // Calculate fee rate (sat/vB), rounded to one decimal place for display
   const feeRate = calculatedFee && tx?.vsize ? Math.round((calculatedFee / tx.vsize) * 10) / 10 : null;
+
+  // Address poisoning warning: same addresses the Advanced section lists, deduplicated so several inputs from one address count as one sender
+  const showAddressPoisoningWarning = useMemo(
+    () => isLikelyAddressPoisoning([...new Set(from)], [...new Set(to)], address => wallets.some(w => w.weOwnAddress(address))),
+    [from, to, wallets],
+  );
   const parsedTxValue = Number(tx?.value);
   const txValue = Number.isFinite(parsedTxValue) ? parsedTxValue : null;
   const parsedConfirmations = Number(tx?.confirmations);
@@ -1295,6 +1303,14 @@ const TransactionStatus: React.FC = () => {
           />
         )}
       </Animated.View>
+
+      {showAddressPoisoningWarning ? (
+        <WarningBanner
+          title={loc.transactions.details_address_poisoning_warning_title}
+          description={loc.transactions.details_address_poisoning_warning}
+          containerStyle={styles.addressPoisoningBanner}
+        />
+      ) : null}
 
       {/* Counterparty badge (read-only, matches contact list style) */}
       {counterpartyDisplayName && (
@@ -1720,6 +1736,11 @@ const styles = StyleSheet.create({
   },
   sectionMargins: {
     marginHorizontal: 24,
+    marginBottom: 42,
+  },
+  addressPoisoningBanner: {
+    marginHorizontal: 24,
+    marginTop: 0,
     marginBottom: 42,
   },
   explorerButton: {

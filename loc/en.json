@@ -433,7 +433,9 @@
     "details_virtual_size": "Virtual size",
     "details_tx_hex": "Tx Hex",
     "details_inputs_count": "Inputs ({count})",
-    "details_outputs_count": "Outputs ({count})"
+    "details_outputs_count": "Outputs ({count})",
+    "details_address_poisoning_warning_title": "Possible address poisoning",
+    "details_address_poisoning_warning": "The sending address looks like one of your own addresses, but it is not. Do not copy addresses from this transaction."
   },
   "wallets": {
     "add_bitcoin": "Bitcoin",
