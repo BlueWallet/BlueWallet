@@ -18,9 +18,14 @@ export const startAndDecrypt = async (retry?: boolean, passwordPrompt?: Password
   }
   await BlueApp.migrateKeys();
   let password: undefined | string;
-  if (await BlueApp.storageIsEncrypted()) {
+  const storageIsEncrypted = await BlueApp.storageIsEncrypted();
+  if (storageIsEncrypted) {
     if (passwordPrompt) {
       password = await passwordPrompt();
+      if (!password) {
+        // Empty or missing password must not be treated as "no storage".
+        return false;
+      }
     } else {
       do {
         password = await prompt((retry && loc._.bad_password) || loc._.enter_password, loc._.storage_is_encrypted, { cancelable: false });
@@ -67,6 +72,10 @@ export const startAndDecrypt = async (retry?: boolean, passwordPrompt?: Password
     }
   } else {
     unlockAttempt = 0;
+    if (storageIsEncrypted) {
+      // Encrypted storage that did not load must not let the caller proceed.
+      return false;
+    }
     // Return true because there was no wallet data in keychain. Proceed.
     return true;
   }

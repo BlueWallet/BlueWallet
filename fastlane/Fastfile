@@ -233,7 +233,7 @@ before_all do |lane, options|
     next
   end
 
-  skip_auth_lanes = ['register_devices_from_txt', 'setup_provisioning_profiles', 'update_apple_signing_assets', 'build_app_lane', 'build_catalyst_app_lane', 'install_pods', 'clear_derived_data_lane']
+  skip_auth_lanes = ['register_devices_from_txt', 'setup_provisioning_profiles', 'update_apple_signing_assets', 'build_app_lane', 'build_catalyst_app_lane', 'install_pods', 'clear_derived_data_lane', 'upload_play_internal']
   lane_name = lane.to_s
   should_skip_auth = skip_auth_lanes.any? { |skip_lane| lane_name == skip_lane || lane_name.end_with?(" #{skip_lane}") }
   
