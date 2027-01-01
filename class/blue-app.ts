@@ -734,6 +734,15 @@ export class BlueApp {
       // password and buckets are read only here, right before the write: both could have changed while this save was waiting
       const raw = this.cachedPassword ? await this.getItemWithFallbackToRealm('data') : null;
       const password = this.cachedPassword;
+      // cachedPassword is false when encrypted storage was never unlocked, and undefined while decryptStorage is turning encryption off.
+      if (!password && this.cachedPassword !== undefined && (await this.storageIsEncrypted())) {
+        const stored = await this.getItemWithFallbackToRealm('data');
+        let storedIsEncryptedBuckets = false;
+        try {
+          storedIsEncryptedBuckets = Array.isArray(JSON.parse(stored ?? 'null'));
+        } catch (_) {}
+        if (storedIsEncryptedBuckets) throw new Error(loc.settings.encrypt_storage_bucket_invalid);
+      }
       if (password) {
         if (raw === null) throw new Error(loc.settings.encrypt_storage_empty);
         const buckets: string[] = JSON.parse(raw);
