@@ -732,4 +732,72 @@ describe('TransactionStatus regression', () => {
     expect(openURL).toHaveBeenCalledWith('https://mempool.space/tx/mock-tx#accelerate&partnerCode=bluewallet');
     openURL.mockRestore();
   });
+
+  describe('addresses in advanced details', () => {
+    const sender = 'bc1qatswv5uv7qetzz4n8u9u2x2ckmaxvc8qng5s7r';
+    const recipient = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
+    const outputs = [{ value: 0.00001, n: 0, scriptPubKey: { addresses: [recipient] } }];
+    const unresolvedInput = { txid: 'prev-tx', vout: 0 };
+    const resolvedInput = { ...unresolvedInput, addresses: [sender] };
+    let originalImplementation: any;
+
+    const openTransaction = async (walletTxs: any[], routeTx: any, prevTxKnown: boolean | 'pending') => {
+      const BlueElectrum = require('../../blue_modules/BlueElectrum');
+      originalImplementation = BlueElectrum.multiGetTransactionByTxid.getMockImplementation();
+      (BlueElectrum.multiGetTransactionByTxid as jest.Mock).mockImplementation((ids: string[], verbose: boolean) => {
+        if (!verbose) return Promise.resolve({ 'mock-tx': 'deadbeef' });
+        if (prevTxKnown === 'pending' && ids[0] === 'prev-tx') return new Promise(() => {});
+        const known: Record<string, any> = {
+          'mock-tx': { hash: 'mock-tx', confirmations: 1, vin: [{ ...unresolvedInput }], vout: outputs },
+        };
+        if (prevTxKnown === true) known['prev-tx'] = { vout: [{ value: 0.00002, n: 0, scriptPubKey: { addresses: [sender] } }] };
+        return Promise.resolve(Object.fromEntries(ids.filter(id => known[id]).map(id => [id, known[id]])));
+      });
+      const walletMock = {
+        getID: () => 'mock-wallet',
+        getTransactions: jest.fn(() => walletTxs),
+        getLastTxFetch: jest.fn(() => 1000),
+        allowRBF: jest.fn(() => false),
+        weOwnAddress: () => false,
+        preferredBalanceUnit: 'BTC',
+      } as any;
+      mockStorageState = { ...mockStorageState, wallets: [walletMock], addressMetadata: {} } as any;
+      mockWalletSubscribe = walletMock;
+      routeParams = { hash: 'mock-tx', walletID: 'mock-wallet', tx: routeTx };
+
+      const view = render(<TransactionStatus />);
+      await waitFor(() => expect(mockUseScreenMenuActions.mock.lastCall?.[0].toggleAdvancedDetails).toEqual(expect.any(Function)));
+      act(() => mockUseScreenMenuActions.mock.lastCall?.[0].toggleAdvancedDetails());
+      return view;
+    };
+
+    afterEach(() => {
+      require('../../blue_modules/BlueElectrum').multiGetTransactionByTxid.mockImplementation(originalImplementation);
+    });
+
+    it('lists the sender Electrum resolved when the wallet copy has no input addresses', async () => {
+      const walletTx = { ...mockTxBase, confirmations: 1, inputs: [unresolvedInput], outputs };
+      const view = await openTransaction([walletTx], walletTx, true);
+      await waitFor(() => expect(view.getByText(sender)).toBeTruthy());
+      expect(view.getByText(recipient)).toBeTruthy();
+    });
+
+    it('keeps the addresses of a transaction opened by hash when Electrum cannot resolve the sender', async () => {
+      const walletTx = { ...mockTxBase, confirmations: 1, inputs: [resolvedInput], outputs };
+      const view = await openTransaction([walletTx], undefined, false);
+      await waitFor(() => expect(mockFetchAndSaveWalletTransactions).toHaveBeenCalled());
+      await waitFor(() => expect(view.getByText(sender)).toBeTruthy());
+    });
+
+    it('keeps the wallet addresses of a transaction opened by hash while Electrum is still resolving the sender', async () => {
+      const BlueElectrum = require('../../blue_modules/BlueElectrum');
+      const walletTx = { ...mockTxBase, confirmations: 1, inputs: [resolvedInput], outputs };
+      const view = await openTransaction([walletTx], undefined, 'pending');
+      await waitFor(() =>
+        expect(BlueElectrum.multiGetTransactionByTxid.mock.calls.filter((c: any) => c[0][0] === 'prev-tx')).toHaveLength(2),
+      );
+      await act(async () => {});
+      expect(view.getByText(sender)).toBeTruthy();
+    });
+  });
 });
