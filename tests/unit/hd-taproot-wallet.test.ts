@@ -1,5 +1,6 @@
 import assert from 'assert';
 import * as bitcoin from 'bitcoinjs-lib';
+import { SPFactory } from 'silent-payments';
 
 import { HDTaprootWallet } from '../../class/wallets/hd-taproot-wallet';
 import { TaprootWallet } from '../../class/wallets/taproot-wallet';
@@ -199,6 +200,38 @@ describe('Taproot HD (BIP86)', () => {
     const vsize = tx.virtualSize();
     assert.ok(fee >= vsize, `fee ${fee} is below 1 sat/vbyte for ${vsize} vbytes`);
     assert.ok(fee <= vsize + 4, `fee ${fee} overpays for ${vsize} vbytes`);
+  });
+
+  it('can send to a silent payment address so that receiver can detect it', () => {
+    const SilentPayment = SPFactory(ecc);
+    const receiverSeed = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
+    const hd = new HDTaprootWallet();
+    hd.setSecret('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about');
+
+    const ownUtxos = [0, 1, 2, 3].map(index => ({
+      value: 10000,
+      address: hd._getExternalAddressByIndex(index),
+      txid: 'e97f982766537c5330b50ef521bbcd8811971eb7cc9fd64bda45266136f27b82',
+      vout: index,
+      wif: hd._getExternalWIFByIndex(index),
+    }));
+
+    // each utxo on its own (keys of both parities), then all of them in a single tx
+    for (const spend of [...ownUtxos.map(u => [u]), ownUtxos]) {
+      const { tx } = hd.createTransaction(
+        spend,
+        [{ address: SilentPayment.seedToCode(receiverSeed).address, value: spend.length * 10000 - 2000 }],
+        1,
+        hd._getInternalAddressByIndex(0),
+      );
+      assert(tx);
+      assert.strictEqual(tx.ins.length, spend.length);
+
+      const prevoutScripts = tx.ins.map(input => bitcoin.address.toOutputScript(ownUtxos[input.index].address));
+      const tweak = SilentPayment.computeTweakForTx(tx, prevoutScripts);
+      assert(tweak);
+      assert.strictEqual(SilentPayment.detectOurUtxos(tx, receiverSeed, uint8ArrayToHex(tweak)).length, 1);
+    }
   });
 
   it('can spend coins received to a BIP47 joint address', () => {

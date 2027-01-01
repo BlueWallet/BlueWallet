@@ -1069,7 +1069,11 @@ export class AbstractHDElectrumWallet extends AbstractHDWallet {
 
       const spUtxos: SPUTXO[] = inputs.map(u => {
         if (!u.wif) throw new Error(loc.send.silentpayment_no_wif);
-        return { ...u, utxoType, wif: u.wif };
+        if (utxoType !== 'p2tr') return { ...u, utxoType, wif: u.wif };
+        // BIP352 expects key of the actual taproot output, i.e. the tweaked one
+        const keyPair = ECPair.fromWIF(u.wif);
+        const tweakHash = bitcoin.crypto.taggedHash('TapTweak', keyPair.publicKey.subarray(1, 33));
+        return { ...u, utxoType, wif: keyPair.tweak(tweakHash).toWIF() };
       });
       const sp = new SilentPayment();
       outputs = sp.createTransaction(spUtxos, outputs) as CoinSelectOutput[];
