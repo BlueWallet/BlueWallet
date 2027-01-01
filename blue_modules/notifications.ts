@@ -20,7 +20,38 @@ const ANDROID_NOTIFICATION_CHANNEL_ID = 'channel_01';
 export const NOTIFICATIONS_NO_AND_DONT_ASK_FLAG = 'NOTIFICATIONS_NO_AND_DONT_ASK_FLAG';
 const baseURI = groundControlUri;
 let notificationSubscriptions: EmitterSubscription[] = [];
-let onProcessNotificationsHandler: undefined | (() => Promise<boolean>);
+type ProcessNotifications = (opened?: boolean) => Promise<boolean>;
+let onProcessNotificationsHandler: ProcessNotifications | undefined;
+let initialNotificationRequest: ReturnType<typeof Notifications.getInitialNotification> | undefined;
+
+// Startup and the notification setup share the same native launch result.
+export const getInitialNotification = () =>
+  (initialNotificationRequest ??= Promise.resolve().then(() => Notifications.getInitialNotification()));
+
+let launchNotificationNavigated: Promise<boolean> | undefined;
+let settleLaunchNotificationNavigated: ((navigated: boolean) => void) | undefined;
+let launchNotificationSettled = false;
+
+/** True only when a launch tap actually navigated. Clipboard waits on this before the first read. */
+export const waitForLaunchNotificationNavigated = (): Promise<boolean> => {
+  if (!launchNotificationNavigated) {
+    launchNotificationNavigated = new Promise(resolve => {
+      settleLaunchNotificationNavigated = resolve;
+    });
+  }
+  return launchNotificationNavigated;
+};
+
+const settleLaunchNotification = (navigated: boolean) => {
+  if (launchNotificationSettled) return;
+  launchNotificationSettled = true;
+  if (settleLaunchNotificationNavigated) {
+    settleLaunchNotificationNavigated(navigated);
+    settleLaunchNotificationNavigated = undefined;
+  } else {
+    launchNotificationNavigated = Promise.resolve(navigated);
+  }
+};
 const handledNotificationKeys = new Set<string>();
 let pendingRegistrationPromise: Promise<boolean> | null = null;
 let pendingRegistrationResolve: ((value: boolean) => void) | null = null;
@@ -98,6 +129,7 @@ const ensureAndroidNotificationChannel = () => {
 const getNotificationKey = (payload: Partial<TPayload>, notification?: RNNotification) => {
   return JSON.stringify({
     identifier: notification?.identifier ?? payload.identifier ?? '',
+    userInteraction: payload.userInteraction === true,
     type: payload.type ?? '',
     hash: payload.hash ?? '',
     txid: payload.txid ?? '',
@@ -147,24 +179,26 @@ const storeIncomingNotification = async (
     const payload = normalizeNotificationPayload(notification, status);
     const notificationKey = getNotificationKey(payload, notification);
     if (handledNotificationKeys.has(notificationKey)) {
-      return;
+      return false;
     }
     markNotificationHandled(notificationKey);
 
     // a notification tapped in the Android tray comes without its text
     if (!payload.userInteraction && !payload.subText && !payload.message) {
       console.warn('Notification missing required fields:', payload);
-      return;
+      return false;
     }
 
     await addNotification(payload);
 
-    // a tap with the app active has no return from background to wait for
+    // A tap with the app active has no return from background to wait for.
     if ((payload.foreground || (payload.userInteraction && AppState.currentState === 'active')) && onProcessNotificationsHandler) {
-      await onProcessNotificationsHandler();
+      return await onProcessNotificationsHandler(payload.userInteraction);
     }
+    return false;
   } catch (error) {
     console.error('Failed to store incoming notification:', error);
+    return false;
   } finally {
     if (completion) {
       if (status.foreground) {
@@ -559,7 +593,7 @@ const _setPushToken = async (token: TPushToken) => {
  *
  * @returns {Promise<boolean>} whether successfully registered for remote push notifications
  */
-const configureNotifications = async (onProcessNotifications?: () => Promise<boolean>): Promise<boolean> => {
+const configureNotifications = async (onProcessNotifications?: ProcessNotifications): Promise<boolean> => {
   console.log('configureNotifications()');
   if (onProcessNotifications) {
     onProcessNotificationsHandler = onProcessNotifications;
@@ -569,6 +603,7 @@ const configureNotifications = async (onProcessNotifications?: () => Promise<boo
     const { status } = await checkNotifications();
     if (status !== RESULTS.GRANTED) {
       console.log('configureNotifications: Permissions not granted');
+      settleLaunchNotification(false);
       return false;
     }
 
@@ -616,22 +651,28 @@ const configureNotifications = async (onProcessNotifications?: () => Promise<boo
       ];
     }
 
-    // the library gives it out once, so it waits for the handler that will process it
+    // Wait for the processing handler; the initial notification request is shared with clipboard detection.
     if (onProcessNotificationsHandler) {
-      Notifications.getInitialNotification()
+      getInitialNotification()
         .then(async initialNotification => {
+          let navigated = false;
           if (initialNotification) {
             console.log('App was launched by a push notification:', initialNotification);
-            await storeIncomingNotification(initialNotification, { foreground: false, userInteraction: true });
+            navigated = await storeIncomingNotification(initialNotification, { foreground: false, userInteraction: true });
           }
+          settleLaunchNotification(navigated);
         })
-        .catch(error => console.error('Failed to retrieve initial notification:', error));
+        .catch(error => {
+          console.error('Failed to retrieve initial notification:', error);
+          settleLaunchNotification(false);
+        });
     }
 
     // waiting and returning actual result of remote pushes registration: success or failure
     return await waitForRemoteRegistration();
   } catch (error) {
     console.error('Error in configureNotifications:', error);
+    settleLaunchNotification(false);
     return false;
   }
 };
@@ -803,7 +844,7 @@ export const getStoredNotifications = async (): Promise<TPayload[]> => {
 };
 
 // on app launch (load module):
-export const initializeNotifications = async (onProcessNotifications?: () => Promise<boolean>) => {
+export const initializeNotifications = async (onProcessNotifications?: ProcessNotifications) => {
   console.log('initializeNotifications: Starting initialization');
 
   try {
@@ -812,6 +853,7 @@ export const initializeNotifications = async (onProcessNotifications?: () => Pro
 
     if (noAndDontAskFlag === 'true') {
       console.warn('User has opted out of notifications.');
+      settleLaunchNotification(false);
       return;
     }
 
@@ -832,8 +874,10 @@ export const initializeNotifications = async (onProcessNotifications?: () => Pro
       await configureNotifications(onProcessNotifications);
     } else {
       console.log('Notifications require user action to enable');
+      settleLaunchNotification(false);
     }
   } catch (error) {
     console.error('Failed to initialize notifications:', error);
+    settleLaunchNotification(false);
   }
 };

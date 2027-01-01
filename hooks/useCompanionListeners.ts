@@ -46,6 +46,7 @@ const useCompanionListeners = () => {
     isStorageEncrypted,
   } = useStorage();
   const appState = useRef<AppStateStatus>(AppState.currentState);
+  const notificationOpened = useRef(false);
   const hasHandledInitialURL = useRef(false);
 
   // We need to call hooks unconditionally before any conditional logic
@@ -53,7 +54,9 @@ const useCompanionListeners = () => {
   const shouldActivateListeners = walletsInitialized;
   const { isClipboardGetContentEnabled } = useSettings();
 
-  const { onLeaveForeground, onEnterForeground } = useClipboardDetection(shouldActivateListeners && isClipboardGetContentEnabled);
+  const { onLeaveForeground, onEnterForeground, onNotificationOpened } = useClipboardDetection(
+    shouldActivateListeners && isClipboardGetContentEnabled,
+  );
 
   // Initialize other hooks regardless of activation status
   // They'll handle their own conditional logic internally
@@ -64,26 +67,16 @@ const useCompanionListeners = () => {
   const processPushNotifications = useCallback(async () => {
     if (!shouldActivateListeners) return false;
 
-    await new Promise(resolve => setTimeout(resolve, 200));
+    let readDeliveredNotifications = false;
     try {
       const notifications2process = await getStoredNotifications();
       await clearStoredNotifications();
       setApplicationIconBadgeNumber(0);
 
       const deliveredNotifications = await getDeliveredNotifications();
-      setTimeout(async () => {
-        try {
-          removeAllDeliveredNotifications();
-        } catch (error) {
-          console.error('Failed to remove delivered notifications:', error);
-        }
-      }, 5000);
-
-      // a flow opened on top of the wallets (send, add wallet) is not left for a push
+      readDeliveredNotifications = true;
       const rootState = navigationRef.getRootState();
       const canNavigate = rootState?.routes[rootState.index].name === 'DrawerRoot';
-
-      // navigationRef, not useNavigation(): the wallet screens are in a stack below this hook, navigate() only bubbles up
       for (const payload of [...notifications2process, ...deliveredNotifications]) {
         const wasTapped = canNavigate && payload.userInteraction;
 
@@ -166,6 +159,12 @@ const useCompanionListeners = () => {
       }
     } catch (error) {
       console.error('Failed to process push notifications:', error);
+    } finally {
+      try {
+        if (readDeliveredNotifications) removeAllDeliveredNotifications();
+      } catch (error) {
+        console.error('Failed to remove delivered notifications:', error);
+      }
     }
     return false;
   }, [shouldActivateListeners, wallets, fetchAndSaveWalletTransactions, saveToDisk, refreshAllWalletTransactions]);
@@ -179,8 +178,14 @@ const useCompanionListeners = () => {
   useEffect(() => {
     if (!shouldActivateListeners) return;
 
-    initializeNotifications(() => processPushNotificationsRef.current());
-  }, [shouldActivateListeners]);
+    initializeNotifications(opened => {
+      if (opened) {
+        notificationOpened.current = true;
+        onNotificationOpened();
+      }
+      return processPushNotificationsRef.current();
+    });
+  }, [onNotificationOpened, shouldActivateListeners]);
 
   const handleOpenURL = useCallback(
     async (event: OpenURLEvent): Promise<void> => {
@@ -286,6 +291,7 @@ const useCompanionListeners = () => {
       if (!shouldActivateListeners || wallets.length === 0) return;
 
       if (nextAppState !== 'active') {
+        if (nextAppState === 'background') notificationOpened.current = false;
         onLeaveForeground(nextAppState);
         return;
       }
@@ -302,7 +308,7 @@ const useCompanionListeners = () => {
         reconcileArkBackgroundTaskResults(fetchAndSaveWalletTransactions);
         if (AppState.currentState !== 'active') return;
 
-        onEnterForeground(previousState, { skipRead: processed });
+        onEnterForeground(previousState, { skipRead: processed || notificationOpened.current });
       }
     },
     [processPushNotifications, fetchAndSaveWalletTransactions, onLeaveForeground, onEnterForeground, wallets, shouldActivateListeners],
