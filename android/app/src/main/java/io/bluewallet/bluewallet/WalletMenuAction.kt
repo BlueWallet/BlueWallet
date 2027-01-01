@@ -23,6 +23,8 @@ enum class WalletMenuAction(
     RECEIVE("receive", R.id.wallet_menu_receive, R.string.wallet_menu_receive, android.R.drawable.ic_menu_directions, KeyEvent.KEYCODE_R, 'r',
         KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.WALLET),
     DETAILS("walletDetails", R.id.wallet_menu_details, R.string.wallet_menu_details, android.R.drawable.ic_menu_info_details, KeyEvent.KEYCODE_D, 'd', group = Group.WALLET),
+    CONTINUITY("toggleContinuity", R.id.wallet_menu_continuity, R.string.wallet_menu_continuity, android.R.drawable.ic_menu_share, KeyEvent.KEYCODE_H, 'h', KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.VIEW),
+    CONTINUE_IN_EXPLORER("continueInExplorer", R.id.wallet_menu_continue_explorer, R.string.wallet_menu_continue_explorer, android.R.drawable.ic_menu_view, group = Group.VIEW),
     COPY_ADDRESS("copyAddress", R.id.wallet_menu_copy_address, R.string.wallet_menu_copy_address, android.R.drawable.ic_menu_edit, KeyEvent.KEYCODE_C, 'c',
         KeyEvent.META_CTRL_ON or KeyEvent.META_SHIFT_ON, Group.EDIT),
     COPY_TRANSACTION_ID("copyTransactionId", R.id.wallet_menu_copy_transaction_id, R.string.wallet_menu_copy_transaction_id, android.R.drawable.ic_menu_edit, KeyEvent.KEYCODE_C, 'c',

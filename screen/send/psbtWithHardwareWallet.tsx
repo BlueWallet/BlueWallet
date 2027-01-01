@@ -165,7 +165,7 @@ const PsbtWithHardwareWallet = () => {
         if (memo) {
           txMetadata[txid] = { memo };
         }
-        navigation.navigate('Success', { amount: undefined });
+        navigation.navigate('Success', { amount: undefined, txid, walletID });
         await new Promise(resolve => setTimeout(resolve, 3000)); // sleep to make sure network propagates
         fetchAndSaveWalletTransactions(wallet.getID());
       } else {

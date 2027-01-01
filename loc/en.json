@@ -311,7 +311,10 @@
     "general": "General",
     "integration": "Integration",
     "general_continuity": "Continuity",
-    "general_continuity_e": "When enabled, you will be able to view selected wallets, and transactions, using your other Apple iCloud connected devices.",
+    "general_handoff": "Handoff",
+    "general_continue_on": "Continue On",
+    "general_continuity_android_e": "Pick up where you left off on another Android device.",
+    "general_continuity_e": "Pick up where you left off on another Apple device.",
     "header": "Settings",
     "language": "Language",
     "last_updated": "Last Updated",
@@ -326,6 +329,9 @@
     "network": "Network",
     "network_broadcast": "Broadcast Transaction",
     "network_electrum": "Electrum Server",
+    "continuity_electrum_required": "Turn off Electrum Offline Mode to load current transaction information on this device.",
+    "continuity_electrum_enable": "Enable Electrum",
+    "continuity_electrum_enable_error": "Could not enable Electrum. Please try again in Electrum settings.",
     "electrum_suggested_description": "When a preferred server is not set, a suggested server will be selected for use at random.",
     "notifications": "Notifications",
     "open_link_in_explorer": "Open link in explorer",
@@ -358,6 +364,7 @@
     "permission_denied_message": "You have denied permission to send you notifications. If you would like to receive notifications, please enable them in your device settings."
   },
   "transactions": {
+    "continue_in_explorer": "Continue in block explorer",
     "cancel_explain": "We will replace this transaction with one that pays you and has higher fees. This effectively cancels the current transaction. This is called RBF—Replace by Fee.",
     "cancel_no": "This transaction is not replaceable.",
     "cancel_title": "Cancel this transaction (RBF)",
@@ -717,6 +724,7 @@
     "shortcut_scope_transaction": "Transaction details",
     "shortcut_scope_confirmed_onchain_transaction": "Confirmed on-chain transaction details",
     "shortcut_scope_wallet_details": "Wallet detail screens",
+    "shortcut_scope_continuity": "Supported screens",
     "shortcut_scope_send_details": "Send details"
   },
   "autofill_word": {

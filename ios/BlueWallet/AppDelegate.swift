@@ -371,9 +371,8 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             "userInfo": userActivity.userInfo ?? [:]
         ]
 
-        userDefaultsGroup?.setValue(userActivityData, forKey: "onUserActivityOpen")
-
-        if ["io.bluewallet.bluewallet.receiveonchain", "io.bluewallet.bluewallet.xpub", "io.bluewallet.bluewallet.blockexplorer"].contains(activityType) {
+        if ["io.bluewallet.bluewallet.receiveonchain", "io.bluewallet.bluewallet.xpub", "io.bluewallet.bluewallet.blockexplorer", "io.bluewallet.bluewallet.transaction"].contains(activityType) {
+            UserDefaults(suiteName: "group.io.bluewallet.bluewallet")?.setValue(userActivityData, forKey: "onUserActivityOpen")
           EventEmitter.shared()?.sendUserActivity(userActivityData)
             return true
         }
@@ -425,7 +424,7 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
     }
 
     override func applicationWillTerminate(_ application: UIApplication) {
-        userDefaultsGroup?.removeObject(forKey: "onUserActivityOpen")
+        UserDefaults(suiteName: "group.io.bluewallet.bluewallet")?.removeObject(forKey: "onUserActivityOpen")
 
         RNNotifications.removeNativeDelegate(self)
         UserDefaults.standard.removeObserver(self, forKeyPath: "deviceUID")
@@ -506,6 +505,7 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             ("walletDetails", "Wallet Details…", "info.circle", #selector(walletDetailsMenuAction), "d", .command, .file),
             ("reloadTransactions", "Reload Transactions", "arrow.clockwise", #selector(reloadTransactionsAction), "r", .command, .view),
             ("backToWallets", "Back to Wallets", "wallet.pass", #selector(backToWalletsMenuAction), "w", [.command, .shift], .view),
+            ("toggleContinuity", "Handoff", "rectangle.on.rectangle", #selector(toggleContinuityMenuAction), "h", [.command, .shift], .view),
             ("copyAddress", "Copy Address", "doc.on.doc", #selector(copyAddressMenuAction), "c", [.command, .shift], .edit),
             ("copyTransactionId", "Copy Transaction ID", "doc.on.doc", #selector(copyTransactionIdMenuAction), "c", [.command, .shift], .edit),
             ("copyTransactionHex", "Copy Transaction Hex", "doc.on.doc", #selector(copyTransactionHexMenuAction), "c", [.command, .alternate, .shift], .edit),
@@ -553,6 +553,7 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
             ],
             [
                 ("openTransactionInExplorer", "View in Browser", "e", [.command, .alternate], false),
+                ("continueInExplorer", "Continue in Block Explorer", nil, [], false),
                 ("editTransactionNote", "Edit Note", "n", [.command, .alternate], true)
             ],
             [
@@ -815,6 +816,10 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
 
     @objc func backToWalletsMenuAction(_ keyCommand: UIKeyCommand) {
         MenuActionsController.shared.perform("backToWallets")
+    }
+
+    @objc func toggleContinuityMenuAction(_ keyCommand: UIKeyCommand) {
+        MenuActionsController.shared.perform("toggleContinuity")
     }
 
     @objc func copyAddressMenuAction(_ keyCommand: UIKeyCommand) {

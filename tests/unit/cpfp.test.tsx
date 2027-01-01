@@ -120,7 +120,9 @@ describe('CPFP', () => {
     const button = await toSendNow(view);
     expect(mockTx.createCPFPbumpFee).toHaveBeenCalledWith(10);
     fireEvent.press(button);
-    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('Success', expect.objectContaining({ walletID: wallet.getID() })));
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith('Success', expect.objectContaining({ walletID: wallet.getID(), txid: 'newtxid' })),
+    );
     expect(wallet.broadcastTx).toHaveBeenCalledWith('deadbeef');
     expect(txMetadata.newtxid.memo).toBe('Child pays for parent (CPFP)');
     expect(majorTomToGroundControl).toHaveBeenCalledWith([], [], ['newtxid']);

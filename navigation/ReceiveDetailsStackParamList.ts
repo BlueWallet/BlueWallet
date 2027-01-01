@@ -1,6 +1,7 @@
 export type ReceiveDetailsStackParamList = {
   ReceiveDetails: {
     walletID?: string;
+    fromContinuity?: boolean;
     address?: string;
     allowBIP47?: boolean;
     isBIP47Enabled?: boolean;

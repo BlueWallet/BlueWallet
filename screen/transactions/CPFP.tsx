@@ -182,6 +182,7 @@ export const FeeBumpScreen: React.FC<FeeBumpScreenProps> = ({
         sleep(4000).then(() => fetchAndSaveWalletTransactions(wallet.getID()));
         navigation.navigate('Success', {
           amount: undefined,
+          txid: newTxid,
           walletID: wallet.getID(),
           walletType: wallet.type,
         });

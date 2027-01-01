@@ -25,6 +25,7 @@ export default function KeyboardShortcuts() {
     transaction: loc.menu.shortcut_scope_transaction,
     confirmedOnchainTransaction: loc.menu.shortcut_scope_confirmed_onchain_transaction,
     walletDetails: loc.menu.shortcut_scope_wallet_details,
+    continuity: loc.menu.shortcut_scope_continuity,
     walletHistoryExport: loc.wallets.details_export_bip329_availability,
     sendDetails: loc.menu.shortcut_scope_send_details,
   } as const;

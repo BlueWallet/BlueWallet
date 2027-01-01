@@ -25,6 +25,9 @@ import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/h
 import { uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
 import AddressLabelBadge from '../../components/AddressLabelBadge';
 import BlueText from '../../components/BlueText';
+import ElectrumRequiredNotice from '../../components/ElectrumRequiredNotice';
+import HandOffComponent from '../../components/HandOffComponent';
+import { HandOffActivityType } from '../../components/types';
 import { HDSegwitBech32Transaction } from '../../class/hd-segwit-bech32-transaction';
 import { HDSegwitBech32Wallet } from '../../class/wallets/hd-segwit-bech32-wallet';
 import { Transaction, TWallet } from '../../class/wallets/types';
@@ -129,7 +132,7 @@ type Action =
     }
   | { type: ActionType.SetEta; payload: string }
   | { type: ActionType.SetIntervalMs; payload: number }
-  | { type: ActionType.SetWallet; payload: TWallet };
+  | { type: ActionType.SetWallet; payload: TWallet | null };
 
 const reducer = (state: State, action: Action): State => {
   switch (action.type) {
@@ -148,7 +151,12 @@ const reducer = (state: State, action: Action): State => {
     case ActionType.SetIntervalMs:
       return { ...state, intervalMs: action.payload };
     case ActionType.SetAllButtonStatus:
-      return { ...state, isCPFPPossible: action.payload, isRBFBumpFeePossible: action.payload, isRBFCancelPossible: action.payload };
+      return {
+        ...state,
+        isCPFPPossible: action.payload,
+        isRBFBumpFeePossible: action.payload,
+        isRBFCancelPossible: action.payload,
+      };
     case ActionType.SetWallet:
       return { ...state, wallet: action.payload };
     case ActionType.SetLoadingError:
@@ -159,7 +167,9 @@ const reducer = (state: State, action: Action): State => {
 };
 
 const TransactionStatus: React.FC = () => {
-  const { hash, walletID, tx: routeTx } = useRoute<RouteProps>().params;
+  const { hash, walletID, tx: routeTx, openExplorer, fromContinuity } = useRoute<RouteProps>().params;
+  const [continueInExplorer, setContinueInExplorer] = useState(false);
+  const openedExplorer = useRef(false);
   // Navigation may merge a previous transaction into params when opening a new hash.
   const initialTx = routeTx && (routeTx.hash || routeTx.txid) === hash ? routeTx : undefined;
   const [state, dispatch] = useReducer(reducer, {
@@ -174,7 +184,7 @@ const TransactionStatus: React.FC = () => {
   const transactionIdCopyRef = useRef<CopyTextToClipboardHandle>(null);
   const transactionHexCopyRef = useRef<CopyTextToClipboardHandle>(null);
   const { wallets, txMetadata, counterpartyMetadata, addressMetadata, fetchAndSaveWalletTransactions, saveToDisk } = useStorage();
-  const subscribedWallet = useWalletSubscribe(walletID);
+  const subscribedWallet = useWalletSubscribe(walletID, { allowMissing: true });
   const recentOwningWallet = wallet ?? subscribedWallet ?? wallets.find(candidate => candidate.getID() === walletID);
   const hideBalanceInRecentMenu = recentOwningWallet?.hideBalance;
   const hideFromRecentMenu = recentOwningWallet?.getHideTransactionsInWalletsList?.() ?? false;
@@ -199,7 +209,7 @@ const TransactionStatus: React.FC = () => {
     resolveTxDisplayState(tx) === 'pending' &&
     isRBFBumpFeePossible === ButtonStatus.NotPossible &&
     isCPFPPossible === ButtonStatus.NotPossible;
-  const currentTxHash = tx?.hash;
+  const currentTxHash = tx?.hash || (openExplorer && /^[a-fA-F0-9]{64}$/.test(hash) ? hash : undefined);
   const handleOpenMempoolAccelerator = useCallback(() => {
     if (!currentTxHash) return;
     Linking.openURL(`https://mempool.space/tx/${currentTxHash}#accelerate&partnerCode=bluewallet`).catch(e => {
@@ -210,7 +220,7 @@ const TransactionStatus: React.FC = () => {
   const { navigate, goBack, setOptions } = useNavigation<NavigationProps>();
   const { colors } = useTheme();
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const { selectedBlockExplorer, language } = useSettings();
+  const { selectedBlockExplorer, language, isElectrumDisabled } = useSettings();
   const fetchTxInterval = useRef<NodeJS.Timeout | undefined>(undefined);
 
   const scaledStyles = useMemo(() => {
@@ -288,7 +298,9 @@ const TransactionStatus: React.FC = () => {
     value: { color: colors.foregroundColor },
     valueUnit: { color: colors.foregroundColor },
     localCurrency: { color: colors.alternativeTextColor },
-    counterpartyContainer: { backgroundColor: colors.cardSectionHeaderBackground },
+    counterpartyContainer: {
+      backgroundColor: colors.cardSectionHeaderBackground,
+    },
     counterpartyAvatar: { backgroundColor: colors.lightButton },
     counterpartyAvatarText: { color: colors.foregroundColor },
     counterpartyName: { color: colors.foregroundColor },
@@ -305,7 +317,9 @@ const TransactionStatus: React.FC = () => {
     addButtonText: { color: colors.buttonTextColor },
     explorerButton: { backgroundColor: colors.lightButton },
     explorerButtonText: { color: colors.buttonTextColor },
-    stateCardPending: { backgroundColor: colors.transactionPendingBackgroundColor },
+    stateCardPending: {
+      backgroundColor: colors.transactionPendingBackgroundColor,
+    },
     stateCardSent: { backgroundColor: colors.outgoingBackgroundColor },
     stateCardReceived: { backgroundColor: colors.incomingBackgroundColor },
     card: { backgroundColor: colors.elevated || colors.background },
@@ -317,9 +331,13 @@ const TransactionStatus: React.FC = () => {
       backgroundColor: colors.cardSectionBackground,
       borderBottomColor: colors.cardBorderColor,
     },
-    speedUpButton: { backgroundColor: colors.transactionStateBumpButtonBackground },
+    speedUpButton: {
+      backgroundColor: colors.transactionStateBumpButtonBackground,
+    },
     speedUpButtonText: { color: colors.transactionPendingColor },
-    cancelButton: { backgroundColor: colors.transactionStateCancelButtonBackground },
+    cancelButton: {
+      backgroundColor: colors.transactionStateCancelButtonBackground,
+    },
     cancelButtonText: { color: colors.transactionPendingColor },
     advancedContent: { borderTopColor: colors.cardBorderColor },
     rowValue: { color: colors.alternativeTextColor },
@@ -335,7 +353,11 @@ const TransactionStatus: React.FC = () => {
   useEffect(() => {
     setOptions(
       getTransactionStatusOptions({
-        route: { key: '', name: 'TransactionStatus', params: { hash, walletID, tx } },
+        route: {
+          key: '',
+          name: 'TransactionStatus',
+          params: { hash, walletID, tx },
+        },
         screenWidth: windowWidth,
         fontScale,
         foregroundColor: colors.foregroundColor,
@@ -402,28 +424,29 @@ const TransactionStatus: React.FC = () => {
 
         // Also fetch from Electrum to get complete transaction data including fee
         // For received transactions, we need to populate vin.value by fetching previous transactions
-        BlueElectrum.multiGetTransactionByTxid([hash], true, 10)
-          .then(async txMap => {
-            const fetchedTx = txMap[hash];
-            if (fetchedTx && fetchedTx.vin) {
-              await populateVinValuesFromPrevTxs(fetchedTx);
-              setTxFromElectrum(fetchedTx);
-            }
-          })
-          .catch(err => {
-            console.error('Error fetching transaction from Electrum:', err);
-          });
+        if (!isElectrumDisabled)
+          BlueElectrum.multiGetTransactionByTxid([hash], true, 10)
+            .then(async txMap => {
+              const fetchedTx = txMap[hash];
+              if (fetchedTx && fetchedTx.vin) {
+                await populateVinValuesFromPrevTxs(fetchedTx);
+                setTxFromElectrum(fetchedTx);
+              }
+            })
+            .catch(err => {
+              console.error('Error fetching transaction from Electrum:', err);
+            });
       }
     }
-  }, [hash, subscribedWallet]);
+  }, [hash, subscribedWallet, isElectrumDisabled]);
 
   useEffect(() => {
-    dispatch({ type: ActionType.SetWallet, payload: subscribedWallet });
+    dispatch({ type: ActionType.SetWallet, payload: subscribedWallet ?? null });
   }, [subscribedWallet]);
 
   // Fetch transaction hex when advanced section is expanded
   useEffect(() => {
-    if (isAdvancedExpanded && tx?.hash && !txHex && !isLoadingHex) {
+    if (!isElectrumDisabled && isAdvancedExpanded && tx?.hash && !txHex && !isLoadingHex) {
       setIsLoadingHex(true);
       BlueElectrum.multiGetTransactionByTxid([tx.hash], false, 10)
         .then(hexes => {
@@ -438,13 +461,13 @@ const TransactionStatus: React.FC = () => {
           setIsLoadingHex(false);
         });
     }
-  }, [isAdvancedExpanded, tx?.hash, txHex, isLoadingHex]);
+  }, [isAdvancedExpanded, tx?.hash, txHex, isLoadingHex, isElectrumDisabled]);
 
   // re-fetching tx status periodically
   useEffect(() => {
     console.debug('transactionDetail - useEffect');
 
-    if (!tx || tx?.confirmations) return;
+    if (isElectrumDisabled || !tx || tx?.confirmations) return;
     // Ark/Lightning rows carry a synthetic id (ark-/swap-/boarding-), not an on-chain
     // txid. Never poll Electrum for them — the old `if (!hash) return;` let the
     // synthetic id through and logged "… with hash ark-… not found" every interval.
@@ -573,7 +596,10 @@ const TransactionStatus: React.FC = () => {
           setTxFromElectrum(fetchedTx);
 
           if (tx) {
-            setTX({ ...tx, confirmations: fetchedTx.confirmations } as Transaction);
+            setTX({
+              ...tx,
+              confirmations: fetchedTx.confirmations,
+            } as Transaction);
           } else {
             console.error('Cannot set confirmations: tx is undefined.');
           }
@@ -608,7 +634,7 @@ const TransactionStatus: React.FC = () => {
         fetchTxInterval.current = undefined;
       }
     };
-  }, [hash, intervalMs, tx, fetchAndSaveWalletTransactions, wallet, subscribedWallet]);
+  }, [hash, intervalMs, tx, fetchAndSaveWalletTransactions, wallet, subscribedWallet, isElectrumDisabled]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -645,9 +671,14 @@ const TransactionStatus: React.FC = () => {
   }, [tx?.hash, wallet]);
 
   useEffect(() => {
-    if (!tx && hash) {
+    if (!tx && hash && !isElectrumDisabled) {
+      if (fromContinuity) {
+        dispatch({ type: ActionType.SetLoadingError, payload: false });
+        dispatch({ type: ActionType.SetLoading, payload: true });
+      }
       const fetchTransaction = async () => {
         try {
+          if (fromContinuity && !(await BlueElectrum.ensureConnected())) throw new Error('Electrum unavailable');
           const transactions = await BlueElectrum.multiGetTransactionByTxid([hash], true, 10);
           const fetchedTx = transactions[hash];
           if (fetchedTx) {
@@ -690,7 +721,7 @@ const TransactionStatus: React.FC = () => {
       };
       fetchTransaction().catch(error => console.error('Unhandled error in fetchTransaction:', error));
     }
-  }, [tx, hash, subscribedWallet, fetchAndSaveWalletTransactions]);
+  }, [tx, hash, subscribedWallet, fetchAndSaveWalletTransactions, isElectrumDisabled, openExplorer, fromContinuity]);
 
   useEffect(() => {
     if (isLoading && !tx) {
@@ -825,7 +856,10 @@ const TransactionStatus: React.FC = () => {
     const metadataKey = tx.hash ?? (tx as { txid?: string }).txid;
     const currentMemo = (metadataKey && txMetadata?.[metadataKey]?.memo) || '';
     try {
-      const newMemo = await prompt(loc.send.details_note_placeholder, '', { type: 'plain-text', defaultValue: currentMemo });
+      const newMemo = await prompt(loc.send.details_note_placeholder, '', {
+        type: 'plain-text',
+        defaultValue: currentMemo,
+      });
       if (newMemo !== undefined && metadataKey && txMetadata) {
         txMetadata[metadataKey] = { memo: newMemo };
         await saveToDisk();
@@ -983,6 +1017,13 @@ const TransactionStatus: React.FC = () => {
 
   // Calculate fee rate (sat/vB), rounded to one decimal place for display
   const feeRate = calculatedFee && tx?.vsize ? Math.round((calculatedFee / tx.vsize) * 10) / 10 : null;
+  useEffect(() => {
+    if (openExplorer && currentTxHash && selectedBlockExplorer && !openedExplorer.current) {
+      openedExplorer.current = true;
+      handleOpenBlockExplorer();
+    }
+  }, [openExplorer, currentTxHash, selectedBlockExplorer, handleOpenBlockExplorer]);
+
   const parsedTxValue = Number(tx?.value);
   const txValue = Number.isFinite(parsedTxValue) ? parsedTxValue : null;
   const parsedConfirmations = Number(tx?.confirmations);
@@ -1006,7 +1047,10 @@ const TransactionStatus: React.FC = () => {
               transactionHexCopyRef.current.copy();
             } else {
               Clipboard.setString(txHex);
-              presentAlert({ message: loc._.copied, hapticFeedback: HapticFeedbackTypes.Selection });
+              presentAlert({
+                message: loc._.copied,
+                hapticFeedback: HapticFeedbackTypes.Selection,
+              });
             }
           }
         : undefined,
@@ -1021,6 +1065,7 @@ const TransactionStatus: React.FC = () => {
           ? () => navigateToRBF('RBFCancel', tx, wallet)
           : undefined,
       openTransactionInExplorer: tx?.hash && selectedBlockExplorer ? handleOpenBlockExplorer : undefined,
+      continueInExplorer: tx?.hash && selectedBlockExplorer ? () => setContinueInExplorer(value => !value) : undefined,
       shareTransaction: tx?.hash && selectedBlockExplorer ? handleShareTransaction : undefined,
       editTransactionNote: tx ? handleNotePress : undefined,
       toggleBlockDetails: showBlocksAccordion ? onBlocksHeaderPress : undefined,
@@ -1028,6 +1073,7 @@ const TransactionStatus: React.FC = () => {
     },
     hideFromRecentMenu ? undefined : recentTransaction,
     {
+      continueInExplorer: { checked: continueInExplorer },
       toggleBlockDetails: { checked: isBlocksExpanded },
       toggleAdvancedDetails: { checked: isAdvancedExpanded },
     },
@@ -1098,6 +1144,14 @@ const TransactionStatus: React.FC = () => {
     }
   }, [paymentCode]);
 
+  if (fromContinuity && isElectrumDisabled && !openExplorer && !tx) {
+    return (
+      <SafeAreaScrollView>
+        <ElectrumRequiredNotice />
+      </SafeAreaScrollView>
+    );
+  }
+
   if (showLoadingError) {
     return (
       <SafeAreaScrollView>
@@ -1126,6 +1180,12 @@ const TransactionStatus: React.FC = () => {
 
   return (
     <SafeAreaScrollView contentContainerStyle={styles.scrollContent}>
+      {fromContinuity && isElectrumDisabled && !openExplorer && <ElectrumRequiredNotice />}
+      <HandOffComponent
+        title={loc.transactions.details_title}
+        type={continueInExplorer ? HandOffActivityType.ViewInBlockExplorer : HandOffActivityType.Transaction}
+        userInfo={{ hash, walletID }}
+      />
       {/* Value Section */}
       <View style={styles.valueCard}>
         <View style={styles.valueContent}>
@@ -1501,7 +1561,9 @@ const TransactionStatus: React.FC = () => {
             {tx.inputs && tx.inputs.length > 0 && (
               <View style={[styles.detailRowFullWidth, stylesHook.detailRowFullWidth]}>
                 <BlueText style={[styles.detailLabelFullWidth, stylesHook.detailLabel]}>
-                  {loc.formatString(loc.transactions.details_inputs_count, { count: tx.inputs.length })}
+                  {loc.formatString(loc.transactions.details_inputs_count, {
+                    count: tx.inputs.length,
+                  })}
                 </BlueText>
                 <View style={styles.detailValueFullWidth}>
                   {from.filter(onlyUnique).length > 0 && renderSection(from.filter(onlyUnique))}
@@ -1513,7 +1575,9 @@ const TransactionStatus: React.FC = () => {
             {tx.outputs && tx.outputs.length > 0 && (
               <View style={[styles.detailRowFullWidth, styles.detailRowLast, stylesHook.detailRowFullWidth]}>
                 <BlueText style={[styles.detailLabelFullWidth, stylesHook.detailLabel]}>
-                  {loc.formatString(loc.transactions.details_outputs_count, { count: tx.outputs.length })}
+                  {loc.formatString(loc.transactions.details_outputs_count, {
+                    count: tx.outputs.length,
+                  })}
                 </BlueText>
                 <View style={styles.detailValueFullWidth}>{to.filter(onlyUnique).length > 0 && renderSection(to.filter(onlyUnique))}</View>
               </View>

@@ -1,20 +1,42 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { useIsFocused } from '@react-navigation/native';
 import DefaultPreference from 'react-native-default-preference';
 import Handoff from 'react-native-handoff';
 import { useSettings } from '../hooks/context/useSettings';
+import useScreenMenuActions from '../hooks/useScreenMenuActions';
 import { GROUP_IO_BLUEWALLET } from '../blue_modules/currency';
 import { BlueApp } from '../class/blue-app';
-import { HandOffComponentProps } from './types';
+import { HandOffActivityType, HandOffComponentProps } from './types';
+import { handoffActivityToURL } from '../navigation/handoffActivityToURL';
 
-const HandOffComponent: React.FC<HandOffComponentProps> = props => {
+const HandOffComponent: React.FC<HandOffComponentProps> = ({ type, title, userInfo, url }) => {
   const { isHandOffUseEnabled } = useSettings();
-  if (!props || !props.type || !props.userInfo || Object.keys(props.userInfo).length === 0) {
-    console.debug('HandOffComponent: Missing required type or userInfo data');
-    return null;
-  }
-  const userInfo = JSON.stringify(props.userInfo);
-  console.debug(`HandOffComponent is rendering. Type: ${props.type}, UserInfo: ${userInfo}...`);
-  return isHandOffUseEnabled ? <Handoff {...props} /> : null;
+  const [screenOverride, setScreenOverride] = useState<boolean | null>(null);
+  const isFocused = useIsFocused();
+  const enabled = screenOverride ?? isHandOffUseEnabled;
+
+  const activityURL = handoffActivityToURL({ activityType: type, userInfo });
+  const eligible = !!activityURL && !url;
+  // Pass the sanitized public data, not the original input, to the native activity.
+  const safeUserInfo =
+    type === HandOffActivityType.Xpub && activityURL
+      ? {
+          ...userInfo,
+          xpub: decodeURIComponent(activityURL.split('xpub=')[1].split('&')[0]),
+        }
+      : userInfo;
+
+  useScreenMenuActions(
+    {
+      toggleContinuity: eligible ? () => setScreenOverride(!enabled) : undefined,
+    },
+    undefined,
+    {
+      toggleContinuity: { checked: enabled },
+    },
+  );
+
+  return isFocused && enabled && eligible ? <Handoff type={type} title={title} userInfo={safeUserInfo} url={url} /> : null;
 };
 
 const MemoizedHandOffComponent = React.memo(HandOffComponent);

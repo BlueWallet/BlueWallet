@@ -11,9 +11,11 @@ import { fiatToBTC, satoshiToBTC } from '../../blue_modules/currency';
 import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/hapticFeedback';
 import { majorTomToGroundControl, tryToObtainPermissions } from '../../blue_modules/notifications';
 import AddressLabelBadge from '../../components/AddressLabelBadge';
+import useImportViewedWallet from '../../hooks/useImportViewedWallet';
 import BlueButtonLink from '../../components/BlueButtonLink';
 import BlueCard from '../../components/BlueCard';
 import BlueText from '../../components/BlueText';
+import ElectrumRequiredNotice from '../../components/ElectrumRequiredNotice';
 import DeeplinkSchemaMatch from '../../class/deeplink-schema-match';
 import presentAlert from '../../components/Alert';
 import Button from '../../components/Button';
@@ -150,6 +152,7 @@ type RouteProps = RouteProp<ReceiveDetailsStackParamList, 'ReceiveDetails'>;
 const ReceiveDetails = () => {
   const route = useRoute<RouteProps>();
   const { walletID, address } = route.params;
+  useImportViewedWallet('address', address);
   const { wallets, saveToDisk, sleep, fetchAndSaveWalletTransactions, addressMetadata } = useStorage();
   const { isElectrumDisabled } = useSettings();
   const { colors } = useTheme();
@@ -327,6 +330,7 @@ const ReceiveDetails = () => {
 
   // re-fetching address balance periodically
   useEffect(() => {
+    if (isElectrumDisabled) return;
     console.debug('receive/details - useEffect');
 
     const intervalId = setInterval(async () => {
@@ -404,7 +408,16 @@ const ReceiveDetails = () => {
     }, intervalMs);
 
     return () => clearInterval(intervalId);
-  }, [bip21encoded, address, initialConfirmed, initialUnconfirmed, intervalMs, fetchAndSaveWalletTransactions, walletID]);
+  }, [
+    bip21encoded,
+    address,
+    initialConfirmed,
+    initialUnconfirmed,
+    intervalMs,
+    fetchAndSaveWalletTransactions,
+    walletID,
+    isElectrumDisabled,
+  ]);
 
   useEffect(() => {
     const handleBackButton = () => {
@@ -740,6 +753,7 @@ const ReceiveDetails = () => {
         keyboardShouldPersistTaps="always"
         onLayout={onScrollViewLayout}
       >
+        {route.params.fromContinuity && isElectrumDisabled && <ElectrumRequiredNotice />}
         {showAddress && renderReceiveCard()}
         {showAddress && currentTab === segmentControlValues[0] && addressLabel ? (
           <AddressLabelBadge
@@ -752,7 +766,11 @@ const ReceiveDetails = () => {
         ) : null}
         {showReceiveSkeleton && renderReceiveSkeleton()}
         {showAddress && address !== undefined && (
-          <HandOffComponent title={loc.send.details_address} type={HandOffActivityType.ReceiveOnchain} userInfo={{ address }} />
+          <HandOffComponent
+            title={loc.send.details_address}
+            type={HandOffActivityType.ReceiveOnchain}
+            userInfo={{ address, walletID, ...(isCustom ? { customAmount, customLabel, customUnit, bip21encoded } : {}) }}
+          />
         )}
         {showConfirmedBalance && renderConfirmedBalance()}
         {showPendingBalance && renderPendingBalance()}

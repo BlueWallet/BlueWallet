@@ -1,5 +1,6 @@
 import React from 'react';
-import { render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import * as bitcoin from 'bitcoinjs-lib';
 
 import Confirm from '../../screen/send/Confirm';
 
@@ -135,6 +136,7 @@ jest.mock('../../loc', () => ({
       create_to: 'To',
       create_fee: 'Fee',
       input_done: 'Done',
+      confirm_sendNow: 'Send now',
     },
     units: { BTC: 'BTC' },
     _: { of: '{number}/{total}' },
@@ -176,5 +178,39 @@ describe('Header options regression guards', () => {
     await waitFor(() => {
       expect(setOptionsMock).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('passes the broadcast transaction and wallet to the success screen', async () => {
+    jest.useFakeTimers();
+    routeParams = {
+      recipients: [{ address: 'bc1qtestaddress0000000000000000000000000000', value: 1234 }],
+      targets: [{ address: 'bc1qtestaddress0000000000000000000000000000', value: 1234 }],
+      walletID: 'wallet-1',
+      fee: 0.00001,
+      memo: '',
+      tx: 'transaction',
+      satoshiPerByte: 1,
+      psbt: '',
+    };
+    const fromHex = jest.spyOn(bitcoin.Transaction, 'fromHex').mockReturnValue({ getId: () => 'a'.repeat(64) } as bitcoin.Transaction);
+    try {
+      const screen = render(<Confirm />);
+      fireEvent.press(screen.UNSAFE_getByType('Button' as never));
+      await waitFor(() =>
+        expect(navigateMock).toHaveBeenCalledWith(
+          'Success',
+          expect.objectContaining({
+            walletID: 'wallet-1',
+            txid: 'a'.repeat(64),
+          }),
+        ),
+      );
+      await act(async () => {
+        jest.advanceTimersByTime(3000);
+      });
+    } finally {
+      fromHex.mockRestore();
+      jest.useRealTimers();
+    }
   });
 });

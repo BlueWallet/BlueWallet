@@ -10,6 +10,10 @@ export interface Spec extends TurboModule {
   setDoNotTrack(enabled: boolean): Promise<boolean>;
   getDoNotTrack(): Promise<boolean>;
   openSettings(): Promise<boolean>;
+  setContinuityEnabled(enabled: boolean): Promise<boolean>;
+  getContinuityEnabled(): Promise<boolean>;
+  setContinuityActivity(id: string, url: string): void;
+  clearContinuityActivity(id: string): void;
 }
 
 const nativeModule = TurboModuleRegistry.get<Spec>('SettingsModule');

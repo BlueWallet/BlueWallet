@@ -69,7 +69,6 @@ jest.mock('../../components/Context/recentMenuItems', () => ({
   setRecentMenuItemsEnabled: jest.fn(async () => {}),
 }));
 jest.mock('../../hooks/useWidgetCommunication', () => ({ __esModule: true, default: jest.fn() }));
-jest.mock('../../hooks/useHandoffListener', () => ({ __esModule: true, default: jest.fn() }));
 jest.mock('../../hooks/useClipboardDetection', () => ({ __esModule: true, default: () => ({}) }));
 jest.mock('../../hooks/useMenuActions', () => ({
   __esModule: true,

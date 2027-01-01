@@ -3,6 +3,7 @@ import { Chain } from '../models/bitcoinUnits';
 import { requestCameraAuthorization } from '../hooks/useScannerCameraPermission';
 import type { ScanQRCodeParamList } from './DetailViewStackParamList';
 import { getCompatibleShortcutWallets, getShortcutWalletDestination, ShortcutWalletSelectionMode } from './linking';
+import * as bitcoin from 'bitcoinjs-lib';
 
 export const navigationGuardPolicies = {
   AppShortcut: { shortcut: true },
@@ -37,6 +38,7 @@ export async function authorizeScannerNavigation(params: ScanQRCodeParamList): P
 type GuardWallet = {
   chain: Chain;
   getID: () => string;
+  weOwnAddress?: (address: string) => boolean;
   getUserHasSavedExport: () => boolean;
   setUserHasSavedExport: (value: boolean) => void;
   allowSend: () => boolean;
@@ -143,7 +145,22 @@ export const validateGuardedRoute = async (
     return { allowed: false, redirect: destination };
   }
 
-  if ('walletCapability' in policy) {
+  let externalReceive = false;
+  let receiveAddressWallet: GuardWallet | undefined;
+  if (route.name === 'ReceiveDetails' && typeof route.params?.address === 'string') {
+    const walletID = route.params.walletID;
+    if (!dependencies.wallets.some(wallet => wallet.getID() === walletID)) {
+      try {
+        bitcoin.address.toOutputScript(route.params.address);
+        receiveAddressWallet = dependencies.wallets.find(
+          wallet => wallet.chain === Chain.ONCHAIN && wallet.weOwnAddress?.(route.params!.address as string),
+        );
+        externalReceive = !receiveAddressWallet;
+      } catch (_) {}
+    }
+  }
+
+  if ('walletCapability' in policy && !externalReceive) {
     const hasSuitableWallet = dependencies.wallets.some(wallet => {
       switch (policy.walletCapability) {
         case 'onchainSend':
@@ -176,8 +193,10 @@ export const validateGuardedRoute = async (
   }
 
   if ('walletExportSaved' in policy) {
-    const walletID = typeof route.params?.walletID === 'string' ? route.params.walletID : undefined;
-    const wallet = walletID ? dependencies.wallets.find(item => item.getID() === walletID) : undefined;
+    const providedWalletID = typeof route.params?.walletID === 'string' ? route.params.walletID : undefined;
+    const wallet =
+      (providedWalletID ? dependencies.wallets.find(item => item.getID() === providedWalletID) : undefined) ?? receiveAddressWallet;
+    const walletID = wallet?.getID();
 
     if (walletID && wallet && !wallet.getUserHasSavedExport()) {
       try {

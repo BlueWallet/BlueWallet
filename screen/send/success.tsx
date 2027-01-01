@@ -11,7 +11,6 @@ import loc from '../../loc';
 import { BitcoinUnit } from '../../models/bitcoinUnits';
 import HandOffComponent from '../../components/HandOffComponent';
 import { HandOffActivityType } from '../../components/types';
-import { useSettings } from '../../hooks/context/useSettings';
 import { SendDetailsStackParamList } from '../../navigation/SendDetailsStackParamList.ts';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList.ts';
@@ -21,7 +20,6 @@ type NavigationProps = NativeStackNavigationProp<SendDetailsStackParamList, 'Suc
 
 const Success = () => {
   const { colors } = useTheme();
-  const { selectedBlockExplorer } = useSettings();
   const route = useRoute<RouteProps>();
   const navigation = useNavigation<NavigationProps>();
   const { amount, fee, amountUnit = BitcoinUnit.BTC, invoiceDescription = '', txid, walletID, walletType } = route.params || {};
@@ -61,11 +59,11 @@ const Success = () => {
       <View style={styles.buttonContainer}>
         <Button onPress={onDonePressed} title={loc.send.success_done} />
       </View>
-      {txid && (
+      {txid && walletID && (
         <HandOffComponent
           title={loc.transactions.details_title}
-          type={HandOffActivityType.ViewInBlockExplorer}
-          url={`${selectedBlockExplorer.url}/tx/${txid}`}
+          type={HandOffActivityType.Transaction}
+          userInfo={{ hash: txid, walletID }}
         />
       )}
     </SafeArea>

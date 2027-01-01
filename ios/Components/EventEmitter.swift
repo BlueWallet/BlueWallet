@@ -65,7 +65,9 @@ class EventEmitter: RCTEventEmitter, NativeEventEmitterSpec {
     @objc func getMostRecentUserActivity(_ resolve: @escaping RCTPromiseResolveBlock,
                                            rejecter reject: RCTPromiseRejectBlock) {
         if let defaults = UserDefaults(suiteName: "group.io.bluewallet.bluewallet") {
-            resolve(defaults.value(forKey: "onUserActivityOpen"))
+            let activity = defaults.value(forKey: "onUserActivityOpen")
+            defaults.removeObject(forKey: "onUserActivityOpen")
+            resolve(activity)
         } else {
             resolve(nil)
         }

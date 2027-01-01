@@ -17,6 +17,7 @@ const mockStorage = {
   isStorageEncrypted: async () => false,
 };
 
+jest.mock('../../navigation/handoffLinking', () => ({ getInitialHandoffURL: jest.fn(), subscribeToHandoff: () => () => {} }));
 jest.mock('../../hooks/context/useStorage', () => ({
   useStorage: () => mockStorage,
 }));
@@ -67,10 +68,6 @@ jest.mock('../../components/Context/recentMenuItems', () => ({
   setRecentMenuItemsEnabled: jest.fn(async () => {}),
 }));
 jest.mock('../../hooks/useWidgetCommunication', () => ({
-  __esModule: true,
-  default: jest.fn(),
-}));
-jest.mock('../../hooks/useHandoffListener', () => ({
   __esModule: true,
   default: jest.fn(),
 }));

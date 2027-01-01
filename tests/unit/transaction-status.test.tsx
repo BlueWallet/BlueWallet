@@ -10,6 +10,7 @@ const mockPresentShare = jest.fn((..._args: unknown[]) => Promise.resolve());
 const mockSetOptions = jest.fn();
 const mockAlert = jest.fn();
 let mockLanguage = 'en';
+let mockElectrumDisabled = false;
 jest.mock('../../components/Alert', () => ({ __esModule: true, default: (...args: unknown[]) => mockAlert(...args) }));
 jest.mock('../../hooks/useScreenMenuActions', () => ({
   __esModule: true,
@@ -59,10 +60,12 @@ jest.mock('../../hooks/context/useStorage', () => ({
 }));
 
 let mockWalletSubscribe: any = null;
+let mockUseActualWalletSubscribe = false;
 
 jest.mock('../../hooks/useWalletSubscribe', () => ({
   __esModule: true,
-  default: () => mockWalletSubscribe,
+  default: (...args: any[]) =>
+    mockUseActualWalletSubscribe ? jest.requireActual('../../hooks/useWalletSubscribe').default(...args) : mockWalletSubscribe,
 }));
 
 let routeParams: any = { hash: 'mock-tx', walletID: 'mock-wallet', key: 'transaction-status-test' };
@@ -87,6 +90,7 @@ jest.mock('../../hooks/context/useSettings', () => ({
   useSettings: () => ({
     selectedBlockExplorer: { url: 'https://block.explorer' },
     language: mockLanguage,
+    isElectrumDisabled: mockElectrumDisabled,
   }),
 }));
 
@@ -167,6 +171,8 @@ jest.mock('../../helpers/prompt', () => ({
 }));
 
 jest.mock('../../blue_modules/BlueElectrum', () => ({
+  isDisabled: jest.fn(() => Promise.resolve(true)),
+  ensureConnected: jest.fn(() => Promise.resolve(true)),
   multiGetTransactionByTxid: jest.fn((txids: string[]) =>
     Promise.resolve(Object.fromEntries(txids.map(txid => [txid, { hash: txid, value: 1200, confirmations: 1, vin: [], vout: [] }]))),
   ),
@@ -182,6 +188,7 @@ jest.mock('../../loc', () => ({
     formatString: (template: string, params: Record<string, any>) => {
       return Object.entries(params).reduce((acc, [key, value]) => acc.replace(`{${key}}`, String(value)), template);
     },
+    settings: { continuity_electrum_required: 'Electrum is offline', continuity_electrum_enable: 'Enable Electrum' },
     transactions: {
       eta_10m: '10 minutes',
       eta_3h: '3 hours',
@@ -304,12 +311,45 @@ describe('TransactionStatus regression', () => {
       saveToDisk: jest.fn(() => Promise.resolve()),
     };
     mockWalletSubscribe = null;
+    mockUseActualWalletSubscribe = false;
     routeParams = { hash: 'mock-tx', walletID: 'mock-wallet' };
     mockLanguage = 'en';
+    mockElectrumDisabled = false;
   });
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('waits for Electrum to be enabled before fetching a continued transaction', async () => {
+    const BlueElectrum = require('../../blue_modules/BlueElectrum');
+    mockElectrumDisabled = true;
+    routeParams = { hash: 'a'.repeat(64), walletID: 'remote-wallet', fromContinuity: true };
+    const view = render(<TransactionStatus />);
+    await waitFor(() => expect(mockAlert).toHaveBeenCalledWith(expect.objectContaining({ message: 'Electrum is offline' })));
+    expect(BlueElectrum.multiGetTransactionByTxid).not.toHaveBeenCalled();
+    mockElectrumDisabled = false;
+    view.rerender(<TransactionStatus />);
+    await waitFor(() => expect(BlueElectrum.multiGetTransactionByTxid).toHaveBeenCalledWith([routeParams.hash], true, 10));
+  });
+
+  it('loads a handed-off transaction when its wallet is absent on this device', async () => {
+    const BlueElectrum = require('../../blue_modules/BlueElectrum');
+    mockUseActualWalletSubscribe = true;
+    routeParams = { hash: 'a'.repeat(64), walletID: 'remote-wallet' };
+    const view = render(<TransactionStatus />);
+    await waitFor(() => expect(BlueElectrum.multiGetTransactionByTxid).toHaveBeenCalledWith([routeParams.hash], true, 10));
+    await waitFor(() => expect(view.getByText('Advanced')).toBeTruthy());
+    expect(mockFetchAndSaveWalletTransactions).not.toHaveBeenCalled();
+  });
+
+  it('shows the loading error when a remote transaction cannot be fetched', async () => {
+    const BlueElectrum = require('../../blue_modules/BlueElectrum');
+    mockUseActualWalletSubscribe = true;
+    routeParams = { hash: 'b'.repeat(64), walletID: 'remote-wallet' };
+    (BlueElectrum.multiGetTransactionByTxid as jest.Mock).mockResolvedValueOnce({});
+    const view = render(<TransactionStatus />);
+    await waitFor(() => expect(view.getByText('loading error')).toBeTruthy());
   });
 
   it('ignores a transaction left in merged route params for a different hash', () => {
@@ -561,6 +601,7 @@ describe('TransactionStatus regression', () => {
       );
     });
     expect(mockUseScreenMenuActions.mock.lastCall?.[2]).toEqual({
+      continueInExplorer: { checked: false },
       toggleBlockDetails: { checked: false },
       toggleAdvancedDetails: { checked: false },
     });

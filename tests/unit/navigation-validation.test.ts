@@ -131,6 +131,41 @@ describe('navigation validation', () => {
     await expect(validateGuardedRoute({ name: 'ReceiveDetails' }, dependencies)).resolves.toEqual({ allowed: true });
   });
 
+  it('allows a valid external receive address without bypassing an existing wallet guard', async () => {
+    const dependencies = createDependencies();
+    const address = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
+    await expect(validateGuardedRoute({ name: 'ReceiveDetails', params: { address, walletID: 'remote' } }, dependencies)).resolves.toEqual({
+      allowed: true,
+    });
+    await expect(validateGuardedRoute({ name: 'ReceiveDetails', params: { address: 'invalid' } }, dependencies)).resolves.toEqual({
+      allowed: false,
+      failure: 'missingReceiveWallet',
+    });
+    dependencies.wallets = [createWallet({ allowReceive: () => false })];
+    await expect(
+      validateGuardedRoute({ name: 'ReceiveDetails', params: { address, walletID: 'wallet-1' } }, dependencies),
+    ).resolves.toEqual({
+      allowed: false,
+      failure: 'missingReceiveWallet',
+    });
+  });
+
+  it('checks the backup of the wallet owning an incoming address even when the provided wallet ID differs', async () => {
+    const dependencies = createDependencies();
+    dependencies.presentWalletExportReminder = jest.fn(async () => false);
+    dependencies.wallets = [createWallet({ weOwnAddress: () => true, getUserHasSavedExport: () => false })];
+    await expect(
+      validateGuardedRoute(
+        {
+          name: 'ReceiveDetails',
+          params: { address: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', walletID: 'remote' },
+        },
+        dependencies,
+      ),
+    ).resolves.toEqual({ allowed: false });
+    expect(dependencies.presentWalletExportReminder).toHaveBeenCalledTimes(1);
+  });
+
   it('requires an off-chain wallet that can send before opening the Lightning scanner', async () => {
     const dependencies = createDependencies();
 

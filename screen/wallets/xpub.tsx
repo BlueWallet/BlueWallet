@@ -17,20 +17,23 @@ import { HandOffActivityType } from '../../components/types';
 import { useSettings } from '../../hooks/context/useSettings';
 import { BlueSpacing20 } from '../../components/BlueSpacing';
 import { WalletDescriptor } from '../../class/wallet-descriptor.ts';
+import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
 import { DetailViewStackParamList } from '../../navigation/DetailViewStackParamList';
 import { isIOS26OrHigher } from '../../blue_modules/environment';
+import useImportViewedWallet, { publicWalletImportText } from '../../hooks/useImportViewedWallet';
 
 type WalletXpubRouteProp = RouteProp<DetailViewStackParamList, 'WalletXpub'>;
 
 const WalletXpub: React.FC = () => {
   const { wallets } = useStorage();
   const route = useRoute<WalletXpubRouteProp>();
-  const { walletID, xpub } = route.params;
+  const { walletID, xpub, masterFingerprint, derivationPath, scriptType } = route.params;
   const wallet = wallets.find(w => w.getID() === walletID);
   const { isPrivacyBlurEnabled } = useSettings();
   const { enableScreenProtect, disableScreenProtect } = useScreenProtect();
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [xPubText, setXPubText] = useState<string | undefined>(undefined);
+  useImportViewedWallet('xpub', xPubText);
   const navigation = useNavigation<NativeStackNavigationProp<DetailViewStackParamList, 'WalletXpub'>>();
   const stylesHook = useDynamicStyles(); // This now includes the theme implicitly
   const [qrCodeSize, setQRCodeSize] = useState<number>(90);
@@ -58,11 +61,15 @@ const WalletXpub: React.FC = () => {
               navigation.setParams({ xpub: walletXpub });
             }
             descriptor = WalletDescriptor.fromWallet(wallet);
+            if (!descriptor && wallet instanceof WatchOnlyWallet && wallet.isHd()) {
+              const path = wallet.getDerivationPath();
+              if (path) descriptor = publicWalletImportText(wallet.getSecret(), wallet.getMasterFingerprintHex(), path, wallet.segwitType);
+            }
           }
         } catch (_) {}
 
         if (!cancelled) {
-          setXPubText(descriptor ?? xpub);
+          setXPubText(descriptor ?? publicWalletImportText(xpub, masterFingerprint, derivationPath, scriptType));
           setIsLoading(false);
         }
       },
@@ -73,7 +80,7 @@ const WalletXpub: React.FC = () => {
       cancelled = true;
       cancelIdleCallback(idleCallback);
     };
-  }, [navigation, wallet, xpub]);
+  }, [navigation, wallet, xpub, masterFingerprint, derivationPath, scriptType]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { height, width } = e.nativeEvent.layout;
@@ -98,6 +105,7 @@ const WalletXpub: React.FC = () => {
 
   return (
     <SafeAreaScrollView
+      testID="WalletXpubScreen"
       style={[styles.root, stylesHook.root]}
       contentContainerStyle={[styles.scrollContent, isLoading && styles.loadingContent]}
       showsVerticalScrollIndicator={false}

@@ -23,7 +23,6 @@ import RNFS from 'react-native-fs';
 import presentAlert from '../components/Alert';
 import { setAvailableRecentWalletIDs, setHiddenRecentWalletIDs, setRecentMenuItemsEnabled } from '../components/Context/recentMenuItems';
 import useWidgetCommunication from './useWidgetCommunication';
-import useHandoffListener from './useHandoffListener';
 import useMenuActions, { setNativeMenuWalletsInitialized, setNativeOpenFileHandler } from './useMenuActions';
 import useClipboardDetection from './useClipboardDetection';
 import usePendingSharedImage from './usePendingSharedImage';
@@ -59,7 +58,6 @@ const useCompanionListeners = () => {
   // They'll handle their own conditional logic internally
   useWidgetCommunication();
   useMenuActions();
-  useHandoffListener();
 
   const processPushNotifications = useCallback(async () => {
     if (!shouldActivateListeners) return false;
@@ -187,7 +185,7 @@ const useCompanionListeners = () => {
       if (!shouldActivateListeners) return;
 
       try {
-        if (!event.url) return;
+        if (!event.url || event.url.startsWith('bluewallet-handoff://')) return;
         const decodedUrl = decodeURL(event.url);
         const fileName = decodedUrl.split('/').pop()?.toLowerCase() || '';
         const isSharedImage = isSharedImageEvent(event);

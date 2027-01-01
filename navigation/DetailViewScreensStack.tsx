@@ -549,14 +549,22 @@ const DetailViewStackScreensStack = () => {
 
         <DetailViewStack.Screen name="Settings" component={LazySettings} options={settingsScreenOptions(loc.settings.header)} />
         <DetailViewStack.Screen name="Currency" component={LazyCurrency} options={settingsScreenOptions(loc.settings.currency)} />
-        <DetailViewStack.Screen name="GeneralSettings" component={LazyGeneralSettings} options={settingsScreenOptions(loc.settings.general)} />
+        <DetailViewStack.Screen
+          name="GeneralSettings"
+          component={LazyGeneralSettings}
+          options={settingsScreenOptions(loc.settings.general)}
+        />
         <DetailViewStack.Screen
           name="PlausibleDeniability"
           component={LazyPlausibleDeniability}
           options={settingsScreenOptions(loc.plausibledeniability.title)}
         />
         <DetailViewStack.Screen name="Licensing" component={LazyLicensing} options={settingsScreenOptions(loc.settings.license)} />
-        <DetailViewStack.Screen name="NetworkSettings" component={LazyNetworkSettings} options={settingsScreenOptions(loc.settings.network)} />
+        <DetailViewStack.Screen
+          name="NetworkSettings"
+          component={LazyNetworkSettings}
+          options={settingsScreenOptions(loc.settings.network)}
+        />
         <DetailViewStack.Screen
           name="SettingsBlockExplorer"
           component={LazySettingsBlockExplorer}
