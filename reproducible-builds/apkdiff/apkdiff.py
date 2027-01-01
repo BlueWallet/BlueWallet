@@ -44,9 +44,6 @@ class XmlStructDiff:
     first_val: Optional[str] = None
     second_val: Optional[str] = None
     child_tag: Optional[str] = None
-    first_element_attrs: Optional[dict] = None
-    second_element_attrs: Optional[dict] = None
-
 
 class LoguruInterceptHandler(logging.Handler):
     def emit(self, record):
@@ -423,8 +420,6 @@ def cmp_xml_elements(
                     attr_name=key,
                     first_val=val1,
                     second_val=val2,
-                    first_element_attrs=dict(attrs1),
-                    second_element_attrs=dict(attrs2),
                 )
                 differences.append(attr_diff)
 
