@@ -29,6 +29,7 @@ export type AddWalletStackParamList = {
   };
   ImportWallet?: {
     label?: string;
+    initialImportText?: string;
     triggerImport?: boolean;
     importWasBBQR?: boolean;
     askPassphraseMenuState?: boolean;

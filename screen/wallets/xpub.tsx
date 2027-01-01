@@ -28,12 +28,12 @@ const WalletXpub: React.FC = () => {
   const { wallets } = useStorage();
   const route = useRoute<WalletXpubRouteProp>();
   const { walletID, xpub, masterFingerprint, derivationPath, scriptType } = route.params;
-  useImportViewedWallet('xpub', publicWalletImportText(xpub, masterFingerprint, derivationPath, scriptType));
   const wallet = wallets.find(w => w.getID() === walletID);
   const { isPrivacyBlurEnabled } = useSettings();
   const { enableScreenProtect, disableScreenProtect } = useScreenProtect();
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [xPubText, setXPubText] = useState<string | undefined>(undefined);
+  useImportViewedWallet('xpub', xPubText);
   const navigation = useNavigation<NativeStackNavigationProp<DetailViewStackParamList, 'WalletXpub'>>();
   const stylesHook = useDynamicStyles(); // This now includes the theme implicitly
   const [qrCodeSize, setQRCodeSize] = useState<number>(90);

@@ -28,19 +28,20 @@ const ImportWallet = () => {
   const navigation = useNavigation<NavigationProps>();
   const { colors } = useTheme();
   const route = useRoute<RouteProps>();
-  const label = route.params?.label ?? '';
+  const prefilledText = route.params?.initialImportText;
+  const initialText = prefilledText ?? route.params?.label ?? '';
   const triggerImport = route.params?.triggerImport ?? false;
-  const [importText, setImportText] = useState<string>(label);
+  const [importText, setImportText] = useState(initialText);
   // Native caret is the source of truth. Do not bind selection={} on this Android
   // multiline field — a fully controlled cursor jumps. Chips use refs, onChangeText
   // estimates, and setNativeProps after a suggestion tap.
   const [selection, setSelection] = useState({
-    start: label.length,
-    end: label.length,
+    start: initialText.length,
+    end: initialText.length,
   });
-  const importTextRef = useRef(label);
+  const importTextRef = useRef(initialText);
   const importWasBBQR = useRef(route.params?.importWasBBQR ?? false);
-  const selectionRef = useRef({ start: label.length, end: label.length });
+  const selectionRef = useRef({ start: initialText.length, end: initialText.length });
   const speedBackdoorTapCountRef = useRef(0);
   const inputRef = useRef<TextInput>(null);
   const askPassphraseMenuState = route.params?.askPassphraseMenuState ?? false;
@@ -84,10 +85,12 @@ const ImportWallet = () => {
   }, []);
 
   const onBlur = useCallback(() => {
-    const valueWithSingleWhitespace = importTextRef.current.replace(/^\s+|\s+$|\s+(?=\s)/g, '');
-    commitImportText(valueWithSingleWhitespace);
-    return valueWithSingleWhitespace;
-  }, [commitImportText]);
+    const text = importTextRef.current;
+    // Keep coordination-file line breaks when submitting the prefilled data.
+    const normalized = text === prefilledText ? text.trim() : text.replace(/^\s+|\s+$|\s+(?=\s)/g, '');
+    commitImportText(normalized);
+    return normalized;
+  }, [commitImportText, prefilledText]);
 
   const suggestions = useMemo(() => getImportWalletSuggestions(importText, selection.start), [importText, selection.start]);
 

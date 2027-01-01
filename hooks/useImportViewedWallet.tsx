@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Image, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { StackActions, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as bitcoin from 'bitcoinjs-lib';
 import { isHandset, isIOS26OrHigher } from '../blue_modules/environment';
@@ -75,10 +75,13 @@ export default function useImportViewedWallet(kind: ViewedWallet['kind'], value?
   useLayoutEffect(() => {
     const onImport = () => {
       if (!value || !isImportableViewedWallet({ kind, value }, wallets)) return;
-      navigation.navigate('AddWalletRoot', {
-        screen: 'ImportWallet',
-        params: { label: value },
-      });
+      // A fresh import stack cannot retain a draft from an earlier import.
+      navigation.dispatch(
+        StackActions.push('AddWalletRoot', {
+          screen: 'ImportWallet',
+          params: { initialImportText: value },
+        }),
+      );
     };
     const onClose = () => navigation.goBack();
     if (isIOS26OrHigher && isHandset) {
