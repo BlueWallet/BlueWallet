@@ -20,13 +20,12 @@ export const isReadClipboardAllowed = async (): Promise<boolean> => {
   try {
     const clipboardAccessAllowed = await AsyncStorage.getItem(STORAGE_KEY);
     if (clipboardAccessAllowed === null) {
-      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(true));
-      return true;
+      await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(false));
+      return false;
     }
     return !!JSON.parse(clipboardAccessAllowed);
   } catch {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(true));
-    return true;
+    return false;
   }
 };
 
