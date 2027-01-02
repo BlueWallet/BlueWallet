@@ -24,8 +24,10 @@
   "license": "(MIT AND Zlib)",
   "repository": "nodeca/pako",
   "module": "./dist/pako.esm.mjs",
+  "types": "./index.d.ts",
   "exports": {
     ".": {
+      "types": "./index.d.ts",
       "import": "./dist/pako.esm.mjs",
       "require": "./index.js"
     },
