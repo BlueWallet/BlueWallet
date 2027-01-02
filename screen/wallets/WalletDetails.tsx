@@ -22,6 +22,7 @@ import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
 import { normalizeDerivationPath, validateBip32 } from '../../class/wallet-import';
 import { AbstractHDElectrumWallet } from '../../class/wallets/abstract-hd-electrum-wallet';
 import { LightningCustodianWallet } from '../../class/wallets/lightning-custodian-wallet';
+import { isWalletIdUseBBQR, setWalletIdUseBBQR } from '../../blue_modules/ur';
 import presentAlert from '../../components/Alert';
 import CopyTextToClipboard from '../../components/CopyTextToClipboard';
 import Divider from '../../components/Divider';
@@ -94,6 +95,7 @@ const WalletDetails: React.FC = () => {
   const [walletUseWithHardwareWallet, setWalletUseWithHardwareWallet] = useState<boolean>(
     wallet.useWithHardwareWalletEnabled ? wallet.useWithHardwareWalletEnabled() : false,
   );
+  const [walletUseBBQR, setWalletUseBBQR] = useState<boolean>(isWalletIdUseBBQR(walletID));
   const [isBIP47Enabled, setIsBIP47Enabled] = useState<boolean>(wallet.isBIP47Enabled ? wallet.isBIP47Enabled() : false);
 
   const [isContactsVisible, setIsContactsVisible] = useState<boolean>(
@@ -979,6 +981,26 @@ const WalletDetails: React.FC = () => {
             >
               {isAdvancedExpanded && (
                 <>
+                  {(isWatchOnlyHd || wallet.type === MultisigHDWallet.type || wallet.allowCosignPsbt()) && (
+                    <SettingsListItem
+                      title={loc.wallets.details_use_bbqr}
+                      switch={{
+                        value: walletUseBBQR,
+                        onValueChange: async (value: boolean) => {
+                          setWalletUseBBQR(value);
+                          triggerHapticFeedback(HapticFeedbackTypes.ImpactLight);
+                          try {
+                            await setWalletIdUseBBQR(walletID, value);
+                          } catch (error) {
+                            triggerHapticFeedback(HapticFeedbackTypes.NotificationError);
+                            console.error(errorMessage(error));
+                          }
+                        },
+                      }}
+                      switchTestID="UseBBQRSwitch"
+                      bottomDivider
+                    />
+                  )}
                   <SettingsListItem
                     title={loc.wallets.details_type}
                     titleStyle={stylesHook.advancedListItemTitle}

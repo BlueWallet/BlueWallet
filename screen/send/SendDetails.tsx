@@ -925,6 +925,7 @@ const SendDetails = () => {
         recipients,
         satoshiPerByte: psbt.getFeeRate(),
         showAnimatedQr: true,
+        walletID: wallet.getID(),
         psbtBase64: psbt.toBase64(),
       });
     },

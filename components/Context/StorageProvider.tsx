@@ -14,7 +14,7 @@ import { registerArkBackgroundTask, stopArkBackgroundTask } from '../../blue_mod
 import { startAndDecrypt } from '../../blue_modules/start-and-decrypt';
 import { majorTomToGroundControl, unsubscribe } from '../../blue_modules/notifications';
 import { navigationRef } from '../../NavigationService';
-import { setWalletIdMustUseBBQR } from '../../blue_modules/ur';
+import { setWalletIdUseBBQR } from '../../blue_modules/ur';
 
 const BlueApp = BlueAppClass.getInstance();
 
@@ -406,7 +406,7 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
         registerArkBackgroundTask().catch(e => console.warn('[StorageProvider] Ark background task register failed:', e?.message ?? e));
       }
       if (importWasBBQR) {
-        await setWalletIdMustUseBBQR(w.getID());
+        await setWalletIdUseBBQR(w.getID(), true);
       }
       triggerHapticFeedback(HapticFeedbackTypes.NotificationSuccess);
       await saveToDisk();

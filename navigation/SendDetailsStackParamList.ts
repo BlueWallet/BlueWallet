@@ -111,6 +111,7 @@ export type SendDetailsStackParamList = {
     tx: string;
     fee: number;
     showAnimatedQr?: boolean;
+    walletID?: string;
     recipients: CreateTransactionTarget[];
     satoshiPerByte: number;
     feeSatoshi?: number;
