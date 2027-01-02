@@ -12,6 +12,10 @@ jest.mock('../../blue_modules/BlueElectrum', () => {
   };
 });
 
+beforeEach(async () => {
+  await AsyncStorage.clear();
+});
+
 it('Appstorage - loadFromDisk works', async () => {
   /** @type {BlueApp} */
   const Storage = new BlueApp();
@@ -789,4 +793,54 @@ it('Appstorage - address_metadata labels: set, persist', async () => {
 it('Appstorage - hashIt() works', async () => {
   const storage = new BlueApp();
   assert.strictEqual(storage.hashIt('hello'), '2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824');
+});
+
+it('refuses to overwrite encrypted storage when there is no cached password', async () => {
+  const Storage = new BlueApp();
+  const realWallet = new SegwitP2SHWallet();
+  realWallet.setLabel('real');
+  await realWallet.generate();
+  Storage.wallets.push(realWallet);
+  await Storage.saveToDisk();
+  await Storage.encryptStorage('password');
+
+  const bucketsBefore = await Storage.getItem('data');
+
+  // Simulate the empty-password unlock: encrypted storage was never decrypted.
+  const unlocked = new BlueApp();
+  assert.strictEqual(unlocked.cachedPassword, false);
+  const trap = new SegwitP2SHWallet();
+  trap.setLabel('trap');
+  await trap.generate();
+  unlocked.wallets.push(trap);
+
+  await assert.rejects(unlocked.saveToDisk());
+
+  assert.strictEqual(await unlocked.getItem('data'), bucketsBefore);
+  assert.strictEqual(await unlocked.storageIsEncrypted(), true);
+
+  const reloaded = new BlueApp();
+  assert.strictEqual(await reloaded.loadFromDisk('password'), true);
+  assert.strictEqual(reloaded.wallets.length, 1);
+  assert.strictEqual(reloaded.wallets[0].getLabel(), 'real');
+});
+
+it('still decrypts storage when Password Protected is turned off', async () => {
+  const Storage = new BlueApp();
+  const realWallet = new SegwitP2SHWallet();
+  realWallet.setLabel('real');
+  await realWallet.generate();
+  Storage.wallets.push(realWallet);
+  await Storage.saveToDisk();
+  await Storage.encryptStorage('password');
+
+  const loaded = new BlueApp();
+  assert.strictEqual(await loaded.loadFromDisk('password'), true);
+  assert.strictEqual(await loaded.decryptStorage('password'), true);
+
+  const after = new BlueApp();
+  assert.strictEqual(await after.storageIsEncrypted(), false);
+  assert.strictEqual(await after.loadFromDisk(), true);
+  assert.strictEqual(after.wallets.length, 1);
+  assert.strictEqual(after.wallets[0].getLabel(), 'real');
 });
