@@ -525,6 +525,33 @@ describe('Watch only wallet', () => {
     assert.ok(w._getExternalAddressByIndex(0).startsWith('bc1p'), 'not taproot address, got: ' + w._getExternalAddressByIndex(0));
   });
 
+  it('rejects descriptor with unsupported derivation after xpub', () => {
+    // https://github.com/BlueWallet/BlueWallet/issues/9233
+    for (const suffix of ['/7/*', '/1/*', '/0/0/*', '/<2;3>/*', '/0/1']) {
+      const w = new WatchOnlyWallet();
+      w.setSecret(
+        'wpkh([73c5da0a/84h/0h/0h]xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V' +
+          suffix +
+          ')',
+      );
+      assert.ok(!w.valid(), suffix);
+    }
+  });
+
+  it('accepts descriptor with supported derivation after xpub', () => {
+    for (const suffix of ['', '/0/*', '/<0;1>/*']) {
+      const w = new WatchOnlyWallet();
+      w.setSecret(
+        'wpkh([73c5da0a/84h/0h/0h]xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V' +
+          suffix +
+          ')',
+      );
+      w.init();
+      assert.ok(w.valid(), suffix);
+      assert.strictEqual(w._getExternalAddressByIndex(0), 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu');
+    }
+  });
+
   it('can import wpkh descriptor with custom path', async () => {
     // Test that wpkh() descriptors are identified by script type, not path
     const w = new WatchOnlyWallet();

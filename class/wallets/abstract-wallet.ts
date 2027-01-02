@@ -257,7 +257,9 @@ export class AbstractWallet {
         // old (or broken) format..? no square brackets, only "()"
         fpAndPath = this.secret.substring(this.secret.indexOf('('), xpubIndex).replace(/[()]/g, '');
       }
-      const xpub = this.secret.substring(xpubIndex).replace(/[()]/g, '').split('/')[0];
+      const [xpub, ...suffix] = this.secret.substring(xpubIndex).split('#')[0].replace(/[()]/g, '').split('/');
+      // only /0/* (and /1/* for change) is derived, reject any other path
+      if (!/^(|0\/\*|<0;1>\/\*|\*\*)$/.test(suffix.join('/'))) return this;
 
       const pathIndex = fpAndPath.indexOf('/');
       const path = 'm' + fpAndPath.substring(pathIndex).replace(/[hH‘’]/g, "'");

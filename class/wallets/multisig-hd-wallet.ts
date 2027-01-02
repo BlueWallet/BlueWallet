@@ -682,6 +682,10 @@ export class MultisigHDWallet extends AbstractHDElectrumWallet {
       const M = parseInt(s3[0], 10);
       if (M) this.setM(M);
 
+      // only /0/* (and /1/* for change) is derived, reject any other path
+      const keys: string[] = s2.split(')')[0].split(',').slice(1);
+      if (keys.some(k => !/pub\w+(\/((0|<0;1>)\/\*|\*\*))?$/.test(k))) return this;
+
       for (let c = 1; c < s3.length; c++) {
         const re = /\[([^\]]+)\](.*)/;
         const m = s3[c].match(re);
