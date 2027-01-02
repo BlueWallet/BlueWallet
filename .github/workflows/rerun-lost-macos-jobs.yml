@@ -1,0 +1,83 @@
+name: Rerun lost macOS jobs
+
+# GitHub cancels a job it finds no macOS runner for ("The job was not acquired by Runner of type hosted").
+# Nothing ran, so nothing is wrong with the code: start such runs again once they have finished.
+on:
+  schedule:
+    - cron: '*/20 * * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  checks: read
+  pull-requests: read
+
+concurrency:
+  group: rerun-lost-macos-jobs
+
+jobs:
+  rerun:
+    if: github.repository == 'BlueWallet/BlueWallet'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Rerun jobs that never got a runner
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const RELEASE = '.github/workflows/build-ios-release-pullrequest.yml';
+            const WORKFLOWS = ['.github/workflows/e2e-ios.yml', '.github/workflows/e2e-catalyst.yml', RELEASE];
+            const MAX_ATTEMPTS = 6;
+            const { repo } = context;
+            const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+            // The reason to leave a failed run alone, or undefined when it should run again.
+            const reasonToSkip = async run => {
+              if (run.run_attempt >= MAX_ATTEMPTS) return `attempt ${run.run_attempt} was the last one`;
+
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { ...repo, run_id: run.id, per_page: 100 });
+              // Catalyst runs exactly when the release uploads. A partial retry reuses the build number, so a person decides.
+              if (jobs.some(({ name, conclusion }) => name.startsWith('macOS Catalyst') && conclusion !== 'skipped')) return 'it uploads to TestFlight';
+
+              const failed = jobs.filter(({ conclusion }) => !['success', 'skipped'].includes(conclusion));
+              if (!failed.length) return 'no failed job';
+              for (const job of failed) {
+                const { data: annotations } = await github.rest.checks.listAnnotations({ ...repo, check_run_id: job.id });
+                const lost = job.labels.some(label => label.startsWith('macos')) && !job.runner_id && annotations.some(({ message }) => message?.includes('not acquired by Runner'));
+                if (!lost) return `job "${job.name}" really failed`;
+              }
+
+              // Checked last, right before the rerun: a push may land while the jobs are read.
+              // e2e runs of one branch share a concurrency group: an old run started again would cancel the newer one.
+              // A retried Release has a group of its own, and any label starts a newer Release.
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                ...repo, workflow_id: run.workflow_id, branch: run.head_branch, event: run.event, per_page: 50,
+              });
+              const siblings = data.workflow_runs.filter(other => other.head_repository?.id === run.head_repository?.id);
+              if (run.path !== RELEASE && siblings.some(other => other.run_number > run.run_number)) return 'a newer run exists';
+
+              if (run.event === 'pull_request') {
+                const { data: pulls } = await github.rest.pulls.list({
+                  ...repo, state: 'open', head: `${run.head_repository?.owner.login}:${run.head_branch}`,
+                });
+                if (!pulls.some(pull => pull.head.sha === run.head_sha)) return 'no open pull request at this commit';
+              }
+            };
+
+            const runs = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
+              ...repo, status: 'failure', created: `>=${since}`, per_page: 100,
+            });
+            for (const run of runs.filter(({ path }) => WORKFLOWS.includes(path))) {
+              const title = `${run.name} #${run.run_number} (${run.head_branch})`;
+              try {
+                const reason = await reasonToSkip(run);
+                if (reason) {
+                  core.info(`Skip ${title}: ${reason}`);
+                  continue;
+                }
+                await github.rest.actions.reRunWorkflowFailedJobs({ ...repo, run_id: run.id });
+                core.notice(`Rerun ${title}, attempt ${run.run_attempt + 1}`);
+              } catch (error) {
+                core.warning(`${title}: ${error.message}`);
+              }
+            }
