@@ -10,6 +10,7 @@ import {
   subscribeToRecentMenuItems,
 } from '../components/Context/recentMenuItems';
 import { getMenuActionTitles } from '../components/menuActionTitles';
+import loc from '../loc';
 
 type MenuRegistration = { handlers: MenuActionHandlers; states: MenuActionStates };
 const handlerRegistry = new Map<string, Map<symbol, MenuRegistration>>();
@@ -17,6 +18,7 @@ let consumers = 0;
 let dispose: (() => void) | undefined;
 let openFileHandler: (() => void) | undefined;
 let walletsInitialized = false;
+let drawerMenu: { isDrawerOpen: boolean; toggleDrawer: () => void } | undefined;
 
 export function setNativeOpenFileHandler(handler: (() => void) | undefined): void {
   openFileHandler = handler;
@@ -30,10 +32,12 @@ function currentContext() {
   const registrations = route ? [...(handlerRegistry.get(route.key)?.values() ?? [])] : [];
   const handlers: MenuActionHandlers = Object.assign({}, ...registrations.map(registration => registration.handlers));
   const states: MenuActionStates = Object.assign({}, ...registrations.map(registration => registration.states));
+  const actions = availableMenuActions(route?.name, Object.keys(handlers) as ScreenMenuAction[], unlocked);
+  if (unlocked && root?.routes[root.index]?.name === 'DrawerRoot' && drawerMenu) actions.push('toggleSidebar');
   return {
     handlers,
     states,
-    actions: availableMenuActions(route?.name, Object.keys(handlers) as ScreenMenuAction[], unlocked),
+    actions,
   };
 }
 
@@ -41,8 +45,18 @@ function syncMenu() {
   const context = currentContext();
   MenuActionsEmitter?.setAvailableActions(context.actions);
   MenuActionsEmitter?.setActionStates(JSON.stringify(context.states));
-  MenuActionsEmitter?.setMenuTitles(JSON.stringify(getMenuActionTitles()));
+  MenuActionsEmitter?.setMenuTitles(
+    JSON.stringify({
+      ...getMenuActionTitles(),
+      ...(drawerMenu ? { toggleSidebar: drawerMenu.isDrawerOpen ? loc.menu.hide_sidebar : loc.menu.show_sidebar } : {}),
+    }),
+  );
   MenuActionsEmitter?.setRecentItems(JSON.stringify(getRecentMenuItems()));
+}
+
+export function setNativeDrawerMenu(nextDrawerMenu: { isDrawerOpen: boolean; toggleDrawer: () => void } | undefined): void {
+  drawerMenu = nextDrawerMenu;
+  syncMenu();
 }
 
 function navigateToTool(screen: 'IsItMyAddress' | 'Broadcast' | 'GenerateWord') {
@@ -104,6 +118,9 @@ function subscribe() {
         break;
       case 'backToWallets':
         navigateToWalletsList();
+        break;
+      case 'toggleSidebar':
+        drawerMenu?.toggleDrawer();
         break;
       case 'addWallet':
         navigationRef.navigate('AddWalletRoot');

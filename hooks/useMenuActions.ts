@@ -5,6 +5,8 @@ export function setNativeOpenFileHandler(_handler: (() => void) | undefined): vo
 
 export function setNativeMenuWalletsInitialized(_initialized: boolean): void {}
 
+export function setNativeDrawerMenu(_drawerMenu: { isDrawerOpen: boolean; toggleDrawer: () => void } | undefined): void {}
+
 // Platforms without a native menu module.
 const useMenuActions = () => {
   const registerMenuActions = useCallback(

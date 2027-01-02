@@ -4,12 +4,14 @@ import { useTheme } from '../../components/themes';
 import { menuShortcuts } from '../../blue_modules/menuActions';
 import { getMenuActionTitles } from '../../components/menuActionTitles';
 import loc from '../../loc';
+import { isDesktop } from '../../blue_modules/environment';
 
 export default function KeyboardShortcuts() {
   const { colors } = useTheme();
   const titles = getMenuActionTitles();
   const scopes = {
     anywhere: loc.menu.shortcut_scope_anywhere,
+    sidebar: loc.menu.shortcut_scope_sidebar,
     walletOverview: loc.menu.shortcut_scope_wallet_overview,
     sendCapableTransaction: loc.menu.shortcut_scope_send_capable_transaction,
     receiveCapableTransaction: loc.menu.shortcut_scope_receive_capable_transaction,
@@ -29,7 +31,7 @@ export default function KeyboardShortcuts() {
     sendDetails: loc.menu.shortcut_scope_send_details,
   } as const;
   const platformShortcuts = menuShortcuts
-    .filter(item => !item.platform || item.platform === Platform.OS)
+    .filter(item => (!item.platform || item.platform === Platform.OS) && (item.action !== 'toggleSidebar' || isDesktop))
     .map(item => ({
       ...item,
       title: item.action === 'exportBip329Backup' ? loc.wallets.details_export_bip329_shortcut : titles[item.action],

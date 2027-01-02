@@ -67,8 +67,8 @@ const LnurlAuthRequest = () => {
   });
 
   const showSelectWalletScreen = useCallback(() => {
-    navigate('SelectWallet', { availableWalletIDs: authWallets.map(w => w.getID()) });
-  }, [navigate, authWallets]);
+    navigate('SelectWallet', { availableWalletIDs: authWallets.map(w => w.getID()), selectedWalletID: wallet?.getID() });
+  }, [navigate, authWallets, wallet]);
 
   const authenticate = useCallback(async () => {
     if (!wallet || !authParams) return;

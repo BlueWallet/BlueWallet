@@ -47,6 +47,7 @@ export type MenuAction =
   | 'openFile'
   | 'manageWallets'
   | 'backToWallets'
+  | 'toggleSidebar'
   | 'keyboardShortcuts';
 export type MenuActionHandlers = Partial<Record<ScreenMenuAction, () => void>>;
 export type MenuActionState = { disabled?: boolean; checked?: boolean };
@@ -137,6 +138,7 @@ export const menuShortcuts: readonly {
   key: string;
   scope:
     | 'anywhere'
+    | 'sidebar'
     | 'walletOverview'
     | 'sendCapableTransaction'
     | 'receiveCapableTransaction'

@@ -5,7 +5,6 @@ import { LightningArkWallet } from '../../class/wallets/lightning-ark-wallet';
 import { removeRecentMenuItemsForWallets } from './recentMenuItems';
 import { WatchOnlyWallet } from '../../class/wallets/watch-only-wallet';
 import type { TWallet } from '../../class/wallets/types';
-import type { NavigationRoute, ParamListBase, PartialRoute, Route } from '@react-navigation/native';
 import presentAlert from '../../components/Alert';
 import loc from '../../loc';
 import * as BlueElectrum from '../../blue_modules/BlueElectrum';
@@ -13,7 +12,6 @@ import triggerHapticFeedback, { HapticFeedbackTypes } from '../../blue_modules/h
 import { registerArkBackgroundTask, stopArkBackgroundTask } from '../../blue_modules/arkade-background';
 import { startAndDecrypt } from '../../blue_modules/start-and-decrypt';
 import { majorTomToGroundControl, unsubscribe } from '../../blue_modules/notifications';
-import { navigationRef } from '../../NavigationService';
 import { setWalletIdMustUseBBQR } from '../../blue_modules/ur';
 
 const BlueApp = BlueAppClass.getInstance();
@@ -28,7 +26,6 @@ interface StorageContextType {
   counterpartyMetadata: TCounterpartyMetadata;
   addressMetadata: TAddressMetadata;
   saveToDisk: (force?: boolean) => Promise<void>;
-  selectedWalletID: () => string | undefined; // Change from string|undefined to a function
   addWallet: (wallet: TWallet) => void;
   currentSharedCosigner: string;
   setSharedCosigner: (cosigner: string) => void;
@@ -74,86 +71,6 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
   const [currentSharedCosigner, setCurrentSharedCosigner] = useState<string>('');
   // Metadata refs are mutated in place, so their identity never changes; bumped on save to rebuild the context value.
   const [metadataVersion, setMetadataVersion] = useState(0);
-
-  const selectedWalletID = useCallback((): string | undefined => {
-    if (!navigationRef.current || !navigationRef.current.isReady()) return undefined;
-
-    const screensToCheck = ['LNDCreateInvoice', 'SendDetails', 'WalletTransactions', 'TransactionStatus'];
-
-    const currentRoute = navigationRef.current.getCurrentRoute();
-    console.debug('[StorageProvider] Current route:', currentRoute?.name);
-
-    if (currentRoute) {
-      if (screensToCheck.includes(currentRoute.name) && currentRoute.params) {
-        const params = currentRoute.params as { walletID?: string };
-        if (params.walletID) {
-          console.debug('[StorageProvider] selectedWalletID from current route:', params.walletID);
-          return params.walletID;
-        }
-      }
-    }
-
-    const state = navigationRef.current.getState();
-
-    if (state?.routes) {
-      for (const screenName of screensToCheck) {
-        const walletID = findWalletIDInNavigationState(state.routes, screenName);
-        if (walletID) {
-          console.debug('[StorageProvider] selectedWalletID from navigation state:', walletID, 'in screen:', screenName);
-          return walletID;
-        }
-      }
-
-      const drawerRoute = state.routes.find(route => route.name === 'DrawerRoot');
-      if (drawerRoute?.state?.routes) {
-        const detailViewStack = drawerRoute.state.routes.find(route => route.name === 'DetailViewStackScreensStack');
-        if (detailViewStack?.state?.routes) {
-          for (const route of detailViewStack.state.routes) {
-            if (screensToCheck.includes(route.name) && (route.params as { walletID?: string })?.walletID) {
-              console.debug(
-                '[StorageProvider] selectedWalletID from drawer navigation:',
-                (route.params as { walletID?: string })?.walletID,
-              );
-              return (route.params as { walletID?: string })?.walletID;
-            }
-          }
-        }
-      }
-    }
-
-    return undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  type WalletRouteParams = { walletID?: string; screen?: string; params?: { walletID?: string } };
-  const findWalletIDInNavigationState = (
-    routes: (NavigationRoute<ParamListBase, string> | PartialRoute<Route<string>>)[],
-    screenName: string,
-  ): string | undefined => {
-    for (let i = routes.length - 1; i >= 0; i--) {
-      const route = routes[i];
-      const params = route.params as WalletRouteParams | undefined;
-
-      if (route.name === screenName && params?.walletID) {
-        return params.walletID;
-      }
-
-      if (route.state?.routes) {
-        const walletID = findWalletIDInNavigationState(route.state.routes, screenName);
-        if (walletID) return walletID;
-      }
-
-      if (params?.screen === screenName && params.params?.walletID) {
-        return params.params.walletID;
-      }
-
-      if (route.name === 'DetailViewStackScreensStack' && params?.screen === screenName && params.params?.walletID) {
-        return params.params.walletID;
-      }
-    }
-
-    return undefined;
-  };
 
   const saveToDisk = useCallback(
     async (force: boolean = false) => {
@@ -436,7 +353,6 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
       addressMetadata: addressMetadata.current,
       saveToDisk,
       getTransactions: BlueApp.getTransactions,
-      selectedWalletID,
       addWallet,
       currentSharedCosigner,
       setSharedCosigner: setCurrentSharedCosigner,
@@ -466,7 +382,6 @@ export const StorageProvider = ({ children }: { children: React.ReactNode }) => 
       wallets,
       setWalletsWithNewOrder,
       saveToDisk,
-      selectedWalletID,
       addWallet,
       currentSharedCosigner,
       addAndSaveWallet,

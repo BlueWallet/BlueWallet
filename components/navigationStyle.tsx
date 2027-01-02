@@ -3,7 +3,7 @@ import type { ParamListBase, RouteProp } from '@react-navigation/native';
 import React from 'react';
 import { Image, Keyboard, Platform, StyleSheet, TouchableOpacity } from 'react-native';
 
-import { isDesktop, isHandset, isIOS26OrHigher } from '../blue_modules/environment';
+import { isDesktop } from '../blue_modules/environment';
 import loc from '../loc';
 import type { DetailViewStackParamList } from '../navigation/DetailViewStackParamList';
 import { Theme } from './themes';
@@ -150,18 +150,16 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
         },
       ];
 
-      // headerLeft/headerRight: iOS 17, iOS 18, Android, iPad, and Mac.
-      // unstable_header*Items is the liquid-glass button, and only an iOS 26 phone draws it. Setting it on iPad or Mac breaks the header.
-      const useIOS26HeaderItems = isIOS26OrHigher && isHandset;
+      const useNativeHeaderItems = Platform.OS === 'ios';
 
       if (closeButton === CloseButtonPosition.Right) {
-        if (useIOS26HeaderItems) {
+        if (useNativeHeaderItems) {
           unstable_headerRightItems = buildUnstableCloseButtonItems;
         } else {
           headerRight = renderCloseButtonElement;
         }
       } else if (closeButton === CloseButtonPosition.Left) {
-        if (useIOS26HeaderItems) {
+        if (useNativeHeaderItems) {
           unstable_headerLeftItems = buildUnstableCloseButtonItems;
         } else {
           headerLeft = renderCloseButtonElement;
@@ -178,7 +176,11 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
       };
       const isLeftCloseButtonAndroid = closeButton === CloseButtonPosition.Left && Platform.OS === 'android';
 
-      const leftCloseButtonStyle = isLeftCloseButtonAndroid ? { headerBackImageSource: theme.closeImage } : { headerLeft };
+      const leftCloseButtonStyle = isLeftCloseButtonAndroid
+        ? { headerBackImageSource: theme.closeImage }
+        : headerLeft
+          ? { headerLeft }
+          : {};
 
       // statusBarStyle: auto is not supported on Android, so we get it based on the theme.barStyle
       const statusBarStyle: NativeStackNavigationOptions['statusBarStyle'] =
@@ -192,6 +194,7 @@ const navigationStyle = <P extends ParamListBase = ParamListBase, R extends keyo
         ...(unstable_headerRightItems ? { unstable_headerRightItems } : {}),
         ...(unstable_headerLeftItems ? { unstable_headerLeftItems } : {}),
         ...opts,
+        ...((isModal || isFormSheet) && !opts.headerLeft && !headerLeft ? { headerLeft: undefined } : {}),
         statusBarStyle,
       };
 

@@ -27,6 +27,7 @@ export function getMenuActionTitles(): MenuActionTitles {
     toggleBlockDetails: loc.transactions.details_block,
     toggleAdvancedDetails: loc.transactions.details_advanced,
     backToWallets: loc.menu.back_to_wallets,
+    toggleSidebar: loc.menu.toggle_sidebar,
     settings: loc.settings.header,
     tools: loc.settings.tools,
     transactionMenu: loc.transactions.details_title,
