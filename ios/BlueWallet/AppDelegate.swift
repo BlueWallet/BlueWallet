@@ -731,7 +731,7 @@ class AppDelegate: RCTAppDelegate, UNUserNotificationCenterDelegate {
                              input: "b", modifierFlags: [.command, .shift]),
                 UIKeyCommand(title: MenuActionsController.shared.title(for: "generateWord", fallback: "Seed final word"),
                              image: UIImage(systemName: "key"), action: #selector(generateWordMenuAction),
-                             input: "g", modifierFlags: [.command, .shift])
+                             input: "g", modifierFlags: [.command, .alternate, .shift])
             ]
             builder.insertSibling(UIMenu(title: MenuActionsController.shared.title(for: "tools", fallback: "Tools"),
                                          image: UIImage(systemName: "wrench.and.screwdriver"),
