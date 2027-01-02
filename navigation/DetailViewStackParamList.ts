@@ -1,6 +1,6 @@
 import type { NativeStackNavigationOptions } from '@react-navigation/native-stack';
 import type { NavigatorScreenParams } from '@react-navigation/native';
-import { LightningTransaction, Transaction } from '../class/wallets/types';
+import { LightningTransaction, TTransactionListItem } from '../class/wallets/types';
 import { PromptPasswordConfirmationParams } from '../screen/PromptPasswordConfirmationSheet.types';
 import type { ElectrumServerWarningParams } from '../blue_modules/BlueElectrum';
 import { SelectWalletParams, SendDetailsParams, SendDetailsStackParamList, SuccessParams } from './SendDetailsStackParamList';
@@ -43,7 +43,7 @@ export type DetailViewStackParamList = {
     refillWalletID?: string;
   };
   WalletDetails: { walletID: string };
-  TransactionStatus: { hash: string; walletID: string; tx?: Transaction };
+  TransactionStatus: { hash: string; walletID: string; tx?: TTransactionListItem };
   CPFP: { txid: string; walletID: string };
   RBFBumpFee: { txid: string; walletID: string };
   RBFCancel: { txid: string; walletID: string };

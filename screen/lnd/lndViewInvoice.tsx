@@ -41,13 +41,10 @@ const LNDViewInvoice = () => {
   const [qrCodeSize, setQRCodeSize] = useState<number>(90);
   const fetchInvoiceInterval = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   // Per-swap claim/refund lookup, by the `swap-${id}` prefix mapped onto
-  // the row's `txid` field by lightning-ark-wallet getTransactions(). The
-  // route param is typed as LightningTransaction (which doesn't declare
-  // txid) but at runtime carries the merged `Transaction & LightningTransaction`
-  // shape, so we read txid through a narrow local cast. For non-Ark wallets
+  // the row's `txid` field by lightning-ark-wallet getTransactions(). For non-Ark wallets
   // and non-swap rows this resolves to undefined and the UI falls through
   // to the existing branches.
-  const invoiceTxid = typeof invoice === 'object' ? (invoice as { txid?: unknown }).txid : undefined;
+  const invoiceTxid = typeof invoice === 'object' ? invoice.txid : undefined;
   const swapId = typeof invoiceTxid === 'string' && invoiceTxid.startsWith('swap-') ? invoiceTxid.slice('swap-'.length) : undefined;
   // Force-render token: bumped by the swap-event subscription below so live
   // `swap.status` lookups (via getSwapById → _swapHistory) re-evaluate the
