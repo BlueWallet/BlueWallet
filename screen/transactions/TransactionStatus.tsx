@@ -275,9 +275,12 @@ const TransactionStatus: React.FC = () => {
   }, []);
   const [txHex, setTxHex] = useState<string | null>(null);
   const [isLoadingHex, setIsLoadingHex] = useState(false);
-  const [from, setFrom] = useState<string[]>([]);
-  const [to, setTo] = useState<string[]>([]);
   const [txFromElectrum, setTxFromElectrum] = useState<ElectrumTransaction | null>(null);
+  const from = useMemo(
+    () => (tx?.inputs ?? []).flatMap((input, i) => input.addresses ?? txFromElectrum?.vin?.[i]?.addresses ?? []),
+    [tx, txFromElectrum],
+  );
+  const to = useMemo(() => (tx?.outputs ?? []).flatMap(output => output.scriptPubKey?.addresses ?? []), [tx]);
   const [mempoolFee, setMempoolFee] = useState<number | null>(null);
   const [counterpartyLabel, setCounterpartyLabel] = useState<string | null>(null);
   const [paymentCode, setPaymentCode] = useState<string | null>(null);
@@ -386,19 +389,6 @@ const TransactionStatus: React.FC = () => {
     if (initialTx && !tx) {
       setTX(initialTx);
       setIsLoading(false);
-      // Extract from/to addresses from the initial transaction snapshot
-      let newFrom: string[] = [];
-      let newTo: string[] = [];
-      for (const input of initialTx.inputs || []) {
-        newFrom = newFrom.concat(input?.addresses ?? []);
-      }
-      for (const output of initialTx.outputs || []) {
-        if (output?.scriptPubKey?.addresses) {
-          newTo = newTo.concat(output.scriptPubKey.addresses);
-        }
-      }
-      setFrom(newFrom);
-      setTo(newTo);
     }
   }, [initialTx, tx]);
 
@@ -409,19 +399,6 @@ const TransactionStatus: React.FC = () => {
       const newTx = transactions.find((t: Transaction) => t.hash === hash);
       if (newTx) {
         setTX(newTx);
-        // Extract from/to addresses
-        let newFrom: string[] = [];
-        let newTo: string[] = [];
-        for (const input of newTx.inputs || []) {
-          newFrom = newFrom.concat(input?.addresses ?? []);
-        }
-        for (const output of newTx.outputs || []) {
-          if (output?.scriptPubKey?.addresses) {
-            newTo = newTo.concat(output.scriptPubKey.addresses);
-          }
-        }
-        setFrom(newFrom);
-        setTo(newTo);
 
         // Also fetch from Electrum to get complete transaction data including fee
         // For received transactions, we need to populate vin.value by fetching previous transactions
@@ -613,19 +590,6 @@ const TransactionStatus: React.FC = () => {
                 const updatedTx = walletTxs.find((t: Transaction) => t.hash === hash);
                 if (updatedTx) {
                   setTX(updatedTx);
-                  // Update from/to addresses if needed
-                  let newFrom: string[] = [];
-                  let newTo: string[] = [];
-                  for (const input of updatedTx.inputs || []) {
-                    newFrom = newFrom.concat(input?.addresses ?? []);
-                  }
-                  for (const output of updatedTx.outputs || []) {
-                    if (output?.scriptPubKey?.addresses) {
-                      newTo = newTo.concat(output.scriptPubKey.addresses);
-                    }
-                  }
-                  setFrom(newFrom);
-                  setTo(newTo);
                 }
               }
             });
@@ -695,13 +659,12 @@ const TransactionStatus: React.FC = () => {
             });
             // store before the prev-output round trip: the 10 s watchdog only disarms once a tx is on screen, and it may
             // already have fired during a slow fetch, so its error flag is cleared here too
-            setTX(asTransaction());
+            if (!txRef.current) setTX(asTransaction());
             setIsLoading(false);
             dispatch({ type: ActionType.SetLoadingError, payload: false });
             // same normalization BlueElectrum applies to wallet transactions: input values and addresses from prev outputs
             await populateVinValuesFromPrevTxs(fetchedTx);
-            setFrom((fetchedTx.vin ?? []).flatMap(vin => vin.addresses ?? []));
-            setTo((fetchedTx.vout ?? []).flatMap(vout => vout.scriptPubKey?.addresses ?? []));
+            setTxFromElectrum(fetchedTx);
             setTX(asTransaction());
             dispatch({ type: ActionType.SetLoadingError, payload: false });
             // Raw Electrum tx has no top-level .value; refetch wallet so it computes value and we can show balance
