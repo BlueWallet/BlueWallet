@@ -8,6 +8,8 @@ interface AddressInputProps {
   isLoading?: boolean;
   address?: string;
   placeholder?: string;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
   onChangeText: (text: string) => void;
   editable?: boolean;
   inputAccessoryViewID?: string;
@@ -36,6 +38,8 @@ const AddressInput = ({
   address = '',
   testID = 'AddressInput',
   placeholder = loc.send.details_address,
+  accessibilityLabel,
+  accessibilityHint,
   onChangeText,
   editable = true,
   inputAccessoryViewID,
@@ -62,6 +66,9 @@ const AddressInput = ({
         testID={testID}
         onChangeText={onChangeText}
         placeholder={placeholder}
+        accessibilityLabel={accessibilityLabel ?? placeholder}
+        accessibilityHint={accessibilityHint}
+        accessibilityState={{ disabled: isLoading || !editable, busy: isLoading }}
         placeholderTextColor="#81868e"
         value={address}
         style={[styles.input, stylesHook.input]}
@@ -86,12 +93,12 @@ const styles = StyleSheet.create({
     borderWidth: 1.0,
     borderBottomWidth: 0.5,
     minHeight: 44,
-    height: 44,
     alignItems: 'center',
     borderRadius: 4,
   },
   input: {
     flex: 1,
+    minWidth: 0,
     paddingHorizontal: 8,
     minHeight: 33,
     fontSize: 15,

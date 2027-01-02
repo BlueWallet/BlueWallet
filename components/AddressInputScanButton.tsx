@@ -155,6 +155,8 @@ export const AddressInputScanButton = ({
       style={type === 'compact' ? styles.compactWrapper : type === 'link' ? styles.linkWrapper : undefined}
       accessibilityLabel={loc.send.details_scan}
       accessibilityHint={loc.send.details_scan_hint}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!isLoading }}
     >
       {type === 'default' ? (
         <View style={styles.scanContent}>
@@ -184,7 +186,7 @@ AddressInputScanButton.displayName = 'AddressInputScanButton';
 
 const styles = StyleSheet.create({
   scan: {
-    height: 36,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
