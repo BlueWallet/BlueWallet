@@ -47,7 +47,6 @@ If differences are found, mismatched files are extracted to `apkdiff/mismatches/
 `apkdiff.py` compares APK files and ignores expected differences:
 
 - App signing metadata (certificates, signatures)
-- Bugsnag `BUILD_UUID` values
 - Play Store bundle artifacts
 
 It performs byte-by-byte comparison of all other files, with special handling for Android binary formats (manifests, resources). See [`apkdiff/apkdiff.py`](apkdiff/apkdiff.py) for implementation.
