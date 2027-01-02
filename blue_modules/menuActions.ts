@@ -46,6 +46,7 @@ export type MenuAction =
   | 'importWallet'
   | 'openFile'
   | 'manageWallets'
+  | 'findWallets'
   | 'backToWallets'
   | 'keyboardShortcuts';
 export type MenuActionHandlers = Partial<Record<ScreenMenuAction, () => void>>;
@@ -53,7 +54,7 @@ export type MenuActionState = { disabled?: boolean; checked?: boolean };
 export type MenuActionStates = Partial<Record<ScreenMenuAction, MenuActionState>>;
 
 export type MenuActionTitles = Record<
-  MenuAction | 'tools' | 'transactionMenu' | 'openRecent' | 'noRecent' | 'unlockRecent' | 'exportHistory',
+  Exclude<MenuAction, 'findWallets'> | 'tools' | 'transactionMenu' | 'openRecent' | 'noRecent' | 'unlockRecent' | 'exportHistory',
   string
 >;
 
@@ -114,6 +115,7 @@ export function availableMenuActions(screen: string | undefined, registered: rea
   const actions: MenuAction[] = [
     'settings',
     'manageWallets',
+    'findWallets',
     'isItMyAddress',
     'broadcastTransaction',
     'generateWord',
@@ -133,7 +135,7 @@ export function nativeSendDetailsAction(actionId: string): ScreenMenuAction | un
 
 // Keep these shortcuts aligned with AppDelegate and WalletMenuAction.
 export const menuShortcuts: readonly {
-  action: MenuAction;
+  action: Exclude<MenuAction, 'findWallets'>;
   key: string;
   scope:
     | 'anywhere'

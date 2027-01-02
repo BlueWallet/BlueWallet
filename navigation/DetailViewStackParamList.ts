@@ -125,7 +125,7 @@ export type DetailViewStackParamList = {
   ScanQRCode: ScanQRCodeParamList;
   PaymentCodeList: { walletID: string };
   PromptPasswordConfirmationSheet: PromptPasswordConfirmationParams | undefined;
-  ManageWallets: undefined;
+  ManageWallets: { searchRequest?: number } | undefined;
   ClipboardDetected: {
     payload: string;
     kind: ClipboardPaymentKind;

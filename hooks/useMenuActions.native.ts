@@ -17,6 +17,7 @@ let consumers = 0;
 let dispose: (() => void) | undefined;
 let openFileHandler: (() => void) | undefined;
 let walletsInitialized = false;
+let searchRequest = 0;
 
 export function setNativeOpenFileHandler(handler: (() => void) | undefined): void {
   openFileHandler = handler;
@@ -93,11 +94,15 @@ function subscribe() {
       case 'keyboardShortcuts':
         navigationRef.navigate('KeyboardShortcuts');
         break;
+      case 'findWallets':
       case 'manageWallets':
         navigationRef.dispatch(
           CommonActions.navigate({
             name: 'DrawerRoot',
-            params: { screen: 'DetailViewStackScreensStack', params: { screen: 'ManageWallets' } },
+            params: {
+              screen: 'DetailViewStackScreensStack',
+              params: { screen: 'ManageWallets', ...(action === 'findWallets' ? { params: { searchRequest: ++searchRequest } } : {}) },
+            },
             pop: true,
           }),
         );
