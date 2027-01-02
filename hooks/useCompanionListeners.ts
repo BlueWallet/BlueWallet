@@ -12,6 +12,7 @@ import {
   removeAllDeliveredNotifications,
   setApplicationIconBadgeNumber,
 } from '../blue_modules/notifications';
+import { BlueApp as BlueAppClass } from '../class/blue-app';
 import { LightningArkWallet } from '../class/wallets/lightning-ark-wallet';
 import DeeplinkSchemaMatch from '../class/deeplink-schema-match';
 import loc from '../loc';
@@ -30,6 +31,8 @@ import usePendingSharedImage from './usePendingSharedImage';
 import { errorMessage } from '../helpers/errorMessage';
 import decodeURL from '../helpers/decodeURL';
 import { isSharedImageEvent, type OpenURLEvent } from '../helpers/sharedImage';
+
+const BlueApp = BlueAppClass.getInstance();
 
 /**
  * Hook that initializes all companion listeners and functionality without rendering a component
@@ -179,7 +182,10 @@ const useCompanionListeners = () => {
   useEffect(() => {
     if (!shouldActivateListeners) return;
 
-    initializeNotifications(() => processPushNotificationsRef.current());
+    initializeNotifications(
+      () => processPushNotificationsRef.current(),
+      () => BlueApp.getWallets().flatMap(w => w.getAllExternalAddresses()),
+    );
   }, [shouldActivateListeners]);
 
   const handleOpenURL = useCallback(
