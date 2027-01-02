@@ -1,6 +1,7 @@
 import { AccessibilityRole, ViewStyle, ColorValue, GestureResponderEvent } from 'react-native';
 
-export interface Action {
+/** Shared menu item used by both context and navigation header menus. */
+export interface MenuItemDefinition {
   id: string | number;
   text: string;
   icon?: {
@@ -15,8 +16,19 @@ export interface Action {
   destructive?: boolean;
   hidden?: boolean;
   disabled?: boolean;
-  subactions?: Action[]; // Nested/Inline actions (subactions) within an action
+  subactions?: MenuItemDefinition[]; // Nested/Inline actions (subactions) within an action
+  /** Native icon names differ: SF Symbols on Apple, drawable names on Android. */
+  platform?: {
+    ios?: { icon?: string };
+    android?: { icon?: string };
+  };
 }
+
+/** Existing menu callers can keep using Action. */
+export type Action = MenuItemDefinition;
+
+export const menuItemIcon = (item: MenuItemDefinition, platform: 'ios' | 'android'): string | undefined =>
+  item.platform?.[platform]?.icon ?? item.icon?.iconValue ?? item.image;
 
 export interface ToolTipMenuProps {
   actions: Action[] | Action[][];
