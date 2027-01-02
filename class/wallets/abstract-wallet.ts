@@ -4,6 +4,7 @@ import wif from 'wif';
 
 import { BitcoinUnit, Chain } from '../../models/bitcoinUnits';
 import { CreateTransactionResult, CreateTransactionUtxo, Transaction, Utxo } from './types';
+import { isDescriptorChecksumValid } from '../descriptor-checksum';
 import { hexToUint8Array, concatUint8Arrays, uint8ArrayToHex } from '../../blue_modules/uint8array-extras';
 
 type WalletWithPassphrase = AbstractWallet & { getPassphrase: () => string };
@@ -249,15 +250,19 @@ export class AbstractWallet {
       // a comma means more than one key, e.g. a tr() script tree, which we can't watch: leave it raw so it fails validation
       if (this.secret.includes(',')) return this;
 
-      const xpubIndex = Math.max(this.secret.indexOf('xpub'), this.secret.indexOf('ypub'), this.secret.indexOf('zpub'));
+      if (!isDescriptorChecksumValid(this.secret)) {
+        return this;
+      }
+      const descriptor = this.secret.split('#')[0];
+      const xpubIndex = Math.max(descriptor.indexOf('xpub'), descriptor.indexOf('ypub'), descriptor.indexOf('zpub'));
       let fpAndPath;
-      if (this.secret.includes('[')) {
-        fpAndPath = this.secret.substring(this.secret.indexOf('['), xpubIndex).replace(/[[\]]/g, '');
+      if (descriptor.includes('[')) {
+        fpAndPath = descriptor.substring(descriptor.indexOf('['), xpubIndex).replace(/[[\]]/g, '');
       } else {
         // old (or broken) format..? no square brackets, only "()"
-        fpAndPath = this.secret.substring(this.secret.indexOf('('), xpubIndex).replace(/[()]/g, '');
+        fpAndPath = descriptor.substring(descriptor.indexOf('('), xpubIndex).replace(/[()]/g, '');
       }
-      const xpub = this.secret.substring(xpubIndex).replace(/[()]/g, '').split('/')[0];
+      const xpub = descriptor.substring(xpubIndex).replace(/[()]/g, '').split('/')[0];
 
       const pathIndex = fpAndPath.indexOf('/');
       const path = 'm' + fpAndPath.substring(pathIndex).replace(/[hH‘’]/g, "'");
