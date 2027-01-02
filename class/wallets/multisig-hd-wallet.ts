@@ -632,7 +632,8 @@ export class MultisigHDWallet extends AbstractHDElectrumWallet {
           } else if (key.replace('#', '').trim() === 'derivation') {
             customPathForCurrentCosigner = value.trim();
           } else if (key === 'seed') {
-            const [rawSeed, passphrase] = value.split(' - ');
+            const [rawSeed, ...passphraseParts] = value.split(' - ');
+            const passphrase = passphraseParts.length > 0 ? passphraseParts.join(' - ') : undefined;
             const seed = rawSeed.trim();
             let fingerprint: string | undefined;
             if (seed.startsWith(ELECTRUM_SEED_PREFIX)) {
